@@ -40,5 +40,11 @@ namespace Genix.Semantics
 
             semanticTags.AddRange(validTags);
         }
+
+        public void Clear()
+        {
+            semanticTags.Clear();
+            anyTagCategories.Clear();
+        }
     }
 }
