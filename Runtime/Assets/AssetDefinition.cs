@@ -102,6 +102,19 @@ namespace Genix.Assets
             return false;
         }
 
+        public void AddTag(SemanticTag tag)
+        {
+            if (!tag || semanticTags.Contains(tag))
+                return;
+
+            semanticTags.Add(tag);
+        }
+
+        public void RemoveTag(SemanticTag tag)
+        {
+            semanticTags.Remove(tag);
+        }
+
         public void RemoveMissingTags()
         {
             semanticTags.RemoveAll(tag => !tag);
