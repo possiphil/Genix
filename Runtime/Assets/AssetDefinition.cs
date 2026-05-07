@@ -64,6 +64,39 @@ namespace Genix.Assets
             boundsCenterOffset = value;
         }
 
+        public bool HasTag(SemanticTag tag)
+        {
+            return tag && semanticTags.Contains(tag);
+        }
+
+        public bool HasAnyTag(IReadOnlyList<SemanticTag> tags)
+        {
+            if (tags == null || tags.Count == 0)
+                return true;
+
+            foreach (SemanticTag tag in tags)
+            {
+                if (HasTag(tag))
+                    return true;
+            }
+
+            return false;
+        }
+
+        public bool HasTagInCategory(TagCategory category)
+        {
+            if (!category)
+                return false;
+
+            foreach (SemanticTag tag in semanticTags)
+            {
+                if (tag && tag.Category == category)
+                    return true;
+            }
+
+            return false;
+        }
+
         public void RemoveMissingTags()
         {
             semanticTags.RemoveAll(tag => !tag);
