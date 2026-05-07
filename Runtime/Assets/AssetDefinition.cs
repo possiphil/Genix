@@ -59,6 +59,11 @@ namespace Genix.Assets
                 Mathf.Max(0.01f, value.z));
         }
 
+        public void SetBoundsCenterOffset(Vector3 value)
+        {
+            boundsCenterOffset = value;
+        }
+
         public void RemoveMissingTags()
         {
             semanticTags.RemoveAll(tag => !tag);
