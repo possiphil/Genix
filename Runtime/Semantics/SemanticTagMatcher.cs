@@ -36,6 +36,28 @@ namespace Genix.Semantics
             return true;
         }
 
+        public static bool MatchesFilterTags(
+            AssetDefinition asset,
+            TagCategory category,
+            IEnumerable<SemanticTag> filterTags)
+        {
+            if (!asset || !category)
+                return false;
+
+            if (filterTags == null)
+                return true;
+
+            List<SemanticTag> validTags = filterTags
+                .Where(tag => tag && tag.Category == category)
+                .Distinct()
+                .ToList();
+
+            if (validTags.Count == 0)
+                return true;
+
+            return asset.HasAnyTagCategory(category) || validTags.Any(asset.HasTag);
+        }
+
         private static HashSet<TagCategory> CreateCategorySet(IEnumerable<TagCategory> categories)
         {
             HashSet<TagCategory> result = new();
