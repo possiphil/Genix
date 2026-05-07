@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Assets;
 using UnityEngine;
 
 namespace Genix.Semantics
@@ -45,6 +46,14 @@ namespace Genix.Semantics
         {
             semanticTags.Clear();
             anyTagCategories.Clear();
+        }
+
+        public bool MatchesAsset(AssetDefinition asset)
+        {
+            return SemanticTagMatcher.MatchesAssetRequirements(
+                asset,
+                semanticTags,
+                anyTagCategories);
         }
     }
 }
