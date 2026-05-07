@@ -83,6 +83,11 @@ namespace Genix.Assets
             return false;
         }
 
+        public bool HasAnyTagCategory(TagCategory category)
+        {
+            return category && anyTagCategories.Contains(category);
+        }
+
         public bool HasTagInCategory(TagCategory category)
         {
             if (!category)
