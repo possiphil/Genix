@@ -43,5 +43,21 @@ namespace Genix.Semantics
 
             return SemanticTagMatcher.MatchesFilterTags(asset, category, tags);
         }
+
+        public void RemoveTag(SemanticTag tag)
+        {
+            tags.RemoveAll(existingTag => !existingTag || existingTag == tag);
+        }
+
+        public void RemoveMissingTags()
+        {
+            if (!category)
+            {
+                tags.Clear();
+                return;
+            }
+
+            tags.RemoveAll(tag => !tag || tag.Category != category);
+        }
     }
 }
