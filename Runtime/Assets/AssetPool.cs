@@ -1,0 +1,60 @@
+using System.Collections.Generic;
+using System.Linq;
+using Genix.Orientation;
+using Genix.Semantics;
+using UnityEngine;
+
+namespace Genix.Assets
+{
+    public sealed class AssetPool : ScriptableObject
+    {
+        [SerializeField] private AssetPoolMode mode = AssetPoolMode.Static;
+
+        [SerializeField] private List<AssetDefinition> staticAssets = new();
+
+        [SerializeField] private bool filterByPlacementType;
+        [SerializeField] private PlacementType placementType = PlacementType.Floor;
+
+        [SerializeField] private bool filterByOrientationMode;
+        [SerializeField] private OrientationMode orientationMode = OrientationMode.None;
+
+        [SerializeField] private List<TagCategoryFilter> categoryFilters = new();
+
+        public AssetPoolMode Mode => mode;
+        public IReadOnlyList<AssetDefinition> StaticAssets => staticAssets;
+
+        public bool FilterByPlacementType => filterByPlacementType;
+        public PlacementType PlacementType => placementType;
+
+        public bool FilterByOrientationMode => filterByOrientationMode;
+        public OrientationMode OrientationMode => orientationMode;
+
+        public IReadOnlyList<TagCategoryFilter> CategoryFilters => categoryFilters;
+
+        public bool IsStatic => mode == AssetPoolMode.Static;
+        public bool IsDynamic => mode == AssetPoolMode.Dynamic;
+
+        public bool HasValidStaticAssets => staticAssets.Any(asset => asset);
+
+        public void RemoveMissingReferences()
+        {
+            staticAssets.RemoveAll(asset => !asset);
+
+            foreach (TagCategoryFilter filter in categoryFilters)
+                filter?.RemoveMissingTags();
+
+            categoryFilters.RemoveAll(filter => filter == null || !filter.IsActive);
+        }
+
+        public void RemoveTag(SemanticTag tag)
+        {
+            foreach (TagCategoryFilter filter in categoryFilters)
+                filter?.RemoveTag(tag);
+        }
+
+        public void RemoveCategory(TagCategory category)
+        {
+            categoryFilters.RemoveAll(filter => filter != null && filter.Category == category);
+        }
+    }
+}
