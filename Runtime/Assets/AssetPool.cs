@@ -36,6 +36,29 @@ namespace Genix.Assets
 
         public bool HasValidStaticAssets => staticAssets.Any(asset => asset);
 
+        public bool MatchesAsset(AssetDefinition asset)
+        {
+            if (!asset)
+                return false;
+
+            if (filterByPlacementType && asset.PlacementType != placementType)
+                return false;
+
+            if (filterByOrientationMode && asset.OrientationMode != orientationMode)
+                return false;
+
+            foreach (TagCategoryFilter categoryFilter in categoryFilters)
+            {
+                if (categoryFilter == null || !categoryFilter.IsActive)
+                    continue;
+
+                if (!categoryFilter.Matches(asset))
+                    return false;
+            }
+
+            return true;
+        }
+
         public void RemoveMissingReferences()
         {
             staticAssets.RemoveAll(asset => !asset);
