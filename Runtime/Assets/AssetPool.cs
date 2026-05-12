@@ -36,6 +36,28 @@ namespace Genix.Assets
 
         public bool HasValidStaticAssets => staticAssets.Any(asset => asset);
 
+        public IReadOnlyList<AssetDefinition> ResolveAssets(AssetCatalog catalog)
+        {
+            if (!catalog)
+                return new List<AssetDefinition>();
+
+            return ResolveAssets(catalog.Assets);
+        }
+
+        public IReadOnlyList<AssetDefinition> ResolveAssets(IEnumerable<AssetDefinition> catalogAssets)
+        {
+            if (IsStatic)
+                return GetValidStaticAssets();
+
+            if (catalogAssets == null)
+                return new List<AssetDefinition>();
+
+            return catalogAssets
+                .Where(MatchesAsset)
+                .Distinct()
+                .ToList();
+        }
+
         public bool MatchesAsset(AssetDefinition asset)
         {
             if (!asset)
@@ -67,6 +89,20 @@ namespace Genix.Assets
                 filter?.RemoveMissingTags();
 
             categoryFilters.RemoveAll(filter => filter == null || !filter.IsActive);
+        }
+
+        private IReadOnlyList<AssetDefinition> GetValidStaticAssets()
+        {
+            return staticAssets
+                .Where(asset => asset)
+                .Distinct()
+                .ToList();
+        }
+
+        public void Initialize(string displayName, AssetPoolMode mode)
+        {
+            name = displayName;
+            this.mode = mode;
         }
 
         public void RemoveTag(SemanticTag tag)
