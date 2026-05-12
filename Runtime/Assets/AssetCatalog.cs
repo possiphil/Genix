@@ -11,6 +11,11 @@ namespace Genix.Assets
         [SerializeField] private List<TagCategory> categories = new();
         [SerializeField] private List<AssetPool> assetPools = new();
 
+        public IReadOnlyList<AssetDefinition> Assets => assets;
+        public IReadOnlyList<SemanticTag> Tags => tags;
+        public IReadOnlyList<TagCategory> Categories => categories;
+        public IReadOnlyList<AssetPool> AssetPools => assetPools;
+
         public void SetAssets(IEnumerable<AssetDefinition> assets)
         {
             ReplaceList(this.assets, assets);
@@ -29,6 +34,20 @@ namespace Genix.Assets
         public void SetAssetPools(IEnumerable<AssetPool> pools)
         {
             ReplaceList(assetPools, pools);
+        }
+
+        public void RemoveMissingReferences()
+        {
+            assets.RemoveAll(asset => !asset);
+            tags.RemoveAll(tag => !tag);
+            categories.RemoveAll(category => !category);
+            assetPools.RemoveAll(pool => !pool);
+
+            foreach (AssetDefinition asset in assets)
+                asset?.RemoveMissingTags();
+
+            foreach (AssetPool pool in assetPools)
+                pool?.RemoveMissingReferences();
         }
 
         private static void ReplaceList<T>(List<T> target, IEnumerable<T> source)
