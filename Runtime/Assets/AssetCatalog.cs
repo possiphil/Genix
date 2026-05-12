@@ -36,6 +36,26 @@ namespace Genix.Assets
             ReplaceList(assetPools, pools);
         }
 
+        public void AddAsset(AssetDefinition asset)
+        {
+            AddUnique(assets, asset);
+        }
+
+        public void AddTag(SemanticTag tag)
+        {
+            AddUnique(tags, tag);
+        }
+
+        public void AddCategory(TagCategory category)
+        {
+            AddUnique(categories, category);
+        }
+
+        public void AddAssetPool(AssetPool pool)
+        {
+            AddUnique(assetPools, pool);
+        }
+
         public void RemoveMissingReferences()
         {
             assets.RemoveAll(asset => !asset);
