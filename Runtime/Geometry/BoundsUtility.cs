@@ -28,6 +28,30 @@ namespace Genix.Geometry
             return hasBounds;
         }
 
+        public static bool TryGetColliderBounds(
+            Transform root,
+            out Bounds bounds,
+            bool includeInactive = false,
+            bool requireEnabled = true)
+        {
+            bounds = default;
+
+            if (!root)
+                return false;
+
+            bool hasBounds = false;
+
+            foreach (Collider collider in root.GetComponentsInChildren<Collider>(includeInactive))
+            {
+                if (!collider || requireEnabled && !collider.enabled)
+                    continue;
+
+                Encapsulate(collider.bounds, ref bounds, ref hasBounds);
+            }
+
+            return hasBounds;
+        }
+
         private static void Encapsulate(Bounds value, ref Bounds bounds, ref bool hasBounds)
         {
             if (!hasBounds)
