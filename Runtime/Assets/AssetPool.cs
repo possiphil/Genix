@@ -81,6 +81,28 @@ namespace Genix.Assets
             return true;
         }
 
+        public void AddStaticAsset(AssetDefinition asset)
+        {
+            if (!asset || staticAssets.Contains(asset))
+                return;
+
+            staticAssets.Add(asset);
+        }
+
+        public void AddStaticAssets(IEnumerable<AssetDefinition> assets)
+        {
+            if (assets == null)
+                return;
+
+            foreach (AssetDefinition asset in assets)
+                AddStaticAsset(asset);
+        }
+
+        public void RemoveStaticAsset(AssetDefinition asset)
+        {
+            staticAssets.Remove(asset);
+        }
+
         public void RemoveMissingReferences()
         {
             staticAssets.RemoveAll(asset => !asset);
