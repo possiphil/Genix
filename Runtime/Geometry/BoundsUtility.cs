@@ -52,6 +52,37 @@ namespace Genix.Geometry
             return hasBounds;
         }
 
+        public static bool TryGetCombinedBounds(
+            Transform root,
+            out Bounds bounds,
+            bool includeInactive = true,
+            bool requireEnabled = true)
+        {
+            bool hasRenderers = TryGetRendererBounds(
+                root,
+                out Bounds rendererBounds,
+                includeInactive,
+                requireEnabled);
+            bool hasColliders = TryGetColliderBounds(
+                root,
+                out Bounds colliderBounds,
+                includeInactive,
+                requireEnabled);
+
+            if (!hasRenderers && !hasColliders)
+            {
+                bounds = new Bounds(root ? root.position : Vector3.zero, Vector3.zero);
+                return false;
+            }
+
+            bounds = hasRenderers ? rendererBounds : colliderBounds;
+
+            if (hasRenderers && hasColliders)
+                bounds.Encapsulate(colliderBounds);
+
+            return true;
+        }
+
         private static void Encapsulate(Bounds value, ref Bounds bounds, ref bool hasBounds)
         {
             if (!hasBounds)
