@@ -50,6 +50,21 @@ namespace Genix.Areas
             return new SurfaceRegion(name, SurfaceKind.Floor, new Bounds(center, size), Vector3.up, default, default, y, voxelLayer);
         }
 
+        public static SurfaceRegion CreateCeiling(
+            string name,
+            float minX,
+            float maxX,
+            float minZ,
+            float maxZ,
+            float y,
+            int? voxelLayer = null)
+        {
+            Vector3 center = new((minX + maxX) * 0.5f, y - Thickness * 0.5f, (minZ + maxZ) * 0.5f);
+            Vector3 size = new(Mathf.Max(Thickness, maxX - minX), Thickness, Mathf.Max(Thickness, maxZ - minZ));
+
+            return new SurfaceRegion(name, SurfaceKind.Ceiling, new Bounds(center, size), Vector3.down, default, default, y, voxelLayer);
+        }
+
         public bool ContainsXZ(Vector3 position, float padding = 0.001f)
         {
             return position.x >= Bounds.min.x - padding &&
