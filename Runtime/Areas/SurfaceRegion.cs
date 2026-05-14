@@ -65,6 +65,23 @@ namespace Genix.Areas
             return new SurfaceRegion(name, SurfaceKind.Ceiling, new Bounds(center, size), Vector3.down, default, default, y, voxelLayer);
         }
 
+        public static SurfaceRegion CreateWall(
+            string name,
+            Vector3 start,
+            Vector3 end,
+            float maxY,
+            Vector3 inwardNormal,
+            int? voxelLayer = null)
+        {
+            Bounds bounds = new(start, Vector3.zero);
+            bounds.Encapsulate(end);
+            bounds.Encapsulate(new Vector3(start.x, maxY, start.z));
+            bounds.Encapsulate(new Vector3(end.x, maxY, end.z));
+            bounds.Expand(Thickness);
+
+            return new SurfaceRegion(name, SurfaceKind.Wall, bounds, inwardNormal.normalized, start, end, start.y, voxelLayer);
+        }
+
         public bool ContainsXZ(Vector3 position, float padding = 0.001f)
         {
             return position.x >= Bounds.min.x - padding &&
