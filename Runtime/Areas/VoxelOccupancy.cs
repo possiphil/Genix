@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Genix.Assets;
+using Genix.Placement;
 using UnityEngine;
 
 namespace Genix.Areas
@@ -21,6 +22,21 @@ namespace Genix.Areas
         public float CellSize { get; }
         public bool HasSurfaceCells => _floorCells.Count > 0 || _ceilingCells.Count > 0;
         public bool HasVolumeCells => _subspaceCells.Count > 0 && CellSize > 0f;
+
+        public VoxelOccupancy(
+            IReadOnlyCollection<Vector3Int> floorCells,
+            IReadOnlyCollection<Vector3Int> ceilingCells,
+            IReadOnlyCollection<Vector3Int> subspaceCells,
+            float cellSize)
+        {
+            CellSize = cellSize;
+            _floorCells = floorCells != null ? new HashSet<Vector3Int>(floorCells) : new HashSet<Vector3Int>();
+            _ceilingCells = ceilingCells != null ? new HashSet<Vector3Int>(ceilingCells) : new HashSet<Vector3Int>();
+            _subspaceCells = subspaceCells != null ? new HashSet<Vector3Int>(subspaceCells) : new HashSet<Vector3Int>();
+
+            PopulateColumns(_floorCells, _floorColumns, _floorColumnsByLayer);
+            PopulateColumns(_ceilingCells, _ceilingColumns, _ceilingColumnsByLayer);
+        }
 
         public bool HasGrid(PlacementType placementType)
         {
@@ -69,6 +85,48 @@ namespace Genix.Areas
                 {
                     if (!_floorColumns.Contains(new Vector2Int(x, z)))
                         return false;
+                }
+            }
+
+            return true;
+        }
+
+        public bool ContainsVolumePoint(Vector3 position)
+        {
+            if (!HasVolumeCells)
+                return true;
+
+            Vector3Int cell = new(
+                Mathf.FloorToInt(position.x / CellSize),
+                Mathf.FloorToInt(position.y / CellSize),
+                Mathf.FloorToInt(position.z / CellSize));
+            return _subspaceCells.Contains(cell);
+        }
+
+        public bool ContainsVolume(OrientedBounds candidateBounds)
+        {
+            if (_subspaceCells.Count == 0 || CellSize <= 0f)
+                return true;
+
+            Bounds bounds = candidateBounds.ToAxisAlignedBounds();
+            int minX = Mathf.FloorToInt((bounds.min.x + CellEpsilon) / CellSize);
+            int maxX = Mathf.FloorToInt((bounds.max.x - CellEpsilon) / CellSize);
+            int minY = Mathf.FloorToInt((bounds.min.y + CellEpsilon) / CellSize);
+            int maxY = Mathf.FloorToInt((bounds.max.y - CellEpsilon) / CellSize);
+            int minZ = Mathf.FloorToInt((bounds.min.z + CellEpsilon) / CellSize);
+            int maxZ = Mathf.FloorToInt((bounds.max.z - CellEpsilon) / CellSize);
+
+            for (int x = minX; x <= maxX; x++)
+            {
+                for (int y = minY; y <= maxY; y++)
+                {
+                    for (int z = minZ; z <= maxZ; z++)
+                    {
+                        Vector3Int cell = new(x, y, z);
+
+                        if (candidateBounds.Intersects(CreateCellBounds(cell)) && !_subspaceCells.Contains(cell))
+                            return false;
+                    }
                 }
             }
 
