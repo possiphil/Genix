@@ -58,5 +58,25 @@ namespace Genix.Areas
             Vector3 min = new(cell.x * CellSize, cell.y * CellSize, cell.z * CellSize);
             return new Bounds(min + Vector3.one * (CellSize * 0.5f), Vector3.one * CellSize);
         }
+
+        private static void PopulateColumns(
+            IEnumerable<Vector3Int> cells,
+            HashSet<Vector2Int> columns,
+            Dictionary<int, HashSet<Vector2Int>> columnsByLayer)
+        {
+            foreach (Vector3Int cell in cells)
+            {
+                Vector2Int column = new(cell.x, cell.z);
+                columns.Add(column);
+
+                if (!columnsByLayer.TryGetValue(cell.y, out HashSet<Vector2Int> layerColumns))
+                {
+                    layerColumns = new HashSet<Vector2Int>();
+                    columnsByLayer[cell.y] = layerColumns;
+                }
+
+                layerColumns.Add(column);
+            }
+        }
     }
 }
