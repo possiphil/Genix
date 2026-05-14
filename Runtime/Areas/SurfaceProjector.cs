@@ -15,8 +15,58 @@ namespace Genix.Areas
         private readonly AreaBuildSettings _settings;
         private readonly Predicate<Collider> _isSourceCollider;
 
+        public SurfaceProjector(
+            Bounds worldBounds,
+            IReadOnlyList<SurfaceRegion> floorRegions,
+            IReadOnlyList<SurfaceRegion> ceilingRegions,
+            VoxelOccupancy occupancy,
+            AreaBuildSettings settings,
+            Predicate<Collider> isSourceCollider)
+        {
+            _worldBounds = worldBounds;
+            _floorRegions = floorRegions;
+            _ceilingRegions = ceilingRegions;
+            _occupancy = occupancy;
+            _settings = settings;
+            _isSourceCollider = isSourceCollider;
+        }
+
         public bool HasFloorSurfaceAt(Vector3 position) =>
             TryFindFloor(position, null, null, null, out _);
+
+        private static bool TryProjectToRegion(
+            Vector3 position,
+            SurfaceRegion targetRegion,
+            IReadOnlyList<SurfaceRegion> regions,
+            Vector3 normal,
+            out SurfacePoint point)
+        {
+            if (targetRegion != null)
+            {
+                point = new SurfacePoint(
+                    new Vector3(position.x, targetRegion.SurfaceY, position.z),
+                    normal,
+                    null,
+                    targetRegion.VoxelLayer);
+                return true;
+            }
+
+            foreach (SurfaceRegion region in regions)
+            {
+                if (!region.ContainsXZ(position))
+                    continue;
+
+                point = new SurfacePoint(
+                    new Vector3(position.x, region.SurfaceY, position.z),
+                    normal,
+                    null,
+                    region.VoxelLayer);
+                return true;
+            }
+
+            point = default;
+            return false;
+        }
 
         private bool TryFindFloor(
             Vector3 position,
