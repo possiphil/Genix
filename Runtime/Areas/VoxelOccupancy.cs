@@ -53,6 +53,40 @@ namespace Genix.Areas
                    layerColumns.Contains(key);
         }
 
+        public bool ContainsFloorFootprint(Bounds bounds)
+        {
+            if (!HasGrid(PlacementType.Floor))
+                return false;
+
+            int minX = Mathf.FloorToInt((bounds.min.x + CellEpsilon) / CellSize);
+            int maxX = Mathf.FloorToInt((bounds.max.x - CellEpsilon) / CellSize);
+            int minZ = Mathf.FloorToInt((bounds.min.z + CellEpsilon) / CellSize);
+            int maxZ = Mathf.FloorToInt((bounds.max.z - CellEpsilon) / CellSize);
+
+            for (int x = minX; x <= maxX; x++)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    if (!_floorColumns.Contains(new Vector2Int(x, z)))
+                        return false;
+                }
+            }
+
+            return true;
+        }
+
+        public int GetFootprintSegmentCount(float length)
+        {
+            float spacing = CellSize > 0f
+                ? Mathf.Max(0.01f, CellSize)
+                : Mathf.Max(0.25f, Mathf.Max(0.01f, length) / MaxFootprintSegments);
+
+            return Mathf.Clamp(
+                Mathf.CeilToInt(Mathf.Max(0.01f, length) / spacing),
+                MinFootprintSegments,
+                MaxFootprintSegments);
+        }
+
         private Bounds CreateCellBounds(Vector3Int cell)
         {
             Vector3 min = new(cell.x * CellSize, cell.y * CellSize, cell.z * CellSize);
