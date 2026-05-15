@@ -13,6 +13,52 @@ namespace Genix.Areas
         private readonly SurfaceProjector _projector;
         private readonly AreaBuildSettings _settings;
 
+        public bool ContainsFootprint(Bounds candidateBounds)
+        {
+            if (!ContainsAreaFootprint(candidateBounds))
+                return false;
+
+            if (!_settings.usePlacementSurfaceCheck)
+                return true;
+
+            return _projector.HasFloorSurfaceAt(candidateBounds.center) &&
+                   _projector.HasFloorSurfaceAt(new Vector3(candidateBounds.min.x, candidateBounds.center.y, candidateBounds.min.z)) &&
+                   _projector.HasFloorSurfaceAt(new Vector3(candidateBounds.min.x, candidateBounds.center.y, candidateBounds.max.z)) &&
+                   _projector.HasFloorSurfaceAt(new Vector3(candidateBounds.max.x, candidateBounds.center.y, candidateBounds.min.z)) &&
+                   _projector.HasFloorSurfaceAt(new Vector3(candidateBounds.max.x, candidateBounds.center.y, candidateBounds.max.z));
+        }
+
+        public bool ContainsPlacementFootprint(PlacementCandidate candidate, AssetDefinition asset)
+        {
+            if (!asset)
+                return true;
+
+            Vector3 up = NormalizeOrFallback(candidate.Rotation * Vector3.up, candidate.SurfaceNormal, Vector3.up);
+            Vector3 right = NormalizeOrFallback(candidate.Rotation * Vector3.right, default, Vector3.right);
+            Vector3 forward = NormalizeOrFallback(candidate.Rotation * Vector3.forward, default, Vector3.forward);
+            float width = Mathf.Max(0.01f, asset.Width);
+            float depth = Mathf.Max(0.01f, asset.Depth);
+            Vector3 bottomCenter = candidate.Position - up * (Mathf.Max(0.01f, asset.Height) * 0.5f);
+            int widthSegments = _occupancy.GetFootprintSegmentCount(width);
+            int depthSegments = _occupancy.GetFootprintSegmentCount(depth);
+
+            for (int x = 0; x <= widthSegments; x++)
+            {
+                float offsetX = Mathf.Lerp(-width * 0.5f, width * 0.5f, x / (float)widthSegments);
+
+                for (int z = 0; z <= depthSegments; z++)
+                {
+                    float offsetZ = Mathf.Lerp(-depth * 0.5f, depth * 0.5f, z / (float)depthSegments);
+                    Vector3 point = bottomCenter + right * offsetX + forward * offsetZ;
+
+                    if (!ContainsFootprintPoint(point, candidate))
+                        return false;
+                }
+            }
+
+            return true;
+        }
+
         public bool ContainsVolume(OrientedBounds candidateBounds) =>
             _occupancy.ContainsVolume(candidateBounds);
 
@@ -30,6 +76,20 @@ namespace Genix.Areas
                        candidate.PlacementType,
                        candidate.VoxelLayer,
                        candidate.SurfaceCollider);
+        }
+
+        private bool ContainsAreaFootprint(Bounds candidateBounds)
+        {
+            if (_occupancy.HasGrid(PlacementType.Floor))
+                return _occupancy.ContainsFloorFootprint(candidateBounds);
+
+            foreach (SurfaceRegion region in _floorRegions)
+            {
+                if (region.ContainsBoundsXZ(candidateBounds))
+                    return true;
+            }
+
+            return false;
         }
 
         private bool ContainsAreaPoint(Vector3 position, PlacementType placementType, int? voxelLayer)
