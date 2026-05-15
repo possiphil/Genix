@@ -31,8 +31,40 @@ namespace Genix.Areas
             _isSourceCollider = isSourceCollider;
         }
 
+        public bool TryProjectToCeiling(Vector3 position, SurfaceRegion targetRegion, out SurfacePoint point)
+        {
+            if (targetRegion != null && !targetRegion.ContainsXZ(position))
+            {
+                point = default;
+                return false;
+            }
+
+            if (_settings.usePlacementSurfaceCheck)
+            {
+                return TryFindCeiling(
+                    position,
+                    null,
+                    targetRegion,
+                    targetRegion?.VoxelLayer,
+                    out point);
+            }
+
+            return TryProjectToRegion(position, targetRegion, _ceilingRegions, Vector3.down, out point);
+        }
+
         public bool HasFloorSurfaceAt(Vector3 position) =>
             TryFindFloor(position, null, null, null, out _);
+
+        public bool HasSurfaceAt(
+            Vector3 position,
+            PlacementType placementType,
+            int? voxelLayer,
+            Collider expectedSurfaceCollider)
+        {
+            return placementType == PlacementType.Ceiling
+                ? TryFindCeiling(position, expectedSurfaceCollider, null, voxelLayer, out _)
+                : TryFindFloor(position, expectedSurfaceCollider, null, voxelLayer, out _);
+        }
 
         private static bool TryProjectToRegion(
             Vector3 position,
@@ -97,6 +129,47 @@ namespace Genix.Areas
                         targetRegion,
                         targetVoxelLayer,
                         _floorRegions,
+                        out SurfaceRegion matchedRegion))
+                {
+                    continue;
+                }
+
+                point = new SurfacePoint(hit.point, hit.normal, hit.collider, matchedRegion?.VoxelLayer);
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool TryFindCeiling(
+            Vector3 position,
+            Collider expectedCollider,
+            SurfaceRegion targetRegion,
+            int? targetVoxelLayer,
+            out SurfacePoint point)
+        {
+            point = default;
+
+            if (_settings.placementSurfaceLayers.value == 0 ||
+                !HasMatchingRegion(position, targetRegion, targetVoxelLayer, _ceilingRegions))
+            {
+                return false;
+            }
+
+            float originY = _worldBounds.min.y - Mathf.Max(0.01f, _settings.surfaceRaycastHeight);
+            Ray ray = new(new Vector3(position.x, originY, position.z), Vector3.up);
+
+            foreach (RaycastHit hit in GetSortedHits(ray, _settings.surfaceRaycastDistance))
+            {
+                if (!IsUsableHit(hit, expectedCollider) ||
+                    SurfaceClassifier.Classify(hit.normal, _settings) != PlacementType.Ceiling ||
+                    hit.point.y < _worldBounds.min.y - _settings.surfaceRaycastHeight ||
+                    hit.point.y > _worldBounds.max.y + 0.1f ||
+                    !TryGetMatchingRegion(
+                        hit.point,
+                        targetRegion,
+                        targetVoxelLayer,
+                        _ceilingRegions,
                         out SurfaceRegion matchedRegion))
                 {
                     continue;
