@@ -13,6 +13,20 @@ namespace Genix.Areas
         private readonly SurfaceProjector _projector;
         private readonly AreaBuildSettings _settings;
 
+        public AreaContainment(
+            IReadOnlyList<SurfaceRegion> floorRegions,
+            IReadOnlyList<SurfaceRegion> ceilingRegions,
+            VoxelOccupancy occupancy,
+            SurfaceProjector projector,
+            AreaBuildSettings settings)
+        {
+            _floorRegions = floorRegions;
+            _ceilingRegions = ceilingRegions;
+            _occupancy = occupancy;
+            _projector = projector;
+            _settings = settings;
+        }
+
         public bool ContainsFootprint(Bounds candidateBounds)
         {
             if (!ContainsAreaFootprint(candidateBounds))
