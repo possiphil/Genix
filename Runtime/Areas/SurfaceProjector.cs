@@ -31,6 +31,27 @@ namespace Genix.Areas
             _isSourceCollider = isSourceCollider;
         }
 
+        public bool TryProjectToFloor(Vector3 position, SurfaceRegion targetRegion, out SurfacePoint point)
+        {
+            if (targetRegion != null && !targetRegion.ContainsXZ(position))
+            {
+                point = default;
+                return false;
+            }
+
+            if (_settings.usePlacementSurfaceCheck)
+            {
+                return TryFindFloor(
+                    position,
+                    null,
+                    targetRegion,
+                    targetRegion?.VoxelLayer,
+                    out point);
+            }
+
+            return TryProjectToRegion(position, targetRegion, _floorRegions, Vector3.up, out point);
+        }
+
         public bool TryProjectToCeiling(Vector3 position, SurfaceRegion targetRegion, out SurfacePoint point)
         {
             if (targetRegion != null && !targetRegion.ContainsXZ(position))
