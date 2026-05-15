@@ -73,6 +73,25 @@ namespace Genix.Areas
             return TryProjectToRegion(position, targetRegion, _ceilingRegions, Vector3.down, out point);
         }
 
+        public bool TryProjectToWall(
+            Vector3 position,
+            Vector3 inwardNormal,
+            int? targetVoxelLayer,
+            out SurfacePoint point)
+        {
+            inwardNormal = inwardNormal.sqrMagnitude > 0.001f
+                ? inwardNormal.normalized
+                : Vector3.forward;
+
+            if (!_settings.usePlacementSurfaceCheck)
+            {
+                point = new SurfacePoint(position, inwardNormal, null, targetVoxelLayer);
+                return true;
+            }
+
+            return TryFindWall(position, inwardNormal, targetVoxelLayer, out point);
+        }
+
         public bool HasFloorSurfaceAt(Vector3 position) =>
             TryFindFloor(position, null, null, null, out _);
 
@@ -197,6 +216,74 @@ namespace Genix.Areas
                 }
 
                 point = new SurfacePoint(hit.point, hit.normal, hit.collider, matchedRegion?.VoxelLayer);
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool TryFindWall(
+            Vector3 position,
+            Vector3 inwardNormal,
+            int? targetVoxelLayer,
+            out SurfacePoint point)
+        {
+            float offset = _occupancy.CellSize > 0f
+                ? Mathf.Max(0.05f, _occupancy.CellSize * 0.5f)
+                : 0.5f;
+            float configuredDistance = Mathf.Max(0.01f, _settings.surfaceRaycastDistance);
+            float desiredDistance = _occupancy.CellSize > 0f
+                ? Mathf.Max(1f, _occupancy.CellSize * 4f)
+                : Mathf.Min(configuredDistance, 5f);
+            float distance = Mathf.Min(configuredDistance, desiredDistance);
+
+            return TryFindWallAlongRay(
+                       position + inwardNormal * offset,
+                       -inwardNormal,
+                       distance,
+                       inwardNormal,
+                       targetVoxelLayer,
+                       out point) ||
+                   TryFindWallAlongRay(
+                       position - inwardNormal * offset,
+                       inwardNormal,
+                       distance,
+                       inwardNormal,
+                       targetVoxelLayer,
+                       out point);
+        }
+
+        private bool TryFindWallAlongRay(
+            Vector3 origin,
+            Vector3 direction,
+            float distance,
+            Vector3 inwardNormal,
+            int? targetVoxelLayer,
+            out SurfacePoint point)
+        {
+            point = default;
+
+            foreach (RaycastHit hit in GetSortedHits(new Ray(origin, direction), distance))
+            {
+                if (!IsUsableHit(hit, null) ||
+                    SurfaceClassifier.Classify(hit.normal, _settings) != PlacementType.Wall)
+                {
+                    continue;
+                }
+
+                Vector3 surfaceNormal = hit.normal.normalized;
+
+                if (Vector3.Dot(surfaceNormal, inwardNormal) < 0f)
+                    surfaceNormal = -surfaceNormal;
+
+                if (Vector3.Dot(surfaceNormal, inwardNormal) < 0.25f ||
+                    hit.point.y < _worldBounds.min.y - 0.1f ||
+                    hit.point.y > _worldBounds.max.y + 0.1f)
+                {
+                    continue;
+                }
+
+                point = new SurfacePoint(hit.point, surfaceNormal, hit.collider, targetVoxelLayer);
                 return true;
             }
 
