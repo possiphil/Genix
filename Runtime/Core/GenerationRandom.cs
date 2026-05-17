@@ -42,6 +42,15 @@ namespace Genix.Core
             return minimumInclusive + (maximumInclusive - minimumInclusive) * Value;
         }
 
+        public void Shuffle<T>(IList<T> items)
+        {
+            for (int i = items.Count - 1; i > 0; i--)
+            {
+                int randomIndex = Range(0, i + 1);
+                (items[i], items[randomIndex]) = (items[randomIndex], items[i]);
+            }
+        }
+
         private ulong NextUInt64()
         {
             ulong value = _state;
