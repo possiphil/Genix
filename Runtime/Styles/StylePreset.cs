@@ -22,5 +22,15 @@ namespace Genix.Styles
             settings = styleSettings;
             defaults = styleSettings;
         }
+
+        public void RestoreDefaults()
+        {
+            settings = defaults;
+        }
+
+        public void SetCurrentSettingsAsDefaults()
+        {
+            defaults = settings;
+        }
     }
 }
