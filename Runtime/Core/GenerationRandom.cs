@@ -28,6 +28,20 @@ namespace Genix.Core
             return new GenerationRandom(effectiveSeed);
         }
 
+        public int Range(int minimumInclusive, int maximumExclusive)
+        {
+            if (maximumExclusive <= minimumInclusive)
+                return minimumInclusive;
+
+            uint range = (uint)(maximumExclusive - minimumInclusive);
+            return minimumInclusive + (int)(NextUInt64() % range);
+        }
+
+        public float Range(float minimumInclusive, float maximumInclusive)
+        {
+            return minimumInclusive + (maximumInclusive - minimumInclusive) * Value;
+        }
+
         private ulong NextUInt64()
         {
             ulong value = _state;
