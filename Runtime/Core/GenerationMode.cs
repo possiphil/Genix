@@ -62,4 +62,44 @@ namespace Genix.Core
             };
         }
     }
+
+    public enum RelativePlacementSource
+    {
+        [InspectorName("None")] None,
+        [InspectorName("Generated Objects")] GeneratedObjects,
+        [InspectorName("Scene Objects")] SceneObjects,
+        [InspectorName("Any")] Any,
+        [InspectorName("Selected Objects")] SelectedObjects
+    }
+
+    public sealed class RelativePlacementSettings
+    {
+        public static RelativePlacementSettings Disabled { get; } = new(
+            RelativePlacementSource.None,
+            2f,
+            ~0,
+            Array.Empty<Transform>());
+
+        public RelativePlacementSource Source { get; }
+        public float Radius { get; }
+        public LayerMask SceneLayers { get; }
+        public IReadOnlyList<Transform> SelectedTransforms { get; }
+
+        public bool IsEnabled => Source != RelativePlacementSource.None;
+        public bool UsesGeneratedObjects => Source == RelativePlacementSource.GeneratedObjects || Source == RelativePlacementSource.Any;
+        public bool UsesSceneObjects => Source == RelativePlacementSource.SceneObjects || Source == RelativePlacementSource.Any;
+        public bool UsesSelectedObjects => Source == RelativePlacementSource.SelectedObjects;
+
+        public RelativePlacementSettings(
+            RelativePlacementSource source,
+            float radius,
+            LayerMask sceneLayers,
+            IReadOnlyList<Transform> selectedTransforms)
+        {
+            Source = source;
+            Radius = Mathf.Max(0.01f, radius);
+            SceneLayers = sceneLayers;
+            SelectedTransforms = selectedTransforms ?? Array.Empty<Transform>();
+        }
+    }
 }
