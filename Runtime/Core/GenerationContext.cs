@@ -32,5 +32,32 @@ namespace Genix.Core
         public Transform FixedObjectRoot => AreaSource.ParentTransform;
         public StyleSettings StyleSettings { get; }
         public float CellSize => StyleSettings.grid.cellSize;
+
+        public GenerationContext(
+            GenerationRequest request,
+            Transform generatedParent,
+            PlacementArea area)
+        {
+            AreaSource = request.AreaSource;
+            Area = area;
+            AssetPool = request.AssetPool;
+            Count = request.ObjectCount;
+
+            GenerationMode = request.GenerationMode;
+            PlacementTargets = request.PlacementTargets;
+            TargetDistributionMode = request.TargetDistributionMode;
+            TargetDistributionWeights = request.TargetDistributionWeights;
+            RelativePlacement = request.RelativePlacement ?? RelativePlacementSettings.Disabled;
+            UseRandomSeed = request.UseRandomSeed;
+            RandomSeed = request.RandomSeed;
+            BestEffort = request.BestEffort;
+            Random = GenerationRandom.Create(request.UseRandomSeed, request.RandomSeed);
+            Plan = new GenerationPlan();
+
+            GeneratedParent = generatedParent;
+            StyleSettings = request.StyleSettings;
+            SceneRelativeAnchors = RelativeAnchorProvider.CollectSceneAnchors(this);
+            SelectedRelativeAnchors = RelativeAnchorProvider.CollectSelectedAnchors(this);
+        }
     }
 }
