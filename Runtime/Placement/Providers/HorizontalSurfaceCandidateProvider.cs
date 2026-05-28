@@ -12,6 +12,11 @@ namespace Genix.Placement.Providers
     {
         private readonly PlacementTarget _targets;
 
+        public PlacementTargetCandidateProvider(PlacementTarget targets)
+        {
+            _targets = targets & PlacementTarget.All;
+        }
+
         public override List<CandidateSeed> CreateCandidateSeeds(GenerationContext context, IDiagnosticsSink diagnostics = null)
         {
             List<CandidateSeed> seeds = new();
