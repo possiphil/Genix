@@ -9,6 +9,36 @@ namespace Genix.Placement
     {
         private const int RandomRotationAttempts = 8;
 
+        public static PlacementCandidate Create(
+            CandidateSeed seed,
+            GenerationContext context,
+            AssetDefinition asset,
+            int rotationIndex,
+            int rotationCount,
+            float yawBase)
+        {
+            Vector3 surfaceNormal = seed.SurfaceNormal.sqrMagnitude <= 0.001f
+                ? Vector3.up
+                : seed.SurfaceNormal.normalized;
+            Quaternion rotation = CreateRotation(
+                seed,
+                context,
+                asset,
+                surfaceNormal,
+                rotationIndex,
+                rotationCount,
+                yawBase);
+            Vector3 position = CreatePosition(seed, context, asset, surfaceNormal);
+
+            return new PlacementCandidate(
+                position,
+                rotation,
+                seed.SurfaceCollider,
+                surfaceNormal,
+                seed.VoxelLayer,
+                seed.PlacementType);
+        }
+
         public static OrientedBounds GetBounds(PlacementCandidate candidate, AssetDefinition asset) =>
             new(candidate.Position, AssetAttemptPlanner.Dimensions(asset), candidate.Rotation);
 
@@ -49,6 +79,31 @@ namespace Genix.Placement
             }
 
             return UsesRandomYaw(context, asset, placementType);
+        }
+
+        private static Vector3 CreatePosition(
+            CandidateSeed seed,
+            GenerationContext context,
+            AssetDefinition asset,
+            Vector3 surfaceNormal)
+        {
+            if (seed.PlacementType == PlacementType.InsideSpace)
+                return seed.Position;
+
+            if (seed.PlacementType != PlacementType.Wall)
+                return seed.Position + surfaceNormal * (Mathf.Max(0.01f, asset.Height) * 0.5f);
+
+            float offset = asset.PlacementHeight;
+
+            if (asset.UseHeightOffset)
+            {
+                float maxOffset = Mathf.Max(0f, asset.MaxHeightOffset);
+                offset += context.Random.Range(-maxOffset, maxOffset);
+            }
+
+            Vector3 position = seed.Position + surfaceNormal * (asset.Depth * 0.5f);
+            position.y += offset;
+            return position;
         }
 
         private static Quaternion CreateRotation(
