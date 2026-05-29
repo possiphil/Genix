@@ -38,6 +38,43 @@ namespace Genix.Placement
             return false;
         }
 
+        private static bool TryFindTooCloseFixedObject(
+            PlacementCandidate candidate,
+            OrientedBounds candidateBounds,
+            GenerationContext context,
+            out string relatedObjectName)
+        {
+            relatedObjectName = string.Empty;
+
+            if (!context.StyleSettings.placement.useFixedObjectClearance)
+                return false;
+
+            float minDistance = context.StyleSettings.placement.fixedObjectDistance;
+
+            if (minDistance <= 0f)
+                return false;
+
+            OrientedBounds obstacleBounds = CreateObstacleBounds(candidate, candidateBounds, minDistance);
+
+            Collider[] hits = Physics.OverlapBox(
+                obstacleBounds.Center,
+                obstacleBounds.Extents,
+                obstacleBounds.Rotation,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+
+            foreach (Collider hit in hits)
+            {
+                if (ShouldIgnoreFixedCollider(hit, candidate, context))
+                    continue;
+
+                relatedObjectName = hit.name;
+                return true;
+            }
+
+            return false;
+        }
+
         private static OrientedBounds CreateObstacleBounds(
             PlacementCandidate candidate,
             OrientedBounds candidateBounds,
