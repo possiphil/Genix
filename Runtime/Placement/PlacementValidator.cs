@@ -1,3 +1,4 @@
+using Genix.Assets;
 using Genix.Core;
 using Genix.Sampling;
 using Genix.Geometry;
@@ -7,6 +8,90 @@ namespace Genix.Placement
 {
     public static class PlacementValidator
     {
+
+        private static bool TryFindOverlappingFixedObject(
+            PlacementCandidate candidate,
+            OrientedBounds candidateBounds,
+            GenerationContext context,
+            out string relatedObjectName)
+        {
+            relatedObjectName = string.Empty;
+
+            OrientedBounds obstacleBounds = CreateObstacleBounds(candidate, candidateBounds);
+
+            Collider[] hits = Physics.OverlapBox(
+                obstacleBounds.Center,
+                obstacleBounds.Extents,
+                obstacleBounds.Rotation,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+
+            foreach (Collider hit in hits)
+            {
+                if (ShouldIgnoreFixedCollider(hit, candidate, context))
+                    continue;
+
+                relatedObjectName = hit.name;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static OrientedBounds CreateObstacleBounds(
+            PlacementCandidate candidate,
+            OrientedBounds candidateBounds,
+            float horizontalExpansion = 0f)
+        {
+            if (candidate.PlacementType == PlacementType.Wall)
+            {
+                Vector3 expandedSize = candidateBounds.Size + Vector3.one * (horizontalExpansion * 2f);
+                return new OrientedBounds(
+                    candidateBounds.Center,
+                    expandedSize,
+                    candidateBounds.Rotation);
+            }
+
+            Vector3 size = new(
+                candidateBounds.Size.x + horizontalExpansion * 2f,
+                candidateBounds.Size.y,
+                candidateBounds.Size.z + horizontalExpansion * 2f);
+
+            return new OrientedBounds(candidateBounds.Center, size, candidateBounds.Rotation);
+        }
+
+        private static bool ShouldIgnoreFixedCollider(Collider collider, PlacementCandidate candidate, GenerationContext context)
+        {
+            if (!collider)
+                return true;
+
+            if (HasDontSaveHideFlags(collider.transform))
+                return true;
+
+            if (collider == candidate.SurfaceCollider)
+                return true;
+
+            if (context.GeneratedParent && collider.transform.IsChildOf(context.GeneratedParent))
+                return true;
+
+            if (context.AreaSource.IsSourceCollider(collider))
+                return true;
+
+            return false;
+        }
+
+        private static bool HasDontSaveHideFlags(Transform transform)
+        {
+            while (transform)
+            {
+                if ((transform.gameObject.hideFlags & HideFlags.DontSave) != 0)
+                    return true;
+
+                transform = transform.parent;
+            }
+
+            return false;
+        }
 
         private static bool TryFindTooCloseGeneratedObject(
             Bounds candidateBounds,
