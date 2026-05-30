@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
+using Genix.Core;
 using UnityEngine;
 
 namespace Genix.Placement
@@ -9,6 +10,31 @@ namespace Genix.Placement
     public static class AssetAttemptPlanner
     {
         private const float DimensionEpsilon = 0.001f;
+
+        public static List<AssetDefinition> CreateOrder(
+            IReadOnlyList<AssetDefinition> assets,
+            PlacementType placementType,
+            GenerationRandom random)
+        {
+            List<AssetDefinition> sorted = assets
+                .Where(asset => asset && asset.Prefab && asset.PlacementType == placementType)
+                .OrderByDescending(asset => FootprintArea(placementType, Dimensions(asset)))
+                .ThenByDescending(asset => MaxFootprintDimension(placementType, Dimensions(asset)))
+                .ThenByDescending(asset => MinFootprintDimension(placementType, Dimensions(asset)))
+                .ThenByDescending(asset => asset.Height)
+                .ThenBy(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (sorted.Count <= 1)
+                return sorted;
+
+            int startIndex = random.Range(0, sorted.Count);
+            List<AssetDefinition> order = new() { sorted[startIndex] };
+            List<AssetDefinition> smaller = sorted.Skip(startIndex + 1).ToList();
+            random.Shuffle(smaller);
+            order.AddRange(smaller);
+            return order;
+        }
 
         public static void PruneDominated(
             List<AssetDefinition> remaining,
