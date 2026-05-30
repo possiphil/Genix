@@ -8,6 +8,112 @@ namespace Genix.Placement
 {
     public static class PlacementValidator
     {
+        public static bool IsValidCandidate(PlacementCandidate candidate, Bounds candidateBounds, GenerationContext context)
+        {
+            return TryValidateCandidate(candidate, candidateBounds, context, out _, out _);
+        }
+
+        public static bool TryValidateCandidate(
+            PlacementCandidate candidate,
+            Bounds candidateBounds,
+            GenerationContext context,
+            out RejectionReason rejectionReason,
+            out string relatedObjectName)
+        {
+            return TryValidateCandidate(candidate, candidateBounds, context, null, out rejectionReason, out relatedObjectName);
+        }
+
+        public static bool TryValidateCandidate(
+            PlacementCandidate candidate,
+            Bounds candidateBounds,
+            GenerationContext context,
+            AssetDefinition asset,
+            out RejectionReason rejectionReason,
+            out string relatedObjectName)
+        {
+            OrientedBounds orientedBounds = new(candidateBounds.center, candidateBounds.size, candidate.Rotation);
+
+            return TryValidateCandidate(
+                candidate,
+                orientedBounds,
+                context,
+                asset,
+                out rejectionReason,
+                out relatedObjectName);
+        }
+
+        public static bool TryValidateCandidate(
+            PlacementCandidate candidate,
+            OrientedBounds candidateBounds,
+            GenerationContext context,
+            AssetDefinition asset,
+            out RejectionReason rejectionReason,
+            out string relatedObjectName)
+        {
+            rejectionReason = RejectionReason.None;
+            relatedObjectName = string.Empty;
+            Bounds axisAlignedBounds = candidateBounds.ToAxisAlignedBounds();
+            bool isWallPlacement = candidate.PlacementType == PlacementType.Wall;
+            bool isInsideSpacePlacement = candidate.PlacementType == PlacementType.InsideSpace;
+
+            if (!FitsTargetHeight(axisAlignedBounds, context.TargetBounds))
+            {
+                rejectionReason = RejectionReason.ExceedsTargetHeight;
+                return false;
+            }
+
+            if (!isWallPlacement && !isInsideSpacePlacement && asset)
+            {
+                if (!context.Area.ContainsPlacementFootprint(candidate, asset))
+                {
+                    rejectionReason = RejectionReason.OutsideTargetArea;
+                    return false;
+                }
+            }
+            else if (!isWallPlacement && !isInsideSpacePlacement && !context.Area.ContainsFootprint(axisAlignedBounds))
+            {
+                rejectionReason = RejectionReason.OutsideTargetArea;
+                return false;
+            }
+
+            if (!context.Area.ContainsPlacementVolume(candidateBounds))
+            {
+                rejectionReason = RejectionReason.OutsideTargetVolume;
+                return false;
+            }
+
+            if (TryFindOverlappingGeneratedObject(candidateBounds, context, out relatedObjectName))
+            {
+                rejectionReason = RejectionReason.OverlapsGenerated;
+                return false;
+            }
+
+            if (TryFindOverlappingFixedObject(candidate, candidateBounds, context, out relatedObjectName))
+            {
+                rejectionReason = RejectionReason.OverlapsFixed;
+                return false;
+            }
+
+            if (TryFindTooCloseFixedObject(candidate, candidateBounds, context, out relatedObjectName))
+            {
+                rejectionReason = RejectionReason.TooCloseToFixed;
+                return false;
+            }
+
+            if (TryFindTooCloseGeneratedObject(axisAlignedBounds, context, out relatedObjectName))
+            {
+                rejectionReason = RejectionReason.TooCloseToGenerated;
+                return false;
+            }
+
+            if (!RelativeAnchorProvider.IsCandidateInRange(candidate, context, out relatedObjectName))
+            {
+                rejectionReason = RejectionReason.OutsideRelativeRadius;
+                return false;
+            }
+
+            return true;
+        }
 
         private static bool TryFindOverlappingFixedObject(
             PlacementCandidate candidate,
@@ -128,6 +234,12 @@ namespace Genix.Placement
             }
 
             return false;
+        }
+
+        private static bool FitsTargetHeight(Bounds candidateBounds, Bounds targetBounds)
+        {
+            return candidateBounds.min.y >= targetBounds.min.y &&
+                   candidateBounds.max.y <= targetBounds.max.y;
         }
 
         private static bool TryFindOverlappingGeneratedObject(
