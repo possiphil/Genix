@@ -130,6 +130,37 @@ namespace Genix.Placement
             return false;
         }
 
+        private static bool TryFindOverlappingGeneratedObject(
+            OrientedBounds candidateBounds,
+            GenerationContext context,
+            out string relatedObjectName)
+        {
+            relatedObjectName = string.Empty;
+
+            foreach (PlannedObject plannedObject in context.Plan.Objects)
+            {
+                if (!candidateBounds.Intersects(plannedObject.Bounds))
+                    continue;
+
+                relatedObjectName = plannedObject.ObjectName;
+                return true;
+            }
+
+            foreach (Transform child in context.GeneratedParent)
+            {
+                if (!BoundsUtility.TryGetRendererBounds(child, out Bounds objectBounds))
+                    continue;
+
+                if (!BoundsOverlap(candidateBounds, objectBounds))
+                    continue;
+
+                relatedObjectName = child.name;
+                return true;
+            }
+
+            return false;
+        }
+
         private static bool TryFindTooCloseGeneratedObject(
             Bounds candidateBounds,
             GenerationContext context,
@@ -182,6 +213,11 @@ namespace Genix.Placement
             float dz = a.center.z - b.center.z;
 
             return dx * dx + dz * dz < minDistanceSquared;
+        }
+
+        private static bool BoundsOverlap(OrientedBounds a, Bounds b)
+        {
+            return a.Intersects(b);
         }
     }
 }
