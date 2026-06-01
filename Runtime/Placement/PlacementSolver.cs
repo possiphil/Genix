@@ -34,6 +34,40 @@ namespace Genix.Placement
                 .ToDictionary(group => group.Key, group => new CandidatePool(group.ToList()));
         }
 
+        public static bool TryGetValidCandidate(
+            GenerationContext context,
+            AssetDefinition asset,
+            CandidatePool candidates,
+            out PlacementCandidate candidate,
+            IDiagnosticsSink diagnostics = null,
+            string generatedObjectName = "")
+        {
+            diagnostics ??= NullDiagnosticsSink.Instance;
+
+            while (candidates.TryTakeNext(out CandidateSeed seed))
+            {
+                diagnostics.RecordTestedCandidateSeed(seed.Position);
+
+                if (asset && asset.PlacementType != seed.PlacementType)
+                    continue;
+
+                if (TryEvaluateAsset(
+                        context,
+                        asset,
+                        seed,
+                        generatedObjectName,
+                        diagnostics,
+                        out candidate,
+                        out _))
+                {
+                    return true;
+                }
+            }
+
+            candidate = default;
+            return false;
+        }
+
         public static bool TryGetValidCandidateForAnyAsset(
             GenerationContext context,
             IReadOnlyList<AssetDefinition> assets,
