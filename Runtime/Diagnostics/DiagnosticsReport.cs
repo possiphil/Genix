@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Genix.Core;
 using Genix.Extensions;
 using Genix.Sampling;
 using Genix.Styles;
@@ -73,6 +74,46 @@ namespace Genix.Diagnostics
                 .OrderByDescending(group => group.Count())
                 .Select(group => new CountEntry(group.Key.ToDisplayName(), group.Count()))
                 .ToList();
+        }
+
+        private static List<TargetBudgetEntry> CreateTargetBudgetEntries(GenerationDiagnostics diagnostics)
+        {
+            return diagnostics.TargetBudgets
+                .OrderBy(entry => entry.PlacementType)
+                .Select(entry => new TargetBudgetEntry(entry.PlacementType.ToDisplayName(), entry.TargetCount, entry.PlacedCount))
+                .ToList();
+        }
+
+        private static string FormatTargetWeights(TargetDistributionWeights weights)
+        {
+            return $"Floor {weights.Floor}, Wall {weights.Wall}, Ceiling {weights.Ceiling}, Inside Space {weights.InsideSpace}";
+        }
+
+        private static string FormatPlacementTargets(PlacementTarget targets)
+        {
+            targets &= PlacementTarget.All;
+
+            if (targets == PlacementTarget.All)
+                return "Any";
+
+            if (targets == PlacementTarget.None)
+                return "None";
+
+            List<string> labels = new();
+
+            if ((targets & PlacementTarget.Floor) != 0)
+                labels.Add("Floor");
+
+            if ((targets & PlacementTarget.Wall) != 0)
+                labels.Add("Wall");
+
+            if ((targets & PlacementTarget.Ceiling) != 0)
+                labels.Add("Ceiling");
+
+            if ((targets & PlacementTarget.InsideSpace) != 0)
+                labels.Add("Inside Space");
+
+            return string.Join(", ", labels);
         }
 
         [Serializable]
