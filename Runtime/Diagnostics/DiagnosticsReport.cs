@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Genix.Extensions;
 using Genix.Sampling;
 using Genix.Styles;
 using UnityEngine;
@@ -61,6 +62,16 @@ namespace Genix.Diagnostics
                 .GroupBy(placement => placement.AssetId)
                 .OrderByDescending(group => group.Count())
                 .Select(group => new CountEntry(group.Key, group.Count()))
+                .ToList();
+        }
+
+        private static List<CountEntry> CreateRejectionReasonCounts(GenerationDiagnostics diagnostics)
+        {
+            return diagnostics.Candidates
+                .Where(candidate => !candidate.Accepted)
+                .GroupBy(candidate => candidate.RejectionReason)
+                .OrderByDescending(group => group.Count())
+                .Select(group => new CountEntry(group.Key.ToDisplayName(), group.Count()))
                 .ToList();
         }
 
