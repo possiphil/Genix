@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
+using Genix.Core;
 using Genix.Placement;
 using UnityEngine;
 
@@ -12,6 +13,27 @@ namespace Genix.Diagnostics
         private readonly DiagnosticsMode _mode;
 
         public GenerationDiagnostics Diagnostics => _diagnostics;
+
+        public DiagnosticsRecorder(GenerationContext context, DiagnosticsMode mode, string styleName = "")
+        {
+            _mode = mode;
+
+            _diagnostics = new GenerationDiagnostics(
+                context.Area.SourceInfo.SourceName,
+                styleName,
+                context.StyleSettings,
+                context.GenerationMode,
+                context.PlacementTargets,
+                context.TargetDistributionMode,
+                context.TargetDistributionWeights,
+                context.StyleSettings.algorithm,
+                context.TargetBounds,
+                context.Count,
+                context.UseRandomSeed,
+                context.RandomSeed,
+                context.BestEffort,
+                context.RelativePlacement);
+        }
 
         public void RecordCandidatePool(int requestedCandidates, IReadOnlyList<CandidateSeed> seeds)
         {
