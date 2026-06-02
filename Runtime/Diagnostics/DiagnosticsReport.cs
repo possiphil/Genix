@@ -57,6 +57,43 @@ namespace Genix.Diagnostics
         [SerializeField, HideInInspector] private List<CandidateEntry> _candidateDetails = new();
         [SerializeField, HideInInspector] private List<PlacementEntry> _placementDetails = new();
 
+        private void CopyScenePreviewData(GenerationDiagnostics diagnostics)
+        {
+            _candidateSeeds.Clear();
+            _rawSamplePositions.Clear();
+            _clusterCenters.Clear();
+            _candidateDetails.Clear();
+            _placementDetails.Clear();
+
+            _candidateSeeds.AddRange(diagnostics.Sampler.CandidateSeeds);
+            _rawSamplePositions.AddRange(diagnostics.Sampler.RawSamplePositions);
+            _clusterCenters.AddRange(diagnostics.Sampler.ClusterCenters);
+
+            foreach (CandidateDiagnostic candidate in diagnostics.Candidates)
+            {
+                _candidateDetails.Add(new CandidateEntry(
+                    candidate.AssetId,
+                    candidate.ObjectName,
+                    candidate.Position,
+                    candidate.Rotation,
+                    candidate.Bounds,
+                    candidate.PlacementType.ToDisplayName(),
+                    candidate.Accepted,
+                    candidate.RejectionReason.ToDisplayName(),
+                    candidate.RelatedObjectName));
+            }
+
+            foreach (PlacementDiagnostic placement in diagnostics.Placements)
+            {
+                _placementDetails.Add(new PlacementEntry(
+                    placement.AssetId,
+                    placement.ObjectName,
+                    placement.Position,
+                    placement.Rotation,
+                    placement.PlacementType.ToDisplayName()));
+            }
+        }
+
         private static List<CountEntry> CreatePlacedObjectCounts(GenerationDiagnostics diagnostics)
         {
             return diagnostics.Placements
@@ -114,6 +151,22 @@ namespace Genix.Diagnostics
                 labels.Add("Inside Space");
 
             return string.Join(", ", labels);
+        }
+
+        private static PositionOutcomeCounts CountPositionOutcomes(IEnumerable<CandidateDiagnostic> candidates)
+        {
+            return DiagnosticPositionCounter.Count(
+                candidates,
+                candidate => candidate.Position,
+                candidate => candidate.Accepted);
+        }
+
+        private static PositionOutcomeCounts CountPositionOutcomes(IEnumerable<CandidateEntry> candidates)
+        {
+            return DiagnosticPositionCounter.Count(
+                candidates,
+                candidate => candidate.Position,
+                candidate => candidate.Accepted);
         }
 
         [Serializable]
