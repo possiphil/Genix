@@ -57,6 +57,119 @@ namespace Genix.Diagnostics
         [SerializeField, HideInInspector] private List<CandidateEntry> _candidateDetails = new();
         [SerializeField, HideInInspector] private List<PlacementEntry> _placementDetails = new();
 
+        public DiagnosticsMode Mode => _mode;
+        public string CreatedAt => _createdAt;
+
+        public string RunId => _runId;
+        public string TargetName => _targetName;
+        public string GenerationMode => _generationMode;
+        public string PlacementTargets => _placementTargets;
+        public string TargetDistributionMode => _targetDistributionMode;
+        public string TargetDistributionWeights => _targetDistributionWeights;
+        public string RelativeSource => _relativeSource;
+        public float RelativeRadius => _relativeRadius;
+        public string StyleName => _styleName;
+        public string StopReason => _stopReason;
+
+        public int RequestedObjectCount => _requestedObjectCount;
+        public int PlacedObjectCount => _placedObjectCount;
+        public bool UseRandomSeed => _useRandomSeed;
+        public int RandomSeed => _randomSeed;
+        public bool BestEffort => _bestEffort;
+
+        public int GeneratedCandidates => _generatedCandidates;
+        public int TestedCandidateSeeds => _testedCandidateSeeds > 0
+            ? _testedCandidateSeeds
+            : Mathf.Min(_testedCandidates, _generatedCandidates);
+        public int AcceptedPositions => _acceptedPositions > 0 || _candidateDetails.Count == 0
+            ? _acceptedPositions
+            : CountPositionOutcomes(_candidateDetails).AcceptedPositions;
+        public int RejectedPositions => _rejectedPositions > 0 || _candidateDetails.Count == 0
+            ? _rejectedPositions
+            : CountPositionOutcomes(_candidateDetails).RejectedPositions;
+        public int TestedCandidates => _testedCandidates;
+        public int CandidateAttempts => _testedCandidates;
+        public int AcceptedCandidates => _acceptedCandidates;
+        public int RejectedCandidates => _rejectedCandidates;
+        public int UnusedCandidates => _unusedCandidates;
+
+        public Bounds TargetBounds => _targetBounds;
+        public SamplingAlgorithm SamplingAlgorithm => _samplingAlgorithm;
+        public StyleSettings StyleSettings => _styleSettings;
+
+        public IReadOnlyList<CountEntry> PlacedObjects => _placedObjects;
+        public IReadOnlyList<CountEntry> RejectionReasons => _rejectionReasons;
+        public IReadOnlyList<TargetBudgetEntry> TargetBudgets => _targetBudgets;
+
+        public IReadOnlyList<Vector3> CandidateSeeds => _candidateSeeds;
+        public IReadOnlyList<Vector3> RawSamplePositions => _rawSamplePositions;
+        public IReadOnlyList<Vector3> ClusterCenters => _clusterCenters;
+        public IReadOnlyList<CandidateEntry> CandidateDetails => _candidateDetails;
+        public IReadOnlyList<PlacementEntry> PlacementDetails => _placementDetails;
+
+        public bool IsDetailed => _mode == DiagnosticsMode.Detailed;
+        public bool SupportsGrid => _samplingAlgorithm is SamplingAlgorithm.Grid or SamplingAlgorithm.JitteredGrid;
+        public bool SupportsClusters => _samplingAlgorithm == SamplingAlgorithm.Cluster;
+
+        public void Initialize(
+            GenerationDiagnostics diagnostics,
+            DiagnosticsMode mode,
+            DateTime createdAt)
+        {
+            if (_initialized)
+                throw new InvalidOperationException("This diagnostics report has already been initialized.");
+
+            if (diagnostics == null)
+                throw new ArgumentNullException(nameof(diagnostics));
+
+            if (mode == DiagnosticsMode.None)
+                throw new ArgumentException("Diagnostics report mode must not be NONE.", nameof(mode));
+
+            _initialized = true;
+
+            _mode = mode;
+            _createdAt = createdAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+            _runId = diagnostics.RunId;
+            _targetName = diagnostics.TargetName;
+            _generationMode = diagnostics.GenerationMode.ToDisplayName();
+            _placementTargets = FormatPlacementTargets(diagnostics.PlacementTargets);
+            _targetDistributionMode = diagnostics.TargetDistributionMode.ToDisplayName();
+            _targetDistributionWeights = FormatTargetWeights(diagnostics.TargetDistributionWeights);
+            _relativeSource = diagnostics.RelativePlacement.IsEnabled
+                ? diagnostics.RelativePlacement.Source.ToDisplayName()
+                : string.Empty;
+            _relativeRadius = diagnostics.RelativePlacement.IsEnabled ? diagnostics.RelativePlacement.Radius : 0f;
+            _styleName = GetStyleDisplayName(diagnostics);
+            _stopReason = diagnostics.StopReason;
+
+            _requestedObjectCount = diagnostics.RequestedObjectCount;
+            _placedObjectCount = diagnostics.PlacedObjectCount;
+            _useRandomSeed = diagnostics.UseRandomSeed;
+            _randomSeed = diagnostics.RandomSeed;
+            _bestEffort = diagnostics.BestEffort;
+
+            _generatedCandidates = diagnostics.Sampler.GeneratedCandidates;
+            _testedCandidateSeeds = diagnostics.Sampler.TestedCandidateSeeds;
+            PositionOutcomeCounts positionOutcomes = CountPositionOutcomes(diagnostics.Candidates);
+            _acceptedPositions = positionOutcomes.AcceptedPositions;
+            _rejectedPositions = positionOutcomes.RejectedPositions;
+            _testedCandidates = diagnostics.Candidates.Count;
+            _acceptedCandidates = diagnostics.Candidates.Count(candidate => candidate.Accepted);
+            _rejectedCandidates = diagnostics.Candidates.Count(candidate => !candidate.Accepted);
+            _unusedCandidates = Mathf.Max(0, _generatedCandidates - _testedCandidateSeeds);
+
+            _targetBounds = diagnostics.TargetBounds;
+            _samplingAlgorithm = diagnostics.SamplingAlgorithm;
+            _styleSettings = diagnostics.StyleSettings;
+
+            _placedObjects = CreatePlacedObjectCounts(diagnostics);
+            _rejectionReasons = CreateRejectionReasonCounts(diagnostics);
+            _targetBudgets = CreateTargetBudgetEntries(diagnostics);
+
+            CopyScenePreviewData(diagnostics);
+        }
+
         private void CopyScenePreviewData(GenerationDiagnostics diagnostics)
         {
             _candidateSeeds.Clear();
@@ -92,6 +205,13 @@ namespace Genix.Diagnostics
                     placement.Rotation,
                     placement.PlacementType.ToDisplayName()));
             }
+        }
+
+        private static string GetStyleDisplayName(GenerationDiagnostics diagnostics)
+        {
+            return string.IsNullOrWhiteSpace(diagnostics.StyleName)
+                ? diagnostics.SamplingAlgorithm.ToAlgorithmName()
+                : diagnostics.StyleName;
         }
 
         private static List<CountEntry> CreatePlacedObjectCounts(GenerationDiagnostics diagnostics)
