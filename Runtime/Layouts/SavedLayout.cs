@@ -84,5 +84,13 @@ namespace Genix.Layouts
                 ? new List<LayoutAssetSummary>(newAssetSummaries)
                 : new List<LayoutAssetSummary>();
         }
+
+        public void SetDesignerMetadata(string newDisplayName, string newNotes, bool newFavorite, bool newLocked)
+        {
+            displayName = string.IsNullOrWhiteSpace(newDisplayName) ? name : newDisplayName.Trim();
+            notes = newNotes ?? string.Empty;
+            favorite = newFavorite;
+            locked = newLocked;
+        }
     }
 }
