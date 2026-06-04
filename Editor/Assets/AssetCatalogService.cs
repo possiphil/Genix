@@ -45,6 +45,20 @@ namespace Genix.Editor.Genix.Editor.Assets
             Save(catalog);
         }
 
+        public static TagCategory CreateCategory(string displayName, bool allowMultipleTags = true)
+        {
+            string name = AssetFileService.CleanName(displayName, "New Category");
+            TagCategory category = ScriptableObject.CreateInstance<TagCategory>();
+            category.name = name;
+            category.Initialize(allowMultipleTags);
+            AssetDatabase.CreateAsset(category, AssetFileService.UniqueAssetPath(ProjectContentPaths.TagCategories, name));
+
+            AssetCatalog catalog = GetOrCreate();
+            catalog.AddCategory(category);
+            Save(category, catalog);
+            return category;
+        }
+
         public static void RegisterAsset(AssetDefinition asset)
         {
             if (!asset)
