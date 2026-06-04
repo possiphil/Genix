@@ -51,5 +51,30 @@ namespace Genix.Editor.Infrastructure
             EnsureFolder(parent);
             AssetDatabase.CreateFolder(parent, folderName);
         }
+
+        public static List<T> FindAssets<T>(string rootPath)
+            where T : Object
+        {
+            return AssetDatabase.FindAssets($"t:{typeof(T).Name}", new[] { rootPath })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Select(AssetDatabase.LoadAssetAtPath<T>)
+                .Where(asset => asset)
+                .OrderBy(asset => asset.name)
+                .ToList();
+        }
+
+        public static void Delete(Object asset)
+        {
+            string path = asset ? AssetDatabase.GetAssetPath(asset) : string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(path))
+                AssetDatabase.DeleteAsset(path);
+        }
+
+        public static void SetDirty(Object asset)
+        {
+            if (asset)
+                EditorUtility.SetDirty(asset);
+        }
     }
 }
