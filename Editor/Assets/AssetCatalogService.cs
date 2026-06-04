@@ -59,6 +59,41 @@ namespace Genix.Editor.Genix.Editor.Assets
             return category;
         }
 
+        public static SemanticTag CreateTag(string displayName, TagCategory category)
+        {
+            if (!category)
+            {
+                Debug.LogWarning("Cannot create a semantic tag without a category.");
+                return null;
+            }
+
+            string name = AssetFileService.CleanName(displayName, "New Tag");
+            string path = AssetFileService.UniqueAssetPath(GetTagFolder(category), name);
+            SemanticTag tag = ScriptableObject.CreateInstance<SemanticTag>();
+            tag.name = System.IO.Path.GetFileNameWithoutExtension(path);
+            tag.Initialize(category);
+            AssetDatabase.CreateAsset(tag, path);
+
+            AssetCatalog catalog = GetOrCreate();
+            catalog.AddTag(tag);
+            Save(tag, catalog);
+            return tag;
+        }
+
+        public static bool TryFindTagInCategory(TagCategory category, string displayName, out SemanticTag existingTag)
+        {
+            existingTag = null;
+
+            if (!category || string.IsNullOrWhiteSpace(displayName))
+                return false;
+
+            string name = AssetFileService.CleanName(displayName, "New Tag");
+            existingTag = GetOrCreate().Tags.FirstOrDefault(tag =>
+                tag && tag.Category == category &&
+                string.Equals(tag.DisplayName, name, StringComparison.OrdinalIgnoreCase));
+            return existingTag;
+        }
+
         public static void RegisterAsset(AssetDefinition asset)
         {
             if (!asset)
@@ -67,6 +102,12 @@ namespace Genix.Editor.Genix.Editor.Assets
             AssetCatalog catalog = GetOrCreate();
             catalog.AddAsset(asset);
             Save(catalog);
+        }
+
+        private static string GetTagFolder(TagCategory category)
+        {
+            string categoryName = category ? category.DisplayName : "Uncategorized";
+            return $"{ProjectContentPaths.TagValues}/{AssetFileService.SanitizeName(categoryName)}";
         }
 
         private static void EnsureFolders()
