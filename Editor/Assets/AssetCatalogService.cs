@@ -224,6 +224,47 @@ namespace Genix.Editor.Genix.Editor.Assets
             SaveAndRefresh();
         }
 
+        public static void ClearAssets()
+        {
+            foreach (AssetDefinition asset in GetOrCreate().Assets.Where(asset => asset).ToList())
+                DeleteAsset(asset);
+        }
+
+        public static void ClearTags()
+        {
+            foreach (SemanticTag tag in GetOrCreate().Tags.Where(tag => tag).ToList())
+                DeleteTag(tag);
+        }
+
+        public static void ClearTagsInCategory(TagCategory category)
+        {
+            if (!category)
+                return;
+
+            foreach (SemanticTag tag in GetOrCreate().Tags.Where(tag => tag && tag.Category == category).ToList())
+                DeleteTag(tag);
+        }
+
+        public static void ClearCategories()
+        {
+            foreach (TagCategory category in GetOrCreate().Categories.Where(category => category).ToList())
+                DeleteCategory(category);
+        }
+
+        public static void ClearAssetPools()
+        {
+            foreach (AssetPool pool in GetOrCreate().AssetPools.Where(pool => pool).ToList())
+                DeleteAssetPool(pool);
+        }
+
+        public static void Clear()
+        {
+            ClearAssets();
+            ClearCategories();
+            ClearAssetPools();
+            Refresh();
+        }
+
         private static void RemoveTagReferences(AssetCatalog catalog, SemanticTag tag)
         {
             foreach (AssetDefinition asset in catalog.Assets)
