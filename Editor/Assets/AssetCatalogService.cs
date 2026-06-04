@@ -171,6 +171,33 @@ namespace Genix.Editor.Genix.Editor.Assets
             SaveAndRefresh();
         }
 
+        public static void DeleteCategory(TagCategory category)
+        {
+            if (!category)
+                return;
+
+            AssetCatalog catalog = GetOrCreate();
+            List<SemanticTag> categoryTags = catalog.Tags.Where(tag => tag && tag.Category == category).ToList();
+
+            foreach (SemanticTag tag in categoryTags)
+                RemoveTagReferences(catalog, tag);
+
+            foreach (AssetPool pool in catalog.AssetPools)
+            {
+                if (!pool)
+                    continue;
+
+                pool.RemoveCategory(category);
+                AssetFileService.SetDirty(pool);
+            }
+
+            foreach (SemanticTag tag in categoryTags)
+                AssetFileService.Delete(tag);
+
+            AssetFileService.Delete(category);
+            SaveAndRefresh();
+        }
+
         private static void RemoveTagReferences(AssetCatalog catalog, SemanticTag tag)
         {
             foreach (AssetDefinition asset in catalog.Assets)
