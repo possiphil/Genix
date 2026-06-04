@@ -71,6 +71,57 @@ namespace Genix.Editor.Infrastructure
                 AssetDatabase.DeleteAsset(path);
         }
 
+        public static bool Move(Object asset, string targetFolder, string displayName, out string error)
+        {
+            error = null;
+            string currentPath = asset ? AssetDatabase.GetAssetPath(asset) : string.Empty;
+
+            if (string.IsNullOrWhiteSpace(currentPath))
+                return false;
+
+            EnsureFolder(targetFolder);
+            string targetPath = AssetDatabase.GenerateUniqueAssetPath(
+                $"{targetFolder}/{SanitizeName(displayName)}.asset");
+
+            if (currentPath == targetPath)
+                return true;
+
+            error = AssetDatabase.MoveAsset(currentPath, targetPath);
+
+            if (!string.IsNullOrWhiteSpace(error))
+                return false;
+
+            asset.name = Path.GetFileNameWithoutExtension(targetPath);
+            SetDirty(asset);
+            return true;
+        }
+
+        public static bool Rename(Object asset, string displayName, string fallback, out string error)
+        {
+            error = null;
+            string currentPath = asset ? AssetDatabase.GetAssetPath(asset) : string.Empty;
+
+            if (string.IsNullOrWhiteSpace(currentPath))
+                return false;
+
+            string cleanName = SanitizeName(displayName, fallback);
+
+            if (asset.name == cleanName)
+                return true;
+
+            string folderPath = Path.GetDirectoryName(currentPath)?.Replace("\\", "/");
+            string targetPath = AssetDatabase.GenerateUniqueAssetPath($"{folderPath}/{cleanName}.asset");
+            string uniqueName = Path.GetFileNameWithoutExtension(targetPath);
+            error = AssetDatabase.RenameAsset(currentPath, uniqueName);
+
+            if (!string.IsNullOrWhiteSpace(error))
+                return false;
+
+            asset.name = uniqueName;
+            SetDirty(asset);
+            return true;
+        }
+
         public static void SetDirty(Object asset)
         {
             if (asset)
