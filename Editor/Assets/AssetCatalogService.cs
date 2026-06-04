@@ -161,6 +161,40 @@ namespace Genix.Editor.Genix.Editor.Assets
             SaveAndRefresh();
         }
 
+        public static void DeleteTag(SemanticTag tag)
+        {
+            if (!tag)
+                return;
+
+            RemoveTagReferences(GetOrCreate(), tag);
+            AssetFileService.Delete(tag);
+            SaveAndRefresh();
+        }
+
+        private static void RemoveTagReferences(AssetCatalog catalog, SemanticTag tag)
+        {
+            foreach (AssetDefinition asset in catalog.Assets)
+            {
+                if (!asset)
+                    continue;
+
+                asset.RemoveTag(tag);
+                AssetFileService.SetDirty(asset);
+            }
+
+            foreach (AssetPool pool in catalog.AssetPools)
+            {
+                if (!pool)
+                    continue;
+
+                pool.RemoveTag(tag);
+                AssetFileService.SetDirty(pool);
+            }
+
+            catalog.RemoveMissingReferences();
+            Save(catalog);
+        }
+
         private static string GetTagFolder(TagCategory category)
         {
             string categoryName = category ? category.DisplayName : "Uncategorized";
