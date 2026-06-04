@@ -23,5 +23,33 @@ namespace Genix.Editor.Infrastructure
 
             return string.IsNullOrWhiteSpace(result) ? fallback : result;
         }
+
+        public static string UniqueAssetPath(string folderPath, string assetName)
+        {
+            EnsureFolder(folderPath);
+            string path = $"{folderPath}/{SanitizeName(assetName)}.asset";
+            return AssetDatabase.GenerateUniqueAssetPath(path);
+        }
+
+        public static void EnsureFolders(params string[] folderPaths)
+        {
+            foreach (string folderPath in folderPaths)
+                EnsureFolder(folderPath);
+        }
+
+        public static void EnsureFolder(string folderPath)
+        {
+            if (AssetDatabase.IsValidFolder(folderPath))
+                return;
+
+            string parent = Path.GetDirectoryName(folderPath)?.Replace("\\", "/");
+            string folderName = Path.GetFileName(folderPath);
+
+            if (string.IsNullOrWhiteSpace(parent) || string.IsNullOrWhiteSpace(folderName))
+                return;
+
+            EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, folderName);
+        }
     }
 }
