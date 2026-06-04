@@ -198,6 +198,32 @@ namespace Genix.Editor.Genix.Editor.Assets
             SaveAndRefresh();
         }
 
+        public static void DeleteAssetPool(AssetPool pool)
+        {
+            AssetFileService.Delete(pool);
+            SaveAndRefresh();
+        }
+
+        public static void DeleteAsset(AssetDefinition asset)
+        {
+            if (!asset)
+                return;
+
+            AssetCatalog catalog = GetOrCreate();
+
+            foreach (AssetPool pool in catalog.AssetPools)
+            {
+                if (!pool)
+                    continue;
+
+                pool.RemoveStaticAsset(asset);
+                AssetFileService.SetDirty(pool);
+            }
+
+            AssetFileService.Delete(asset);
+            SaveAndRefresh();
+        }
+
         private static void RemoveTagReferences(AssetCatalog catalog, SemanticTag tag)
         {
             foreach (AssetDefinition asset in catalog.Assets)
