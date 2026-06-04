@@ -107,6 +107,29 @@ namespace Genix.Editor.Genix.Editor.Assets
             return renamed;
         }
 
+        public static bool TrySetTagCategory(SemanticTag tag, TagCategory category, out string error)
+        {
+            error = null;
+
+            if (!tag || !category)
+            {
+                error = !tag ? "Missing semantic tag." : "Tags require a category.";
+                return false;
+            }
+
+            if (tag.Category == category)
+                return true;
+
+            tag.SetCategory(category);
+            AssetFileService.SetDirty(tag);
+
+            if (!AssetFileService.Move(tag, GetTagFolder(category), tag.DisplayName, out error))
+                return false;
+
+            SaveAndRefresh();
+            return true;
+        }
+
         public static void RegisterAsset(AssetDefinition asset)
         {
             if (!asset)
