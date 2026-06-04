@@ -94,6 +94,19 @@ namespace Genix.Editor.Genix.Editor.Assets
             return existingTag;
         }
 
+        public static bool TryRenameTag(SemanticTag tag, string displayName, out string error)
+        {
+            if (!tag)
+            {
+                error = "Missing semantic tag.";
+                return false;
+            }
+
+            bool renamed = AssetFileService.Rename(tag, displayName, "New Tag", out error);
+            SaveAndRefresh();
+            return renamed;
+        }
+
         public static void RegisterAsset(AssetDefinition asset)
         {
             if (!asset)
@@ -102,6 +115,14 @@ namespace Genix.Editor.Genix.Editor.Assets
             AssetCatalog catalog = GetOrCreate();
             catalog.AddAsset(asset);
             Save(catalog);
+        }
+
+        public static void Rename(Object asset, string displayName, string fallbackName)
+        {
+            if (!AssetFileService.Rename(asset, displayName, fallbackName, out string error))
+                Debug.LogWarning(error);
+
+            SaveAndRefresh();
         }
 
         private static string GetTagFolder(TagCategory category)
