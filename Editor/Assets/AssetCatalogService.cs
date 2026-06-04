@@ -130,6 +130,19 @@ namespace Genix.Editor.Genix.Editor.Assets
             return true;
         }
 
+        public static AssetPool CreateAssetPool(string displayName, AssetPoolMode mode)
+        {
+            string name = AssetFileService.CleanName(displayName, "New Asset Pool");
+            AssetPool pool = ScriptableObject.CreateInstance<AssetPool>();
+            pool.Initialize(name, mode);
+            AssetDatabase.CreateAsset(pool, AssetFileService.UniqueAssetPath(ProjectContentPaths.AssetPools, name));
+
+            AssetCatalog catalog = GetOrCreate();
+            catalog.AddAssetPool(pool);
+            Save(pool, catalog);
+            return pool;
+        }
+
         public static void RegisterAsset(AssetDefinition asset)
         {
             if (!asset)
