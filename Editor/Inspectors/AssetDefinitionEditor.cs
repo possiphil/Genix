@@ -60,6 +60,35 @@ namespace Genix.Editor.Inspectors
             serializedObject.Update();
         }
 
+        private void DrawPrefabSection()
+        {
+            EditorGUI.BeginChangeCheck();
+
+            EditorGUILayout.PropertyField(_prefab);
+
+            if (EditorGUI.EndChangeCheck())
+                UpdateBoundsFromPrefab();
+        }
+
+        private void DrawBoundsSection()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("Bounds", EditorStyles.boldLabel);
+
+                GUILayout.FlexibleSpace();
+
+                using (new EditorGUI.DisabledScope(!_prefab.objectReferenceValue))
+                {
+                    if (GUILayout.Button("Generate From Prefab", GUILayout.Width(140f)))
+                        UpdateBoundsFromPrefab();
+                }
+            }
+
+            EditorGUILayout.PropertyField(_boundsSize, GUIContent.none);
+            EditorGUILayout.PropertyField(_boundsCenterOffset, new GUIContent("Center Offset"));
+        }
+
         private static void DrawSectionHeader(string title, Action drawButtons)
         {
             using (new EditorGUILayout.HorizontalScope())
@@ -71,6 +100,17 @@ namespace Genix.Editor.Inspectors
 
                 drawButtons?.Invoke();
             }
+        }
+
+        private void UpdateBoundsFromPrefab()
+        {
+            GameObject prefab = _prefab.objectReferenceValue as GameObject;
+
+            if (!AssetDefinitionFactory.TryGetPrefabBounds(prefab, out Vector3 boundsSize, out Vector3 boundsCenterOffset))
+                return;
+
+            _boundsSize.vector3Value = boundsSize;
+            _boundsCenterOffset.vector3Value = boundsCenterOffset;
         }
     }
 }
