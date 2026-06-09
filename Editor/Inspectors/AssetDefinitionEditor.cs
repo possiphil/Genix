@@ -45,6 +45,28 @@ namespace Genix.Editor.Inspectors
             _randomRollRotation = serializedObject.FindProperty("randomRollRotation");
         }
 
+        public override void OnInspectorGUI()
+        {
+            serializedObject.Update();
+
+            DrawAssetNameField();
+            DrawPrefabSection();
+
+            EditorGUILayout.Space(4f);
+
+            DrawPlacementSection();
+
+            EditorGUILayout.Space(4f);
+
+            DrawBoundsSection();
+
+            EditorGUILayout.Space(6f);
+
+            DrawSemanticTagsSection();
+
+            serializedObject.ApplyModifiedProperties();
+        }
+
         private void DrawAssetNameField()
         {
             EditorGUI.BeginChangeCheck();
@@ -70,6 +92,34 @@ namespace Genix.Editor.Inspectors
 
             if (EditorGUI.EndChangeCheck())
                 UpdateBoundsFromPrefab();
+        }
+
+        private void DrawPlacementSection()
+        {
+            EditorGUILayout.LabelField("Placement", EditorStyles.boldLabel);
+
+            EditorGUILayout.PropertyField(_placementType);
+
+            if (IsWallPlacementType())
+            {
+                EditorGUILayout.PropertyField(_placementHeight);
+                EditorGUILayout.PropertyField(_useHeightOffset);
+
+                if (_useHeightOffset.boolValue)
+                    EditorGUILayout.PropertyField(_maxHeightOffset);
+            }
+            else if (IsInsideSpacePlacementType())
+            {
+                EditorGUILayout.PropertyField(_randomYawRotation, new GUIContent("Random Yaw"));
+                EditorGUILayout.PropertyField(_randomPitchRotation, new GUIContent("Random Pitch"));
+                EditorGUILayout.PropertyField(_randomRollRotation, new GUIContent("Random Roll"));
+            }
+            else
+            {
+                EditorGUILayout.PropertyField(_randomYawRotation, new GUIContent("Random Yaw"));
+            }
+
+            EditorGUILayout.PropertyField(_orientationMode);
         }
 
         private void DrawBoundsSection()
@@ -272,6 +322,28 @@ namespace Genix.Editor.Inspectors
 
             _boundsSize.vector3Value = boundsSize;
             _boundsCenterOffset.vector3Value = boundsCenterOffset;
+        }
+
+        private bool IsWallPlacementType()
+        {
+            if (_placementType.enumValueIndex < 0 ||
+                _placementType.enumValueIndex >= _placementType.enumNames.Length)
+            {
+                return false;
+            }
+
+            return _placementType.enumNames[_placementType.enumValueIndex] == nameof(PlacementType.Wall);
+        }
+
+        private bool IsInsideSpacePlacementType()
+        {
+            if (_placementType.enumValueIndex < 0 ||
+                _placementType.enumValueIndex >= _placementType.enumNames.Length)
+            {
+                return false;
+            }
+
+            return _placementType.enumNames[_placementType.enumValueIndex] == nameof(PlacementType.InsideSpace);
         }
     }
 }
