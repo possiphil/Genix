@@ -179,5 +179,41 @@ namespace Genix.Editor.Inspectors
             return -1;
         }
 
+        private void DrawPreview()
+        {
+            AssetPool pool = (AssetPool)target;
+            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
+
+            List<AssetDefinition> assets = pool
+                .ResolveAssets(catalog)
+                .Where(asset => asset)
+                .ToList();
+
+            _showPreview = EditorGUILayout.Foldout(
+                _showPreview,
+                $"Dynamic Assets ({assets.Count})",
+                true);
+
+            if (!_showPreview)
+                return;
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                if (assets.Count == 0)
+                {
+                    EditorGUILayout.HelpBox("This pool currently contains no assets.", MessageType.Warning);
+                    return;
+                }
+
+                foreach (AssetDefinition asset in assets)
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        EditorGUILayout.ObjectField(asset, typeof(AssetDefinition), false);
+                    }
+                }
+            }
+        }
+
     }
 }
