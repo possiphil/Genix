@@ -10,6 +10,29 @@ namespace Genix.Editor.Inspectors
     public sealed partial class AssetPoolEditor
     {
 
+        private void DrawStaticAssetAddSlot()
+        {
+            const float buttonWidth = 24f;
+            const float spacing = 4f;
+
+            Rect rowRect = EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight);
+
+            Rect fieldWithLabelRect = new(
+                rowRect.x,
+                rowRect.y,
+                rowRect.width - buttonWidth - spacing,
+                rowRect.height);
+
+            Rect objectFieldRect = EditorGUI.PrefixLabel(
+                fieldWithLabelRect,
+                new GUIContent($"Element {_staticAssets.arraySize}"));
+
+            DrawAddStaticAssetField(objectFieldRect);
+            HandleAddStaticAssetFieldClick(objectFieldRect);
+            HandleAddStaticAssetFieldDragAndDrop(objectFieldRect);
+            HandleStaticAssetPickerEvents();
+        }
+
         private static void DrawAddStaticAssetField(Rect rect)
         {
             GUI.Box(rect, GUIContent.none, EditorStyles.objectField);
@@ -77,6 +100,39 @@ namespace Genix.Editor.Inspectors
             _staticAssetAddSlotPickerControlId = -1;
 
             currentEvent.Use();
+        }
+
+        private void HandleAddStaticAssetFieldDragAndDrop(Rect rect)
+        {
+            Event currentEvent = Event.current;
+
+            if (!rect.Contains(currentEvent.mousePosition))
+                return;
+
+            AssetDefinition draggedAsset = DragAndDrop.objectReferences
+                .OfType<AssetDefinition>()
+                .FirstOrDefault();
+
+            switch (currentEvent.type)
+            {
+                case EventType.DragUpdated:
+                    DragAndDrop.visualMode = draggedAsset
+                        ? DragAndDropVisualMode.Copy
+                        : DragAndDropVisualMode.Rejected;
+
+                    currentEvent.Use();
+                    break;
+
+                case EventType.DragPerform:
+                    if (!draggedAsset)
+                        return;
+
+                    DragAndDrop.AcceptDrag();
+                    AddStaticAssetElement(draggedAsset);
+
+                    currentEvent.Use();
+                    break;
+            }
         }
 
 
