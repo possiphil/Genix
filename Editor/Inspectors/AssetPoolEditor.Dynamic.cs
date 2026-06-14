@@ -13,6 +13,40 @@ namespace Genix.Editor.Inspectors
 {
     public sealed partial class AssetPoolEditor
     {
+        private void DrawDynamicPool()
+        {
+            EditorGUILayout.LabelField("Placement Filters", EditorStyles.boldLabel);
+
+            DrawPlacementTypeFilter();
+
+            EditorGUILayout.Space(4f);
+
+            DrawOrientationModeFilter();
+
+            EditorGUILayout.Space(4f);
+
+            DrawDynamicCategoryFilters();
+
+            EditorGUILayout.Space(6f);
+
+            DrawPreview();
+        }
+
+        private void DrawPlacementTypeFilter()
+        {
+            EditorGUILayout.PropertyField(_filterByPlacementType, new GUIContent("Filter By Placement Type"));
+
+            if (_filterByPlacementType.boolValue)
+                EditorGUILayout.PropertyField(_placementType, new GUIContent("Placement Type"));
+        }
+
+        private void DrawOrientationModeFilter()
+        {
+            EditorGUILayout.PropertyField(_filterByOrientationMode, new GUIContent("Filter By Orientation Mode"));
+
+            if (_filterByOrientationMode.boolValue)
+                EditorGUILayout.PropertyField(_orientationMode, new GUIContent("Orientation Mode"));
+        }
 
         private void DrawDynamicCategoryFilters()
         {

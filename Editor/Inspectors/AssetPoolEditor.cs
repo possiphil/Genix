@@ -55,6 +55,29 @@ namespace Genix.Editor.Inspectors
             _staticAssets.isExpanded = true;
         }
 
+        public override void OnInspectorGUI()
+        {
+            serializedObject.Update();
+
+            EditorGUILayout.LabelField("Asset Pool", EditorStyles.boldLabel);
+            EditorGUILayout.Space(4f);
+
+            DrawDisplayNameField();
+
+            DrawModeField();
+
+            EditorGUILayout.Space(6f);
+
+            if (IsStaticPool())
+                DrawStaticPool();
+            else
+                DrawDynamicPool();
+
+            EditorGUILayout.Space(6f);
+
+            serializedObject.ApplyModifiedProperties();
+        }
+
         private void DrawDisplayNameField()
         {
             EditorGUI.BeginChangeCheck();
