@@ -25,6 +25,78 @@ namespace Genix.Editor.Inspectors
         private static string _pendingFeedbackMessage;
         private static MessageType _pendingFeedbackType;
 
+        private void OnEnable()
+        {
+            _preset = (StylePreset)target;
+            LoadFromPreset();
+
+            if (_pendingFeedbackTargetId != _preset.GetLocalObjectId())
+                return;
+
+            ShowFeedback(_pendingFeedbackMessage, _pendingFeedbackType);
+
+            _pendingFeedbackTargetId = null;
+            _pendingFeedbackMessage = null;
+        }
+
+        public override void OnInspectorGUI()
+        {
+            bool changed = false;
+            changed |= DrawStyleSettings();
+            if (changed)
+            {
+                StyleSettingsUtility.ClearUnusedSettings(ref _state.EditingSettings);
+                _state.UpdatePendingChanges();
+
+                if (_state.HasPendingChanges)
+                    _feedbackMessage.Clear();
+            }
+
+            EditorGUILayout.Space(10);
+            DrawActionButtons();
+
+            EditorGUILayout.Space(6);
+            DrawDefaultButtons();
+
+            EditorGUILayout.Space(10);
+            DrawFooterStatus();
+        }
+
+        private bool DrawStyleSettings()
+        {
+            return _settingsDrawer.Draw(_state, ShowValidationError);
+        }
+
+        private void DrawActionButtons()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                using (new EditorGUI.DisabledScope(!_state.HasPendingChanges))
+                {
+                    if (GUILayout.Button("Save Changes"))
+                        SavePresetChanges();
+
+                    if (GUILayout.Button("Discard Changes"))
+                        DiscardPresetChanges();
+                }
+
+                if (GUILayout.Button("Save As New Preset"))
+                    SaveAsNewPreset();
+            }
+        }
+
+        private void DrawDefaultButtons()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Set Current As Defaults"))
+                    SetCurrentAsDefaults();
+
+                if (GUILayout.Button("Restore Defaults"))
+                    RestoreDefaults();
+            }
+        }
+
         private void DrawFooterStatus()
         {
             UpdateTimedMessages();
