@@ -119,6 +119,37 @@ namespace Genix.Editor.Inspectors
             EditorGUIUtility.PingObject(newPreset);
         }
 
+        private void SetCurrentAsDefaults()
+        {
+            StyleSettingsUtility.ClearUnusedSettings(ref _state.EditingSettings);
+
+            Undo.RecordObject(_preset, "Set Genix Style Defaults");
+
+            _preset.Apply(_state.EditingSettings);
+            _preset.SetCurrentSettingsAsDefaults();
+
+            EditorUtility.SetDirty(_preset);
+            AssetDatabase.SaveAssets();
+
+            LoadFromPreset();
+            ShowFeedback("Current settings saved as defaults.");
+        }
+
+        private void RestoreDefaults()
+        {
+            EditorGui.ClearTextFieldFocus();
+
+            Undo.RecordObject(_preset, "Restore Genix Style Defaults");
+
+            _preset.RestoreDefaults();
+
+            EditorUtility.SetDirty(_preset);
+            AssetDatabase.SaveAssets();
+
+            LoadFromPreset();
+            ShowFeedback("Defaults restored.");
+        }
+
         private void LoadFromPreset()
         {
             _state.LoadFromPreset(_preset);
