@@ -54,6 +54,24 @@ namespace Genix.Editor.Drawers
             return EditorGUI.EndChangeCheck();
         }
 
+        private bool DrawCandidateSettings(StyleEditState state, Action<string, string, string> onInvalid)
+        {
+            return DrawSettingsGroup(ref _showCandidateSettings, EditorGui.ChangedLabel("Candidate Settings", state.HasCandidateSettingsChanged()),
+                () => {
+                    state.EditingSettings.candidates.multiplier = ValidatedField.DrawIntField(EditorGui.ChangedLabel("Candidate Multiplier", state.HasCandidateMultiplierChanged()),
+                        state.EditingSettings.candidates.multiplier, state.SavedSettings.candidates.multiplier, "Candidate Multiplier",
+                        value => value > 0, GreaterThanZero, onInvalid);
+
+                    state.EditingSettings.candidates.minimumCount = ValidatedField.DrawIntField(EditorGui.ChangedLabel("Minimum Candidates", state.HasMinimumCandidatesChanged()),
+                        state.EditingSettings.candidates.minimumCount, state.SavedSettings.candidates.minimumCount, "Minimum Candidates",
+                        value => value > 0, GreaterThanZero, onInvalid);
+
+                    state.EditingSettings.candidates.shuffle = EditorGUILayout.Toggle(EditorGui.ChangedLabel("Shuffle Candidates", state.HasShuffleCandidatesChanged()),
+                        state.EditingSettings.candidates.shuffle);
+                }
+            );
+        }
+
         private static bool DrawSettingsGroup(ref bool isExpanded, GUIContent label, Action drawContent)
         {
             EditorGUILayout.Space(4);
