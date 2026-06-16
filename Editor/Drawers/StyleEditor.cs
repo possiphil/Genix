@@ -72,6 +72,24 @@ namespace Genix.Editor.Drawers
             );
         }
 
+        private bool DrawGridSettings(StyleEditState state, bool showJitter, Action<string, string, string> onInvalid)
+        {
+            return DrawSettingsGroup(ref _showGridSettings, EditorGui.ChangedLabel("Grid Settings", state.HasGridSettingsChanged()),
+                () => {
+                    state.EditingSettings.grid.cellSize = ValidatedField.DrawFloatField(EditorGui.ChangedLabel("Cell Size", state.HasGridCellSizeChanged()),
+                        state.EditingSettings.grid.cellSize, state.SavedSettings.grid.cellSize, "Cell Size",
+                        value => value > 0f, GreaterThanZero, onInvalid);
+
+                    if (showJitter)
+                        state.EditingSettings.grid.jitterAmount = ValidatedField.DrawFloatField(EditorGui.ChangedLabel("Jitter Amount", state.HasGridJitterChanged()),
+                            state.EditingSettings.grid.jitterAmount, state.SavedSettings.grid.jitterAmount, "Jitter Amount",
+                            value => value >= 0f && value <= 1f, BetweenZeroAndOne, onInvalid);
+                    else
+                        state.EditingSettings.grid.jitterAmount = 0f;
+                }
+            );
+        }
+
         private static bool DrawSettingsGroup(ref bool isExpanded, GUIContent label, Action drawContent)
         {
             EditorGUILayout.Space(4);
