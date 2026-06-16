@@ -1,6 +1,7 @@
 using System;
 using Genix.Editor.State;
 using Genix.Editor.Utilities;
+using Genix.Extensions;
 using Genix.Sampling;
 using UnityEditor;
 using UnityEngine;
@@ -17,6 +18,44 @@ namespace Genix.Editor.Drawers
 
         private const string GreaterThanZero = "must be greater than 0";
         private const string BetweenZeroAndOne = "must be between 0 and 1";
+
+        public bool Draw(StyleEditState state, Action<string, string, string> onInvalid)
+        {
+            bool changed = false;
+
+            changed |= DrawBaseSettings(state);
+            changed |= DrawPlacementSettings(state, onInvalid);
+
+            switch (state.EditingSettings.algorithm)
+            {
+                case SamplingAlgorithm.Grid:
+                    changed |= DrawGridSettings(state, showJitter: false, onInvalid);
+                    break;
+
+                case SamplingAlgorithm.JitteredGrid:
+                    changed |= DrawGridSettings(state, showJitter: true, onInvalid);
+                    break;
+
+                case SamplingAlgorithm.Random:
+                    changed |= DrawCandidateSettings(state, onInvalid);
+                    break;
+
+                case SamplingAlgorithm.Cluster:
+                    changed |= DrawCandidateSettings(state, onInvalid);
+                    changed |= DrawClusterSettings(state, onInvalid);
+                    break;
+
+                case SamplingAlgorithm.BridsonPoissonDisk:
+                    changed |= DrawCandidateSettings(state, onInvalid);
+                    changed |= DrawPoissonSettings(state, onInvalid);
+                    break;
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(state.EditingSettings.algorithm), state.EditingSettings.algorithm, $"Can't draw algorithm settings: {state.EditingSettings.algorithm.ToAlgorithmName()}");
+            }
+
+            return changed;
+        }
 
         private bool DrawPlacementSettings(StyleEditState state, Action<string, string, string> onInvalid)
         {
@@ -86,6 +125,34 @@ namespace Genix.Editor.Drawers
                             value => value >= 0f && value <= 1f, BetweenZeroAndOne, onInvalid);
                     else
                         state.EditingSettings.grid.jitterAmount = 0f;
+                }
+            );
+        }
+
+        private bool DrawClusterSettings(StyleEditState state, Action<string, string, string> onInvalid)
+        {
+            return DrawSettingsGroup(ref _showClusterSettings, EditorGui.ChangedLabel("Cluster Settings", state.HasClusterSettingsChanged()),
+                () => {
+                    state.EditingSettings.cluster.count = ValidatedField.DrawIntField(EditorGui.ChangedLabel("Cluster Count", state.HasClusterCountChanged()),
+                        state.EditingSettings.cluster.count, state.SavedSettings.cluster.count, "Cluster Count",
+                        value => value > 0, GreaterThanZero, onInvalid);
+
+                    state.EditingSettings.cluster.radius = ValidatedField.DrawFloatField(EditorGui.ChangedLabel("Cluster Radius", state.HasClusterRadiusChanged()),
+                        state.EditingSettings.cluster.radius, state.SavedSettings.cluster.radius, "Cluster Radius",
+                        value => value > 0f, GreaterThanZero, onInvalid);
+
+                    state.EditingSettings.cluster.useMinCenterDistance = EditorGUILayout.Toggle(EditorGui.ChangedLabel("Center Spacing", state.HasClusterUseMinCenterDistanceChanged()),
+                        state.EditingSettings.cluster.useMinCenterDistance);
+
+                    if (state.EditingSettings.cluster is { useMinCenterDistance: true, minCenterDistance: <= 0f })
+                        state.EditingSettings.cluster.minCenterDistance = 5f;
+
+                    if (state.EditingSettings.cluster.useMinCenterDistance)
+                    {
+                        state.EditingSettings.cluster.minCenterDistance = ValidatedField.DrawFloatField(EditorGui.ChangedLabel("Min Distance", state.HasClusterMinCenterDistanceChanged()),
+                            state.EditingSettings.cluster.minCenterDistance, state.SavedSettings.cluster.minCenterDistance, "Cluster Center Min Distance",
+                            value => value > 0f, GreaterThanZero, onInvalid);
+                    }
                 }
             );
         }
