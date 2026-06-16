@@ -90,6 +90,21 @@ namespace Genix.Editor.Drawers
             );
         }
 
+        private bool DrawPoissonSettings(StyleEditState state, Action<string, string, string> onInvalid)
+        {
+            return DrawSettingsGroup(ref _showPoissonSettings, EditorGui.ChangedLabel("Poisson Settings", state.HasPoissonSettingsChanged()),
+                () => {
+                    state.EditingSettings.poisson.minDistance = ValidatedField.DrawFloatField(EditorGui.ChangedLabel("Min Distance", state.HasPoissonMinDistanceChanged()),
+                        state.EditingSettings.poisson.minDistance, state.SavedSettings.poisson.minDistance, "Min Distance",
+                        value => value > 0f, GreaterThanZero, onInvalid);
+
+                    state.EditingSettings.poisson.attempts = ValidatedField.DrawIntField(EditorGui.ChangedLabel("Attempts", state.HasPoissonAttemptsChanged()),
+                        state.EditingSettings.poisson.attempts, state.SavedSettings.poisson.attempts, "Attempts",
+                        value => value > 0, GreaterThanZero, onInvalid);
+                }
+            );
+        }
+
         private static bool DrawSettingsGroup(ref bool isExpanded, GUIContent label, Action drawContent)
         {
             EditorGUILayout.Space(4);
