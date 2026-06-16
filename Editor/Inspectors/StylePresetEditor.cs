@@ -1,7 +1,9 @@
 using System.IO;
 using Genix.Editor.Drawers;
+using Genix.Editor.Infrastructure;
 using Genix.Editor.State;
 using Genix.Editor.Utilities;
+using Genix.Extensions;
 using Genix.Styles;
 using UnityEditor;
 using UnityEngine;
@@ -18,6 +20,10 @@ namespace Genix.Editor.Inspectors
 
         private readonly TimedMessage _feedbackMessage = new();
         private readonly TimedMessage _validationMessage = new();
+
+        private static string _pendingFeedbackTargetId;
+        private static string _pendingFeedbackMessage;
+        private static MessageType _pendingFeedbackType;
 
         private void DrawFooterStatus()
         {
@@ -54,6 +60,68 @@ namespace Genix.Editor.Inspectors
         {
             _validationMessage.Show($"{fieldName} {rule}. Restored saved value: {restoredValue}.", MessageType.Error, 5.0);
             Repaint();
+        }
+
+        private void SavePresetChanges()
+        {
+            EditorGui.ClearTextFieldFocus();
+            StyleSettingsUtility.ClearUnusedSettings(ref _state.EditingSettings);
+
+            Undo.RecordObject(_preset, "Save Genix Style Preset");
+
+            _preset.Apply(_state.EditingSettings);
+
+            EditorUtility.SetDirty(_preset);
+            AssetDatabase.SaveAssets();
+
+            LoadFromPreset();
+            ShowFeedback("Changes saved.");
+        }
+
+        private void DiscardPresetChanges()
+        {
+            EditorGui.ClearTextFieldFocus();
+
+            _state.DiscardChanges();
+
+            ShowFeedback("Changes discarded.");
+            Repaint();
+        }
+
+        private void SaveAsNewPreset()
+        {
+            EditorGui.ClearTextFieldFocus();
+            AssetFileService.EnsureFolder(ProjectContentPaths.StylePresets);
+
+            StyleSettingsUtility.ClearUnusedSettings(ref _state.EditingSettings);
+
+            string path = EditorUtility.SaveFilePanelInProject(
+                "Save Genix Style Preset",
+                _preset.name,
+                "asset",
+                "Choose where to save the new Genix style preset.",
+                ProjectContentPaths.StylePresets);
+            if (string.IsNullOrEmpty(path))
+                return;
+
+            StylePreset newPreset = CreateInstance<StylePreset>();
+            newPreset.Initialize(_state.EditingSettings);
+
+            AssetDatabase.CreateAsset(newPreset, path);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            _pendingFeedbackTargetId = newPreset.GetLocalObjectId();
+            _pendingFeedbackMessage = $"Created new preset: {Path.GetFileNameWithoutExtension(path)}";
+            _pendingFeedbackType = MessageType.Info;
+
+            Selection.activeObject = newPreset;
+            EditorGUIUtility.PingObject(newPreset);
+        }
+
+        private void LoadFromPreset()
+        {
+            _state.LoadFromPreset(_preset);
         }
     }
 }
