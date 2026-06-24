@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
 using Genix.Core;
+using Genix.Placement;
 using UnityEngine;
 
 namespace Genix.Editor.Generation
@@ -81,6 +82,55 @@ namespace Genix.Editor.Generation
             }
 
             return targets;
+        }
+
+        public static bool TrySelectTarget(
+            GenerationContext context,
+            IReadOnlyDictionary<PlacementType, int> targets,
+            IReadOnlyDictionary<PlacementType, int> placed,
+            IReadOnlyDictionary<PlacementType, CandidatePool> pools,
+            ISet<PlacementType> exhausted,
+            out PlacementType selected)
+        {
+            List<TargetOption> options = new();
+
+            foreach (KeyValuePair<PlacementType, int> target in targets)
+            {
+                if (exhausted.Contains(target.Key) ||
+                    !pools.TryGetValue(target.Key, out CandidatePool pool) ||
+                    pool.Count <= 0)
+                {
+                    continue;
+                }
+
+                int current = placed.TryGetValue(target.Key, out int count) ? count : 0;
+                int remaining = Mathf.Max(0, target.Value - current);
+
+                if (remaining > 0)
+                    options.Add(new TargetOption(target.Key, remaining));
+            }
+
+            if (options.Count == 0)
+            {
+                selected = default;
+                return false;
+            }
+
+            int value = context.Random.Range(0, options.Sum(option => option.Remaining));
+
+            foreach (TargetOption option in options)
+            {
+                value -= option.Remaining;
+
+                if (value < 0)
+                {
+                    selected = option.Type;
+                    return true;
+                }
+            }
+
+            selected = options[^1].Type;
+            return true;
         }
 
         public static bool HasAssets(
