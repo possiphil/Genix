@@ -133,11 +133,38 @@ namespace Genix.Editor.Generation
             return true;
         }
 
+        public static List<PlacementType> GetOverflowTypes(
+            IEnumerable<PlacementType> placementTypes,
+            IReadOnlyDictionary<PlacementType, CandidatePool> pools,
+            ISet<PlacementType> exhausted,
+            GenerationContext context)
+        {
+            List<PlacementType> result = placementTypes
+                .Where(type =>
+                    !exhausted.Contains(type) &&
+                    pools.TryGetValue(type, out CandidatePool pool) &&
+                    pool.Count > 0)
+                .ToList();
+            context.Random.Shuffle(result);
+            return result;
+        }
+
         public static bool HasAssets(
             IReadOnlyList<AssetDefinition> assets,
             PlacementType placementType)
         {
             return assets.Any(asset => asset && asset.Prefab && asset.PlacementType == placementType);
+        }
+
+        public static string FormatTargets(
+            IReadOnlyDictionary<PlacementType, int> targets,
+            IReadOnlyDictionary<PlacementType, int> placed)
+        {
+            return string.Join(", ", targets.Select(target =>
+            {
+                int count = placed.TryGetValue(target.Key, out int current) ? current : 0;
+                return $"{target.Key} {count}/{target.Value}";
+            }));
         }
 
         private static void AddUsableTarget(
