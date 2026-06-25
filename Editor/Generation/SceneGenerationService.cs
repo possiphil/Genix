@@ -46,6 +46,46 @@ namespace Genix.Editor.Generation
             return GeneratedHierarchy.Clear(areaSource);
         }
 
+        public static GameObject CreateSnapshot(IAreaSource areaSource)
+        {
+            if (!GeneratedHierarchy.TryGet(areaSource, out Transform generatedParent))
+                return null;
+
+            GameObject snapshotRoot = new("Genix Rollback Snapshot")
+            {
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            foreach (Transform child in generatedParent)
+            {
+                GameObject clone = UnityEngine.Object.Instantiate(child.gameObject, snapshotRoot.transform, false);
+                clone.name = child.name;
+                SetHideFlagsRecursively(clone, HideFlags.HideAndDontSave);
+            }
+
+            return snapshotRoot;
+        }
+
+        public static void RestoreSnapshot(IAreaSource areaSource, GameObject snapshot)
+        {
+            if (!snapshot)
+                return;
+
+            GeneratedHierarchy.Clear(areaSource);
+            Transform generatedParent = GeneratedHierarchy.GetOrCreate(areaSource);
+
+            foreach (Transform snapshotChild in snapshot.transform)
+            {
+                GameObject restored = UnityEngine.Object.Instantiate(
+                    snapshotChild.gameObject,
+                    generatedParent,
+                    false);
+                restored.name = snapshotChild.name;
+                SetHideFlagsRecursively(restored, HideFlags.None);
+                Undo.RegisterCreatedObjectUndo(restored, RegenerateUndoName);
+            }
+        }
+
         public static void RemoveEmptyParent(Transform parent, bool existedBefore)
         {
             if (!existedBefore && parent && parent.childCount == 0)
