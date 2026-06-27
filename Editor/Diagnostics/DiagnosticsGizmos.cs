@@ -55,6 +55,40 @@ namespace Genix.Editor.Diagnostics
         private static readonly int ZWrite = Shader.PropertyToID("_ZWrite");
         private static readonly int ZTest = Shader.PropertyToID("_ZTest");
 
+        static DiagnosticsGizmos()
+        {
+            SceneView.duringSceneGui += DrawDiagnostics;
+        }
+
+        private static void DrawDiagnostics(SceneView sceneView)
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+
+            if (!TryGetSceneViewData(out SceneViewData data, out SceneViewOptions options))
+                return;
+
+            Handles.zTest = CompareFunction.LessEqual;
+
+            if (options.ShowBounds)
+                DrawTargetBounds(data);
+
+            if (options.ShowGrid)
+                DrawGrid(data);
+
+            if (options.ShowCandidateSeeds)
+                DrawCandidateSeeds(data);
+
+            if (options.ShowAccepted)
+                DrawCandidates(data, true);
+
+            if (options.ShowRejected)
+                DrawCandidates(data, false);
+
+            if (options.ShowClusters)
+                DrawClusters(data);
+        }
+
         private static bool TryGetSceneViewData(out SceneViewData data, out SceneViewOptions options)
         {
             DiagnosticsReport report = DiagnosticsPreview.CurrentReport;
