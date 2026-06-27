@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
@@ -33,6 +34,21 @@ namespace Genix.Editor.Generation
                 return;
 
             UndoStep.ExecuteAsSingleStep(RegenerateUndoName, () => RegenerateInternal(request));
+        }
+
+        public static void Clear(IAreaSource areaSource)
+        {
+            if (areaSource == null || !areaSource.ParentTransform)
+            {
+                Debug.LogWarning("No location is selected. Choose a Target Area before clearing generated objects.");
+                return;
+            }
+
+            UndoStep.ExecuteAsSingleStep(ClearUndoName, () =>
+            {
+                if (!SceneGenerationService.Clear(areaSource))
+                    Debug.Log("No generated Genix objects were found for the selected location.");
+            });
         }
 
         private static bool GenerateInternal(GenerationRequest request)
