@@ -27,6 +27,14 @@ namespace Genix.Editor.Generation
             UndoStep.ExecuteAsSingleStep(GenerateUndoName, () => GenerateInternal(request));
         }
 
+        public static void Regenerate(GenerationRequest request)
+        {
+            if (!Validate(request))
+                return;
+
+            UndoStep.ExecuteAsSingleStep(RegenerateUndoName, () => RegenerateInternal(request));
+        }
+
         private static bool GenerateInternal(GenerationRequest request)
         {
             AssetCatalog catalog = AssetCatalogService.GetOrCreate();
@@ -96,6 +104,24 @@ namespace Genix.Editor.Generation
 
             DiagnosticsStore.SetLast(recorder.Diagnostics);
             return true;
+        }
+
+        private static void RegenerateInternal(GenerationRequest request)
+        {
+            GameObject snapshot = SceneGenerationService.CreateSnapshot(request.AreaSource);
+
+            try
+            {
+                SceneGenerationService.Clear(request.AreaSource);
+
+                if (!GenerateInternal(request))
+                    SceneGenerationService.RestoreSnapshot(request.AreaSource, snapshot);
+            }
+            finally
+            {
+                if (snapshot)
+                    UnityEngine.Object.DestroyImmediate(snapshot);
+            }
         }
 
         private static bool TryCreateContext(
