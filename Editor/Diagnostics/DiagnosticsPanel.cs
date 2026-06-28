@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Core;
 using Genix.Diagnostics;
+using Genix.Extensions;
 using Genix.Sampling;
 using UnityEditor;
 using UnityEngine;
@@ -14,6 +16,50 @@ namespace Genix.Editor.Diagnostics
         private bool _showPlacedObjects;
         private bool _showRejectedObjects;
         private bool _showSceneViewOptions;
+
+        private static void DrawTargetBudgetSummary(GenerationDiagnostics diagnostics)
+        {
+            if (diagnostics.TargetBudgets.Count == 0)
+                return;
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                foreach (TargetBudgetDiagnostic budget in diagnostics.TargetBudgets)
+                    DrawStat(budget.PlacementType.ToDisplayName(), $"{budget.PlacedCount}/{budget.TargetCount}");
+            }
+        }
+
+        private static string FormatPlacementTargets(PlacementTarget targets)
+        {
+            targets &= PlacementTarget.All;
+
+            if (targets == PlacementTarget.All)
+                return "Any";
+
+            if (targets == PlacementTarget.None)
+                return "None";
+
+            List<string> labels = new();
+
+            if ((targets & PlacementTarget.Floor) != 0)
+                labels.Add("Floor");
+
+            if ((targets & PlacementTarget.Wall) != 0)
+                labels.Add("Wall");
+
+            if ((targets & PlacementTarget.Ceiling) != 0)
+                labels.Add("Ceiling");
+
+            if ((targets & PlacementTarget.InsideSpace) != 0)
+                labels.Add("Inside Space");
+
+            return string.Join(", ", labels);
+        }
+
+        private static string FormatTargetWeights(TargetDistributionWeights weights)
+        {
+            return $"Floor {weights.Floor}, Wall {weights.Wall}, Ceiling {weights.Ceiling}, Inside Space {weights.InsideSpace}";
+        }
 
         private void DrawSceneViewOptions(GenerationDiagnostics diagnostics)
         {
@@ -44,6 +90,11 @@ namespace Genix.Editor.Diagnostics
 
             if (EditorGUI.EndChangeCheck())
                 SceneView.RepaintAll();
+        }
+
+        private static void DrawStat(string label, string value)
+        {
+            EditorGUILayout.LabelField(label, value);
         }
     }
 }
