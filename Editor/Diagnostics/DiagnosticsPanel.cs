@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Editor.Windows;
 using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Extensions;
@@ -18,6 +19,90 @@ namespace Genix.Editor.Diagnostics
         private bool _showPlacedObjects;
         private bool _showRejectedObjects;
         private bool _showSceneViewOptions;
+
+        public void Draw()
+        {
+            EditorGUILayout.Space(8f);
+
+            _showDiagnostics = EditorGUILayout.Foldout(_showDiagnostics, "Diagnostics", true);
+
+            if (!_showDiagnostics)
+                return;
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                GenerationDiagnostics diagnostics = DiagnosticsStore.LastDiagnostics;
+
+                if (diagnostics == null)
+                {
+                    EditorGUILayout.LabelField("Last Run", "No diagnostics available.");
+                    DrawActions(false);
+                    return;
+                }
+
+                DrawRunSummary(diagnostics);
+                DrawCandidateSummary(diagnostics);
+                DrawSceneViewOptions(diagnostics);
+                DrawActions(true);
+            }
+        }
+
+        private void DrawRunSummary(GenerationDiagnostics diagnostics)
+        {
+            EditorGUILayout.LabelField("Last Run", EditorStyles.boldLabel);
+
+            DrawStat("Run ID", ShortenRunId(diagnostics.RunId));
+            DrawStat("Target", diagnostics.TargetName);
+            DrawStat("Mode", diagnostics.GenerationMode.ToDisplayName());
+            DrawStat("Best Effort", diagnostics.BestEffort ? "Enabled" : "Disabled");
+
+            if (diagnostics.UseRandomSeed)
+                DrawStat("Seed", diagnostics.RandomSeed.ToString());
+
+            if (diagnostics.RelativePlacement.IsEnabled)
+            {
+                DrawStat("Relative To", diagnostics.RelativePlacement.Source.ToDisplayName());
+                DrawStat("Relative Radius", diagnostics.RelativePlacement.Radius.ToString("0.##"));
+            }
+
+            if (diagnostics.GenerationMode == GenerationMode.TargetPlacement)
+            {
+                DrawStat("Targets", FormatPlacementTargets(diagnostics.PlacementTargets));
+                DrawStat("Distribution", diagnostics.TargetDistributionMode.ToDisplayName());
+
+                if (diagnostics.TargetDistributionMode == TargetDistributionMode.Weighted)
+                    DrawStat("Weights", FormatTargetWeights(diagnostics.TargetDistributionWeights));
+
+                DrawTargetBudgetSummary(diagnostics);
+            }
+
+            _showStyleSettings = DrawFoldoutStat(_showStyleSettings, "Style", GetStyleDisplayName(diagnostics));
+
+            if (_showStyleSettings)
+                DrawStyleSettings(diagnostics.StyleSettings);
+
+            DrawStat("Requested Objects", diagnostics.RequestedObjectCount.ToString());
+
+            _showPlacedObjects = DrawFoldoutStat(_showPlacedObjects, "Placed Objects", diagnostics.PlacedObjectCount.ToString());
+
+            if (_showPlacedObjects)
+                DrawPlacedObjectSummary(diagnostics);
+
+            int rejectedAttemptCount = diagnostics.Candidates.Count(candidate => !candidate.Accepted);
+
+            _showRejectedObjects = DrawFoldoutStat(_showRejectedObjects, "Rejected Attempts", rejectedAttemptCount.ToString());
+
+            if (_showRejectedObjects)
+            {
+                DrawRejectionSummary(diagnostics, "No rejected attempts.");
+                DrawRejectedAssetSummary(diagnostics);
+            }
+        }
+
+        private static string GetStyleDisplayName(GenerationDiagnostics diagnostics)
+        {
+            return string.IsNullOrWhiteSpace(diagnostics.StyleName) ? diagnostics.SamplingAlgorithm.ToAlgorithmName() : diagnostics.StyleName;
+        }
 
         private static void DrawTargetBudgetSummary(GenerationDiagnostics diagnostics)
         {
@@ -164,6 +249,24 @@ namespace Genix.Editor.Diagnostics
             DrawStat("Attempts", settings.poisson.attempts.ToString());
         }
 
+        private static void DrawPlacedObjectSummary(GenerationDiagnostics diagnostics)
+        {
+            using (new EditorGUI.IndentLevelScope())
+            {
+                if (diagnostics.Placements.Count == 0)
+                {
+                    EditorGUILayout.LabelField("No objects placed.");
+                    return;
+                }
+
+                foreach (IGrouping<string, PlacementDiagnostic> group in diagnostics.Placements.GroupBy(placement => placement.AssetId)
+                             .OrderByDescending(group => group.Count()))
+                {
+                    DrawStat(group.Key, group.Count().ToString());
+                }
+            }
+        }
+
         private void DrawCandidateSummary(GenerationDiagnostics diagnostics)
         {
             EditorGUILayout.Space(4f);
@@ -264,9 +367,56 @@ namespace Genix.Editor.Diagnostics
                 SceneView.RepaintAll();
         }
 
+        private static void DrawActions(bool hasDiagnostics)
+        {
+            EditorGUILayout.Space(4f);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUI.BeginDisabledGroup(!hasDiagnostics);
+
+                if (GUILayout.Button("Save Summary"))
+                    DiagnosticsReportSaver.SaveSummary(DiagnosticsStore.LastDiagnostics);
+
+                if (GUILayout.Button("Save Detailed"))
+                    DiagnosticsReportSaver.SaveDetailed(DiagnosticsStore.LastDiagnostics);
+
+                if (GUILayout.Button("Clear"))
+                    DiagnosticsStore.Clear();
+
+                EditorGUI.EndDisabledGroup();
+
+                if (GUILayout.Button("Open Catalog"))
+                    DiagnosticsWindow.Open();
+            }
+        }
+
         private static void DrawStat(string label, string value)
         {
             EditorGUILayout.LabelField(label, value);
+        }
+
+        private static bool DrawFoldoutStat(bool expanded, string label, string value)
+        {
+            Rect rowRect = EditorGUILayout.GetControlRect();
+            Rect indentedRect = EditorGUI.IndentedRect(rowRect);
+
+            float labelWidth = EditorGUIUtility.labelWidth - (indentedRect.x - rowRect.x) + 2f;
+            Rect labelRect = new(indentedRect.x, indentedRect.y, labelWidth, indentedRect.height);
+            Rect valueRect = new(indentedRect.x + labelWidth, indentedRect.y, indentedRect.width - labelWidth, indentedRect.height);
+
+            expanded = EditorGUI.Foldout(labelRect, expanded, label, true);
+            EditorGUI.LabelField(valueRect, value);
+
+            return expanded;
+        }
+
+        private static string ShortenRunId(string runId)
+        {
+            if (string.IsNullOrEmpty(runId))
+                return "-";
+
+            return runId.Length <= 8 ? runId : runId.Substring(0, 8);
         }
     }
 }
