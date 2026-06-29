@@ -49,6 +49,62 @@ namespace Genix.Editor.Inspectors
             }
         }
 
+        private void DrawSceneViewOptions(DiagnosticsReport report)
+        {
+            EditorGUILayout.Space(4f);
+
+            _showSceneViewOptions = EditorGUILayout.Foldout(_showSceneViewOptions, "Scene View", true);
+
+            if (!_showSceneViewOptions)
+                return;
+
+            EditorGUI.BeginChangeCheck();
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                DiagnosticsPreview.ShowBounds = EditorGUILayout.Toggle(
+                    "Show Bounds",
+                    DiagnosticsPreview.ShowBounds);
+
+                if (report.SupportsGrid)
+                {
+                    DiagnosticsPreview.ShowGrid = EditorGUILayout.Toggle(
+                        "Show Grid",
+                        DiagnosticsPreview.ShowGrid);
+                }
+                else
+                {
+                    DiagnosticsPreview.ShowGrid = false;
+                }
+
+                DiagnosticsPreview.ShowCandidateSeeds = EditorGUILayout.Toggle(
+                    "Show Candidates",
+                    DiagnosticsPreview.ShowCandidateSeeds);
+
+                DiagnosticsPreview.ShowAccepted = EditorGUILayout.Toggle(
+                    "Show Accepted",
+                    DiagnosticsPreview.ShowAccepted);
+
+                DiagnosticsPreview.ShowRejected = EditorGUILayout.Toggle(
+                    "Show Rejected",
+                    DiagnosticsPreview.ShowRejected);
+
+                if (report.SupportsClusters)
+                {
+                    DiagnosticsPreview.ShowClusters = EditorGUILayout.Toggle(
+                        "Show Clusters",
+                        DiagnosticsPreview.ShowClusters);
+                }
+                else
+                {
+                    DiagnosticsPreview.ShowClusters = false;
+                }
+            }
+
+            if (EditorGUI.EndChangeCheck())
+                SceneView.RepaintAll();
+        }
+
         private static void DrawCountEntries(
             IReadOnlyList<DiagnosticsReport.CountEntry> entries,
             string emptyMessage)
