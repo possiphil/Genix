@@ -3,6 +3,7 @@ using System.Linq;
 using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Extensions;
+using Genix.Placement;
 using Genix.Sampling;
 using Genix.Styles;
 using UnityEditor;
@@ -161,6 +162,75 @@ namespace Genix.Editor.Diagnostics
 
             DrawStat("Min Distance", settings.poisson.minDistance.ToString("0.###"));
             DrawStat("Attempts", settings.poisson.attempts.ToString());
+        }
+
+        private void DrawCandidateSummary(GenerationDiagnostics diagnostics)
+        {
+            EditorGUILayout.Space(4f);
+            EditorGUILayout.LabelField("Candidates", EditorStyles.boldLabel);
+
+            int testedPositions = diagnostics.Sampler.TestedCandidateSeeds;
+            int assetAttempts = diagnostics.Candidates.Count;
+            int acceptedAttempts = diagnostics.Candidates.Count(candidate => candidate.Accepted);
+            int rejectedAttempts = diagnostics.Candidates.Count(candidate => !candidate.Accepted);
+            int unusedPositions = Mathf.Max(0, diagnostics.Sampler.GeneratedCandidates - testedPositions);
+            PositionOutcomeCounts positionOutcomes = DiagnosticPositionCounter.Count(diagnostics.Candidates, candidate => candidate.Position, candidate => candidate.Accepted);
+
+            DrawStat("Generated Positions", diagnostics.Sampler.GeneratedCandidates.ToString());
+            DrawStat("Tested Positions", testedPositions.ToString());
+            DrawStat("Accepted Positions", positionOutcomes.AcceptedPositions.ToString());
+            DrawStat("Rejected Positions", positionOutcomes.RejectedPositions.ToString());
+            DrawStat("Asset Attempts", assetAttempts.ToString());
+            DrawStat("Accepted Attempts", acceptedAttempts.ToString());
+            DrawStat("Rejected Attempts", rejectedAttempts.ToString());
+
+            DrawStat("Unused Positions", unusedPositions.ToString());
+
+            if (!string.IsNullOrWhiteSpace(diagnostics.StopReason))
+                EditorGUILayout.HelpBox(diagnostics.StopReason, MessageType.Warning);
+        }
+
+        private static void DrawRejectionSummary(GenerationDiagnostics diagnostics, string emptyMessage = "No rejected candidates.")
+        {
+            IEnumerable<IGrouping<RejectionReason, CandidateDiagnostic>> rejectionGroups = diagnostics.Candidates
+                .Where(candidate => !candidate.Accepted).GroupBy(candidate => candidate.RejectionReason).OrderByDescending(group => group.Count());
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                bool hasRejections = false;
+
+                foreach (IGrouping<RejectionReason, CandidateDiagnostic> group in rejectionGroups)
+                {
+                    hasRejections = true;
+                    DrawStat(group.Key.ToDisplayName(), group.Count().ToString());
+                }
+
+                if (!hasRejections)
+                    EditorGUILayout.LabelField(emptyMessage);
+            }
+        }
+
+        private static void DrawRejectedAssetSummary(GenerationDiagnostics diagnostics)
+        {
+            List<IGrouping<string, CandidateDiagnostic>> rejectedAssetGroups = diagnostics.Candidates.Where(candidate => !candidate.Accepted && !string.IsNullOrWhiteSpace(candidate.AssetId))
+                .GroupBy(candidate => candidate.AssetId).OrderByDescending(group => group.Count()).Take(5).ToList();
+
+            if (rejectedAssetGroups.Count == 0)
+                return;
+
+            EditorGUILayout.Space(3f);
+            EditorGUILayout.LabelField("Top Rejected Assets", EditorStyles.boldLabel);
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                foreach (IGrouping<string, CandidateDiagnostic> group in rejectedAssetGroups)
+                {
+                    string topReason = group.GroupBy(candidate => candidate.RejectionReason).OrderByDescending(reasonGroup => reasonGroup.Count())
+                        .Select(reasonGroup => reasonGroup.Key.ToDisplayName()).FirstOrDefault() ?? "Unknown";
+
+                    DrawStat(group.Key, $"{group.Count()} ({topReason})");
+                }
+            }
         }
 
         private void DrawSceneViewOptions(GenerationDiagnostics diagnostics)
