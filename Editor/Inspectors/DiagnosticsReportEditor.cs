@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using Genix.Editor.Diagnostics;
 using Genix.Diagnostics;
+using Genix.Extensions;
+using Genix.Sampling;
+using Genix.Styles;
 using UnityEditor;
 using UnityEngine;
 
@@ -103,6 +106,110 @@ namespace Genix.Editor.Inspectors
 
             if (EditorGUI.EndChangeCheck())
                 SceneView.RepaintAll();
+        }
+
+        private static void DrawStyleSettings(StyleSettings settings)
+        {
+            using (new EditorGUI.IndentLevelScope())
+            {
+                DrawStat("Algorithm", settings.algorithm.ToAlgorithmName());
+
+                if (ShouldDrawCandidateSettings(settings.algorithm))
+                    DrawCandidateSettings(settings);
+
+                DrawPlacementSettings(settings);
+                DrawRelevantAlgorithmSettings(settings);
+            }
+        }
+
+        private static bool ShouldDrawCandidateSettings(SamplingAlgorithm algorithm)
+        {
+            return algorithm is
+                SamplingAlgorithm.Random or
+                SamplingAlgorithm.Cluster or
+                SamplingAlgorithm.BridsonPoissonDisk;
+        }
+
+        private static void DrawCandidateSettings(StyleSettings settings)
+        {
+            EditorGUILayout.Space(2f);
+            EditorGUILayout.LabelField("Candidates", EditorStyles.boldLabel);
+
+            DrawStat("Multiplier", settings.candidates.multiplier.ToString());
+            DrawStat("Minimum Count", settings.candidates.minimumCount.ToString());
+            DrawStat("Shuffle", settings.candidates.shuffle ? "Enabled" : "Disabled");
+        }
+
+        private static void DrawPlacementSettings(StyleSettings settings)
+        {
+            EditorGUILayout.Space(2f);
+            EditorGUILayout.LabelField("Placement", EditorStyles.boldLabel);
+
+            DrawStat("Fixed Clearance", settings.placement.useFixedObjectClearance ? "Enabled" : "Disabled");
+
+            if (settings.placement.useFixedObjectClearance)
+                DrawStat("Distance", settings.placement.fixedObjectDistance.ToString("0.###"));
+        }
+
+        private static void DrawRelevantAlgorithmSettings(StyleSettings settings)
+        {
+            switch (settings.algorithm)
+            {
+                case SamplingAlgorithm.Grid:
+                    DrawGridSettings(settings);
+                    break;
+
+                case SamplingAlgorithm.JitteredGrid:
+                    DrawJitteredGridSettings(settings);
+                    break;
+
+                case SamplingAlgorithm.Cluster:
+                    DrawClusterSettings(settings);
+                    break;
+
+                case SamplingAlgorithm.BridsonPoissonDisk:
+                    DrawPoissonSettings(settings);
+                    break;
+            }
+        }
+
+        private static void DrawGridSettings(StyleSettings settings)
+        {
+            EditorGUILayout.Space(2f);
+            EditorGUILayout.LabelField("Grid", EditorStyles.boldLabel);
+
+            DrawStat("Cell Size", settings.grid.cellSize.ToString("0.###"));
+        }
+
+        private static void DrawJitteredGridSettings(StyleSettings settings)
+        {
+            EditorGUILayout.Space(2f);
+            EditorGUILayout.LabelField("Jittered Grid", EditorStyles.boldLabel);
+
+            DrawStat("Cell Size", settings.grid.cellSize.ToString("0.###"));
+            DrawStat("Jitter", settings.grid.jitterAmount.ToString("0.###"));
+        }
+
+        private static void DrawClusterSettings(StyleSettings settings)
+        {
+            EditorGUILayout.Space(2f);
+            EditorGUILayout.LabelField("Cluster", EditorStyles.boldLabel);
+
+            DrawStat("Count", settings.cluster.count.ToString());
+            DrawStat("Radius", settings.cluster.radius.ToString("0.###"));
+            DrawStat("Center Spacing", settings.cluster.useMinCenterDistance ? "Enabled" : "Disabled");
+
+            if (settings.cluster.useMinCenterDistance)
+                DrawStat("Min Distance", settings.cluster.minCenterDistance.ToString("0.###"));
+        }
+
+        private static void DrawPoissonSettings(StyleSettings settings)
+        {
+            EditorGUILayout.Space(2f);
+            EditorGUILayout.LabelField("Poisson Disk", EditorStyles.boldLabel);
+
+            DrawStat("Min Distance", settings.poisson.minDistance.ToString("0.###"));
+            DrawStat("Attempts", settings.poisson.attempts.ToString());
         }
 
         private static void DrawCountEntries(
