@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Diagnostics;
 using Genix.Editor.Genix.Editor.Diagnostics;
 using UnityEditor;
 using UnityEngine;
@@ -14,6 +15,27 @@ namespace Genix.Editor.Windows
             Summary,
             Detailed
         }
+
+        private enum ReportSortMode
+        {
+            NewestFirst,
+            OldestFirst,
+            TargetAscending,
+            TargetDescending,
+            PlacedCountDescending,
+            PlacedCountAscending,
+            Style
+        }
+
+        private const float ReportListHeight = 180f;
+
+        private ReportFilter _filter = ReportFilter.Summary;
+        private ReportSortMode _sortMode = ReportSortMode.NewestFirst;
+        private DiagnosticsReport _selectedReport;
+        private UnityEditor.Editor _selectedReportEditor;
+
+        private Vector2 _listScroll;
+        private Vector2 _detailsScroll;
 
         [MenuItem("Tools/Genix/Diagnostics", false, 10)]
         public static void Open()
@@ -61,6 +83,13 @@ namespace Genix.Editor.Windows
                 toolbarRect.height + 3f);
 
             EditorGUI.DrawRect(lineRect, new Color(0f, 0f, 0f, 0.55f));
+        }
+
+        private DiagnosticsMode GetSelectedDiagnosticsMode()
+        {
+            return _filter == ReportFilter.Summary
+                ? DiagnosticsMode.Summary
+                : DiagnosticsMode.Detailed;
         }
     }
 }
