@@ -39,6 +39,62 @@ namespace Genix.Editor.Inspectors
                 DiagnosticsPreview.ClearIfCurrent(report);
         }
 
+        private void DrawRunSummary(DiagnosticsReport report)
+        {
+            DrawStat("Created At", report.CreatedAt);
+            DrawStat("Run ID", ShortenRunId(report.RunId));
+            DrawStat("Target", report.TargetName);
+            DrawStat("Mode", report.GenerationMode);
+            DrawStat("Best Effort", report.BestEffort ? "Enabled" : "Disabled");
+
+            if (report.UseRandomSeed)
+                DrawStat("Seed", report.RandomSeed.ToString());
+
+            if (!string.IsNullOrWhiteSpace(report.PlacementTargets) &&
+                !string.Equals(report.PlacementTargets, "None", StringComparison.OrdinalIgnoreCase))
+            {
+                DrawStat("Targets", report.PlacementTargets);
+                DrawStat("Distribution", report.TargetDistributionMode);
+
+                if (string.Equals(report.TargetDistributionMode, "Weighted", StringComparison.OrdinalIgnoreCase))
+                    DrawStat("Weights", report.TargetDistributionWeights);
+
+                if (!string.IsNullOrWhiteSpace(report.RelativeSource))
+                {
+                    DrawStat("Relative To", report.RelativeSource);
+                    DrawStat("Relative Radius", report.RelativeRadius.ToString("0.##"));
+                }
+
+                DrawTargetBudgetEntries(report.TargetBudgets);
+            }
+
+            _showStyleSettings = DrawFoldoutStat(
+                _showStyleSettings,
+                "Style",
+                report.StyleName);
+
+            if (_showStyleSettings)
+                DrawStyleSettings(report.StyleSettings);
+
+            DrawStat("Requested Objects", report.RequestedObjectCount.ToString());
+
+            _showPlacedObjects = DrawFoldoutStat(
+                _showPlacedObjects,
+                "Placed Objects",
+                report.PlacedObjectCount.ToString());
+
+            if (_showPlacedObjects)
+                DrawCountEntries(report.PlacedObjects, "No objects placed.");
+
+            _showRejectedObjects = DrawFoldoutStat(
+                _showRejectedObjects,
+                "Rejected Attempts",
+                report.RejectedCandidates.ToString());
+
+            if (_showRejectedObjects)
+                DrawCountEntries(report.RejectionReasons, "No rejected attempts.");
+        }
+
         private static void DrawTargetBudgetEntries(
             IReadOnlyList<DiagnosticsReport.TargetBudgetEntry> entries)
         {
