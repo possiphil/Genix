@@ -31,6 +31,19 @@ namespace Genix.Editor.Inspectors
         private bool _showAcceptedCandidates;
         private bool _showUnusedCandidates;
 
+        public override void OnInspectorGUI()
+        {
+            DiagnosticsReport report = (DiagnosticsReport)target;
+            DiagnosticsPreview.SetReport(report);
+
+            EditorGUILayout.LabelField(GetReportTitle(report), EditorStyles.boldLabel);
+            EditorGUILayout.Space(4f);
+
+            DrawRunSummary(report);
+            DrawCandidateSummary(report);
+            DrawSceneViewOptions(report);
+        }
+
         private void OnDisable()
         {
             DiagnosticsReport report = target as DiagnosticsReport;
@@ -95,6 +108,24 @@ namespace Genix.Editor.Inspectors
                 DrawCountEntries(report.RejectionReasons, "No rejected attempts.");
         }
 
+        private void DrawCandidateSummary(DiagnosticsReport report)
+        {
+            EditorGUILayout.Space(4f);
+            EditorGUILayout.LabelField("Candidates", EditorStyles.boldLabel);
+
+            if (report.IsDetailed)
+            {
+                DrawDetailedCandidateSummary(report);
+            }
+            else
+            {
+                DrawSummaryCandidateSummary(report);
+            }
+
+            if (!string.IsNullOrWhiteSpace(report.StopReason))
+                EditorGUILayout.HelpBox(report.StopReason, MessageType.Warning);
+        }
+
         private static void DrawTargetBudgetEntries(
             IReadOnlyList<DiagnosticsReport.TargetBudgetEntry> entries)
         {
@@ -106,6 +137,234 @@ namespace Genix.Editor.Inspectors
                 foreach (DiagnosticsReport.TargetBudgetEntry entry in entries)
                     DrawStat(entry.Target, $"{entry.PlacedCount}/{entry.TargetCount}");
             }
+        }
+
+        private void DrawSummaryCandidateSummary(DiagnosticsReport report)
+        {
+            DrawStat("Generated Positions", report.GeneratedCandidates.ToString());
+            DrawStat("Tested Positions", report.TestedCandidateSeeds.ToString());
+            DrawStat("Accepted Positions", report.AcceptedPositions.ToString());
+            DrawStat("Rejected Positions", report.RejectedPositions.ToString());
+            DrawStat("Asset Attempts", report.CandidateAttempts.ToString());
+            DrawStat("Accepted Attempts", report.AcceptedCandidates.ToString());
+            DrawStat("Rejected Attempts", report.RejectedCandidates.ToString());
+            DrawStat("Unused Positions", report.UnusedCandidates.ToString());
+        }
+
+        private void DrawDetailedCandidateSummary(DiagnosticsReport report)
+        {
+            DrawStat("Tested Positions", report.TestedCandidateSeeds.ToString());
+            DrawStat("Accepted Positions", report.AcceptedPositions.ToString());
+            DrawStat("Rejected Positions", report.RejectedPositions.ToString());
+
+            _showGeneratedCandidates = DrawFoldoutStat(
+                _showGeneratedCandidates,
+                "Generated Positions",
+                report.GeneratedCandidates.ToString());
+
+            if (_showGeneratedCandidates)
+                DrawGeneratedCandidates(report);
+
+            _showTestedCandidates = DrawFoldoutStat(
+                _showTestedCandidates,
+                "Asset Attempts",
+                report.CandidateAttempts.ToString());
+
+            if (_showTestedCandidates)
+                DrawCandidateEntries(
+                    report.CandidateDetails,
+                    _ => true,
+                    "No asset attempts.",
+                    CandidateEntryDisplayMode.Tested);
+
+            _showAcceptedCandidates = DrawFoldoutStat(
+                _showAcceptedCandidates,
+                "Accepted Attempts",
+                report.AcceptedCandidates.ToString());
+
+            if (_showAcceptedCandidates)
+                DrawCandidateEntries(
+                    report.CandidateDetails,
+                    candidate => candidate.Accepted,
+                    "No accepted candidates.",
+                    CandidateEntryDisplayMode.Accepted);
+
+            _showRejectedCandidates = DrawFoldoutStat(
+                _showRejectedCandidates,
+                "Rejected Attempts",
+                report.RejectedCandidates.ToString());
+
+            if (_showRejectedCandidates)
+                DrawCandidateEntries(
+                    report.CandidateDetails,
+                    candidate => !candidate.Accepted,
+                    "No rejected candidates.",
+                    CandidateEntryDisplayMode.Rejected);
+
+            _showUnusedCandidates = DrawFoldoutStat(
+                _showUnusedCandidates,
+                "Unused Positions",
+                report.UnusedCandidates.ToString());
+
+            if (_showUnusedCandidates)
+                DrawUnusedCandidates(report);
+        }
+
+        private static void DrawGeneratedCandidates(DiagnosticsReport report)
+        {
+            using (new EditorGUI.IndentLevelScope())
+            {
+                if (report.SupportsGrid && report.RawSamplePositions.Count > 0)
+                {
+                    EditorGUILayout.LabelField("Base Grid Positions", EditorStyles.boldLabel);
+                    DrawVector3Entries(report.RawSamplePositions, "No base grid positions.");
+                    EditorGUILayout.Space(2f);
+                }
+
+                if (report.SupportsClusters && report.ClusterCenters.Count > 0)
+                {
+                    EditorGUILayout.LabelField("Cluster Centers", EditorStyles.boldLabel);
+                    DrawVector3Entries(report.ClusterCenters, "No cluster centers.");
+                    EditorGUILayout.Space(2f);
+                }
+
+                EditorGUILayout.LabelField("Candidate Positions", EditorStyles.boldLabel);
+                DrawVector3Entries(report.CandidateSeeds, "No candidate positions.");
+            }
+        }
+
+        private static void DrawUnusedCandidates(DiagnosticsReport report)
+        {
+            using (new EditorGUI.IndentLevelScope())
+            {
+                int firstUnusedIndex = Mathf.Clamp(
+                    report.TestedCandidateSeeds,
+                    0,
+                    report.CandidateSeeds.Count);
+
+                DrawVector3Entries(
+                    report.CandidateSeeds,
+                    firstUnusedIndex,
+                    report.CandidateSeeds.Count,
+                    "No unused candidates.");
+            }
+        }
+
+        private static void DrawVector3Entries(
+            IReadOnlyList<Vector3> entries,
+            string emptyMessage)
+        {
+            DrawVector3Entries(entries, 0, entries.Count, emptyMessage);
+        }
+
+        private static void DrawVector3Entries(
+            IReadOnlyList<Vector3> entries,
+            int startIndex,
+            int endIndex,
+            string emptyMessage)
+        {
+            int clampedStartIndex = Mathf.Clamp(startIndex, 0, entries.Count);
+            int clampedEndIndex = Mathf.Clamp(endIndex, clampedStartIndex, entries.Count);
+
+            if (clampedStartIndex >= clampedEndIndex)
+            {
+                EditorGUILayout.LabelField(emptyMessage);
+                return;
+            }
+
+            for (int i = clampedStartIndex; i < clampedEndIndex; i++)
+                DrawStat(i.ToString(), FormatVector3(entries[i]));
+        }
+
+        private static void DrawCandidateEntries(
+            IReadOnlyList<DiagnosticsReport.CandidateEntry> entries,
+            Func<DiagnosticsReport.CandidateEntry, bool> include,
+            string emptyMessage,
+            CandidateEntryDisplayMode displayMode)
+        {
+            using (new EditorGUI.IndentLevelScope())
+            {
+                bool hasEntries = false;
+
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    DiagnosticsReport.CandidateEntry entry = entries[i];
+
+                    if (!include(entry))
+                        continue;
+
+                    hasEntries = true;
+                    DrawCandidateEntry(entry, i, displayMode);
+                }
+
+                if (!hasEntries)
+                    EditorGUILayout.LabelField(emptyMessage);
+            }
+        }
+
+        private static void DrawCandidateEntry(
+            DiagnosticsReport.CandidateEntry entry,
+            int index,
+            CandidateEntryDisplayMode displayMode)
+        {
+            string title = string.IsNullOrWhiteSpace(entry.ObjectName)
+                ? entry.AssetId
+                : entry.ObjectName;
+
+            EditorGUILayout.LabelField($"{index}: {title}", EditorStyles.boldLabel);
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                if (!string.IsNullOrWhiteSpace(entry.ObjectName))
+                    DrawStat("Asset", entry.AssetId);
+
+                DrawStat("Position", FormatVector3(entry.Position));
+                DrawStat("Rotation", FormatVector3(entry.Rotation.eulerAngles));
+                DrawStat("Bounds Center", FormatVector3(entry.Bounds.center));
+                DrawStat("Bounds Size", FormatVector3(entry.Bounds.size));
+
+                if (!string.IsNullOrWhiteSpace(entry.PlacementType))
+                    DrawStat("Placement", entry.PlacementType);
+
+                DrawCandidateResult(entry, displayMode);
+            }
+
+            EditorGUILayout.Space(2f);
+        }
+
+        private static void DrawCandidateResult(
+            DiagnosticsReport.CandidateEntry entry,
+            CandidateEntryDisplayMode displayMode)
+        {
+            switch (displayMode)
+            {
+                case CandidateEntryDisplayMode.Tested:
+                    DrawStat("Result", entry.Accepted ? "Accepted" : "Rejected");
+
+                    if (!entry.Accepted)
+                    {
+                        DrawStat("Reason", entry.RejectionReason);
+                        DrawRelatedObject(entry);
+                    }
+
+                    break;
+
+                case CandidateEntryDisplayMode.Accepted:
+                    break;
+
+                case CandidateEntryDisplayMode.Rejected:
+                    DrawStat("Reason", entry.RejectionReason);
+                    DrawRelatedObject(entry);
+                    break;
+            }
+        }
+
+        private static void DrawRelatedObject(DiagnosticsReport.CandidateEntry entry)
+        {
+            if (string.IsNullOrWhiteSpace(entry.RelatedObjectName))
+                return;
+
+            DrawStat("Object", entry.RelatedObjectName);
         }
 
         private void DrawSceneViewOptions(DiagnosticsReport report)
@@ -318,6 +577,11 @@ namespace Genix.Editor.Inspectors
                 return "-";
 
             return runId.Length <= 8 ? runId : runId.Substring(0, 8);
+        }
+
+        private static string FormatVector3(Vector3 value)
+        {
+            return $"({value.x:0.###}, {value.y:0.###}, {value.z:0.###})";
         }
     }
 }
