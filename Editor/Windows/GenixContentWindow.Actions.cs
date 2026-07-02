@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Genix.Assets;
+using Genix.Editor.Genix.Editor.Assets;
+using Genix.Semantics;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Genix.Editor.Windows
+{
+    public sealed partial class GenixContentWindow
+    {
+
+        private Object GetSelectedObject()
+        {
+            return _tab switch
+            {
+                ContentTab.Assets => _selectedAsset,
+                ContentTab.Tags => _selectedSemanticTag ? _selectedSemanticTag : _selectedTagCategory,
+                ContentTab.Locations => null,
+                ContentTab.AssetPools => _selectedPool,
+                _ => null
+            };
+        }
+
+        private void SelectObject(Object selectedObject)
+        {
+            Object currentSelectedObject = GetSelectedObject();
+
+            if (currentSelectedObject == selectedObject)
+                return;
+
+            SetSelectedObjectForCurrentTab(selectedObject);
+            DestroySelectedObjectEditor();
+
+            GUI.FocusControl(null);
+
+            Repaint();
+        }
+
+        private void SetSelectedObjectForCurrentTab(Object selectedObject)
+        {
+            switch (_tab)
+            {
+                case ContentTab.Assets:
+                    _selectedAsset = selectedObject as AssetDefinition;
+                    break;
+
+                case ContentTab.Tags:
+                    if (selectedObject is TagCategory category)
+                    {
+                        _selectedTagCategory = category;
+
+                        if (!_selectedSemanticTag || _selectedSemanticTag.Category != category)
+                            _selectedSemanticTag = GetFirstTagInCategory(category);
+                    }
+                    else if (selectedObject is SemanticTag tag)
+                    {
+                        _selectedSemanticTag = tag;
+                        _selectedTagCategory = tag.Category;
+                    }
+                    else
+                    {
+                        _selectedTagCategory = null;
+                        _selectedSemanticTag = null;
+                    }
+
+                    break;
+
+                case ContentTab.Locations:
+                    break;
+
+                case ContentTab.AssetPools:
+                    _selectedPool = selectedObject as AssetPool;
+                    break;
+            }
+        }
+
+        private SemanticTag GetFirstTagInCategory(TagCategory category)
+        {
+            if (!category)
+                return null;
+
+            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
+
+            return catalog.Tags
+                .Where(tag => tag && tag.Category == category)
+                .OrderBy(tag => tag.DisplayName)
+                .FirstOrDefault();
+        }
+
+        private void ClearSelection()
+        {
+            SetSelectedObjectForCurrentTab(null);
+            DestroySelectedObjectEditor();
+            Repaint();
+        }
+
+        private void DestroySelectedObjectEditor()
+        {
+            if (_selectedObjectEditor)
+                DestroyImmediate(_selectedObjectEditor);
+
+            if (_selectedCategoryEditor)
+                DestroyImmediate(_selectedCategoryEditor);
+
+            if (_selectedSemanticTagEditor)
+                DestroyImmediate(_selectedSemanticTagEditor);
+
+            _selectedObjectEditor = null;
+            _selectedObjectEditorTarget = null;
+            _selectedCategoryEditor = null;
+            _selectedSemanticTagEditor = null;
+        }
+
+        private void ClearCatalog()
+        {
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Clear Asset Catalog",
+                "Delete all assets, tags, categories, and asset pools?\n\nThis cannot be undone.",
+                "Clear",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            _selectedAsset = null;
+            _selectedTagCategory = null;
+            _selectedSemanticTag = null;
+            _selectedPool = null;
+            _targetStaticPool = null;
+
+            DestroySelectedObjectEditor();
+
+            AssetCatalogService.Clear();
+            Repaint();
+        }
+
+    }
+}
