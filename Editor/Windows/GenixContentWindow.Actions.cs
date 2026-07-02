@@ -4,6 +4,7 @@ using System.Linq;
 using Genix.Assets;
 using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Utilities;
+using Genix.Orientation;
 using Genix.Semantics;
 using UnityEditor;
 using UnityEngine;
@@ -61,6 +62,40 @@ namespace Genix.Editor.Windows
 
             AssetCatalog catalog = AssetCatalogService.GetOrCreate();
             return catalog.Categories.FirstOrDefault(category => category);
+        }
+
+        private void SetCategoryFilter(
+            TagCategory category,
+            IReadOnlyList<SemanticTag> selectedTags)
+        {
+            if (!category)
+                return;
+
+            List<SemanticTag> validTags = selectedTags
+                .Where(tag => tag && tag.Category == category)
+                .Distinct()
+                .ToList();
+
+            if (validTags.Count == 0)
+            {
+                _assetCategoryFilters.Remove(category);
+            }
+            else
+            {
+                _assetCategoryFilters[category] = validTags;
+            }
+
+            Repaint();
+        }
+
+        private void ClearAssetFilters()
+        {
+            _assetSearch = string.Empty;
+            _filterByPlacementType = false;
+            _placementTypeFilter = PlacementType.Floor;
+            _filterByOrientationMode = false;
+            _orientationModeFilter = OrientationMode.None;
+            _assetCategoryFilters.Clear();
         }
 
         private Object GetSelectedObject()
