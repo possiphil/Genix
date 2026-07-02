@@ -4,6 +4,7 @@ using System.Linq;
 using Genix.Editor.Diagnostics;
 using Genix.Diagnostics;
 using Genix.Editor.Genix.Editor.Diagnostics;
+using Genix.Extensions;
 using UnityEditor;
 using UnityEngine;
 
@@ -86,6 +87,24 @@ namespace Genix.Editor.Windows
             EditorGUI.DrawRect(lineRect, new Color(0f, 0f, 0f, 0.55f));
         }
 
+        private void ClearCatalog()
+        {
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Clear Diagnostics Catalog",
+                "Delete all diagnostics reports?\n\nThis cannot be undone.",
+                "Clear Catalog",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            ClearSelection();
+
+            DiagnosticsCatalogService.Clear();
+
+            Repaint();
+        }
+
         private void DrawReportSortDropdown()
         {
             ReportSortMode[] modes =
@@ -125,11 +144,56 @@ namespace Genix.Editor.Windows
             _sortMode = modes[selectedIndex];
         }
 
+        private void ClearCurrentModeReports()
+        {
+            DiagnosticsMode mode = GetSelectedDiagnosticsMode();
+
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Clear Diagnostic Reports",
+                $"Delete all {_filter.ToDisplayName()} diagnostic reports?\n\nThis cannot be undone.",
+                "Clear",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            if (_selectedReport && _selectedReport.Mode == mode)
+                ClearSelection();
+
+            DiagnosticsCatalogService.ClearReports(mode);
+            DiagnosticsCatalogService.Refresh();
+
+            Repaint();
+        }
+
         private DiagnosticsMode GetSelectedDiagnosticsMode()
         {
             return _filter == ReportFilter.Summary
                 ? DiagnosticsMode.Summary
                 : DiagnosticsMode.Detailed;
+        }
+
+        private void DeleteSelectedReport()
+        {
+            if (!_selectedReport)
+                return;
+
+            DiagnosticsReport reportToDelete = _selectedReport;
+
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Delete Diagnostics Report",
+                $"Delete report '{reportToDelete.name}'?\n\nThis cannot be undone.",
+                "Delete",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            ClearSelection();
+
+            DiagnosticsCatalogService.DeleteReport(reportToDelete);
+
+            Repaint();
         }
 
         private void ClearSelection()
