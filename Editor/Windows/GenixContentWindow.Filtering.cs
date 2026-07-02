@@ -9,6 +9,18 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixContentWindow
     {
+        private List<AssetDefinition> GetFilteredAssets(AssetCatalog catalog)
+        {
+            List<AssetDefinition> assets = catalog.Assets
+                .Where(asset => asset)
+                .Where(MatchesAssetSearch)
+                .Where(MatchesAssetPlacementTypeFilter)
+                .Where(MatchesAssetOrientationModeFilter)
+                .Where(MatchesAssetCategoryFilters)
+                .ToList();
+
+            return SortAssets(catalog, assets);
+        }
 
         private List<AssetDefinition> SortAssets(AssetCatalog catalog, IEnumerable<AssetDefinition> assets)
         {
@@ -66,6 +78,17 @@ namespace Genix.Editor.Windows
                 count += catalog.Tags.Count(tag => tag && tag.Category == category);
 
             return count;
+        }
+
+        private bool MatchesAssetSearch(AssetDefinition asset)
+        {
+            if (string.IsNullOrWhiteSpace(_assetSearch))
+                return true;
+
+            string search = _assetSearch.Trim();
+
+            return asset.AssetName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                   asset.Prefab && asset.Prefab.name.Contains(search, StringComparison.OrdinalIgnoreCase);
         }
 
         private bool MatchesAssetPlacementTypeFilter(AssetDefinition asset)
