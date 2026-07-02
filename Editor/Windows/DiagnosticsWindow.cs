@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Editor.Diagnostics;
 using Genix.Diagnostics;
 using Genix.Editor.Genix.Editor.Diagnostics;
 using UnityEditor;
@@ -92,6 +93,76 @@ namespace Genix.Editor.Windows
                 : DiagnosticsMode.Detailed;
         }
 
+        private void ClearSelection()
+        {
+            _selectedReport = null;
+
+            DestroySelectedReportEditor();
+            DiagnosticsPreview.ClearCurrentReport();
+
+            Repaint();
+        }
+
+        private void DrawReportListItem(DiagnosticsReport report)
+        {
+            bool selected = report == _selectedReport;
+
+            GUIStyle containerStyle = selected
+                ? EditorStyles.helpBox
+                : GUIStyle.none;
+
+            using (new EditorGUILayout.VerticalScope(containerStyle))
+            {
+                Rect rowRect = EditorGUILayout.GetControlRect(false, 36f);
+
+                if (GUI.Button(rowRect, GUIContent.none, GUIStyle.none))
+                    SelectReport(report);
+
+                Rect titleRect = new(rowRect.x, rowRect.y, rowRect.width, 18f);
+                Rect infoRect = new(rowRect.x, rowRect.y + 18f, rowRect.width, 18f);
+
+                EditorGUI.LabelField(titleRect, GetReportListTitle(report), EditorStyles.boldLabel);
+                EditorGUI.LabelField(infoRect, GetReportListInfo(report));
+            }
+
+            EditorGUILayout.Space(2f);
+        }
+
+        private void DrawSelectedReport()
+        {
+            EditorGUILayout.LabelField("Selected Report", EditorStyles.boldLabel);
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                if (!_selectedReport)
+                {
+                    EditorGUILayout.HelpBox("Select a report from the list.", MessageType.Info);
+                    return;
+                }
+
+                _detailsScroll = EditorGUILayout.BeginScrollView(_detailsScroll);
+
+                _selectedReportEditor ??= UnityEditor.Editor.CreateEditor(_selectedReport);
+                _selectedReportEditor.OnInspectorGUI();
+
+                EditorGUILayout.EndScrollView();
+            }
+        }
+
+        private void SelectReport(DiagnosticsReport report)
+        {
+            if (_selectedReport == report)
+                return;
+
+            _selectedReport = report;
+
+            DestroySelectedReportEditor();
+
+            DiagnosticsPreview.SetReport(_selectedReport);
+
+            Repaint();
+        }
+
         private static string GetReportListTitle(DiagnosticsReport report)
         {
             string createdAt = string.IsNullOrWhiteSpace(report.CreatedAt)
@@ -117,6 +188,15 @@ namespace Genix.Editor.Windows
             string seed = report.UseRandomSeed ? $"    Seed: {report.RandomSeed}" : string.Empty;
 
             return $"Mode: {mode}    Style: {style}    Placed: {report.PlacedObjectCount}/{report.RequestedObjectCount}{seed}";
+        }
+
+        private void DestroySelectedReportEditor()
+        {
+            if (!_selectedReportEditor)
+                return;
+
+            DestroyImmediate(_selectedReportEditor);
+            _selectedReportEditor = null;
         }
     }
 }
