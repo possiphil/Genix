@@ -105,6 +105,55 @@ namespace Genix.Editor.Windows
             Repaint();
         }
 
+        private void DrawReportList()
+        {
+            DiagnosticsCatalog catalog = DiagnosticsCatalogService.GetOrCreate();
+            List<DiagnosticsReport> reports = GetFilteredReports(catalog);
+
+            DrawReportsHeader(reports);
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.Height(ReportListHeight)))
+            {
+                _listScroll = EditorGUILayout.BeginScrollView(_listScroll);
+
+                if (reports.Count == 0)
+                {
+                    EditorGUILayout.HelpBox("No reports found.", MessageType.Info);
+                }
+                else
+                {
+                    foreach (DiagnosticsReport report in reports)
+                        DrawReportListItem(report);
+                }
+
+                EditorGUILayout.EndScrollView();
+            }
+        }
+
+        private void DrawReportsHeader(IReadOnlyList<DiagnosticsReport> reports)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField($"Reports ({reports.Count})", EditorStyles.boldLabel);
+
+                GUILayout.FlexibleSpace();
+
+                DrawReportSortDropdown();
+
+                using (new EditorGUI.DisabledScope(!_selectedReport))
+                {
+                    if (GUILayout.Button("Delete", GUILayout.Width(60f)))
+                        DeleteSelectedReport();
+                }
+
+                using (new EditorGUI.DisabledScope(reports.Count == 0))
+                {
+                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                        ClearCurrentModeReports();
+                }
+            }
+        }
+
         private void DrawReportSortDropdown()
         {
             ReportSortMode[] modes =
@@ -264,6 +313,19 @@ namespace Genix.Editor.Windows
             DiagnosticsPreview.SetReport(_selectedReport);
 
             Repaint();
+        }
+
+        private List<DiagnosticsReport> GetFilteredReports(DiagnosticsCatalog catalog)
+        {
+            DiagnosticsMode mode = _filter == ReportFilter.Summary
+                ? DiagnosticsMode.Summary
+                : DiagnosticsMode.Detailed;
+
+            IEnumerable<DiagnosticsReport> reports = catalog.Reports
+                .Where(report => report && report.Mode == mode)
+                .ToList();
+
+            return SortReports(reports);
         }
 
         private List<DiagnosticsReport> SortReports(IEnumerable<DiagnosticsReport> reports)
