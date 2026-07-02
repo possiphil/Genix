@@ -86,6 +86,45 @@ namespace Genix.Editor.Windows
             EditorGUI.DrawRect(lineRect, new Color(0f, 0f, 0f, 0.55f));
         }
 
+        private void DrawReportSortDropdown()
+        {
+            ReportSortMode[] modes =
+            {
+                ReportSortMode.NewestFirst,
+                ReportSortMode.OldestFirst,
+                ReportSortMode.TargetAscending,
+                ReportSortMode.TargetDescending,
+                ReportSortMode.PlacedCountDescending,
+                ReportSortMode.PlacedCountAscending,
+                ReportSortMode.Style
+            };
+
+            string[] labels =
+            {
+                "Newest First",
+                "Oldest First",
+                "Target Ascending",
+                "Target Descending",
+                "Placed Count Descending",
+                "Placed Count Ascending",
+                "Style"
+            };
+
+            int selectedIndex = Array.IndexOf(modes, _sortMode);
+
+            if (selectedIndex < 0)
+                selectedIndex = 0;
+
+            GUILayout.Label("Sort by", EditorStyles.label, GUILayout.Width(42f));
+
+            selectedIndex = EditorGUILayout.Popup(
+                selectedIndex,
+                labels,
+                GUILayout.Width(180f));
+
+            _sortMode = modes[selectedIndex];
+        }
+
         private DiagnosticsMode GetSelectedDiagnosticsMode()
         {
             return _filter == ReportFilter.Summary
@@ -161,6 +200,45 @@ namespace Genix.Editor.Windows
             DiagnosticsPreview.SetReport(_selectedReport);
 
             Repaint();
+        }
+
+        private List<DiagnosticsReport> SortReports(IEnumerable<DiagnosticsReport> reports)
+        {
+            return _sortMode switch
+            {
+                ReportSortMode.OldestFirst => reports
+                    .OrderBy(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                ReportSortMode.TargetAscending => reports
+                    .OrderBy(report => report.TargetName, StringComparer.OrdinalIgnoreCase)
+                    .ThenByDescending(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                ReportSortMode.TargetDescending => reports
+                    .OrderByDescending(report => report.TargetName, StringComparer.OrdinalIgnoreCase)
+                    .ThenByDescending(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                ReportSortMode.PlacedCountDescending => reports
+                    .OrderByDescending(report => report.PlacedObjectCount)
+                    .ThenByDescending(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                ReportSortMode.PlacedCountAscending => reports
+                    .OrderBy(report => report.PlacedObjectCount)
+                    .ThenByDescending(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                ReportSortMode.Style => reports
+                    .OrderBy(report => report.StyleName, StringComparer.OrdinalIgnoreCase)
+                    .ThenByDescending(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                _ => reports
+                    .OrderByDescending(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ToList()
+            };
         }
 
         private static string GetReportListTitle(DiagnosticsReport report)
