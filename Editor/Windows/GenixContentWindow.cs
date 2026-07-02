@@ -124,10 +124,23 @@ namespace Genix.Editor.Windows
         private AssetPool _targetStaticPool;
         private readonly LocationPanelHost _locationPanel = new();
 
+        [MenuItem("Tools/Genix/Assets", false, 20)]
+        public static void Open()
+        {
+            GenixContentWindow window = GetWindow<GenixContentWindow>("Genix Assets");
+            window.Show();
+            window.Focus();
+        }
+
         private void OnEnable()
         {
             AssetCatalogService.Refresh();
             _locationPanel.Refresh();
+        }
+
+        private void OnDisable()
+        {
+            DestroySelectedObjectEditor();
         }
 
         private void OnFocus()
@@ -142,6 +155,30 @@ namespace Genix.Editor.Windows
             AssetCatalogService.Refresh();
             _locationPanel.Refresh();
             Repaint();
+        }
+
+        private void DrawToolbar()
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                ContentTab previousTab = _tab;
+
+                _tab = (ContentTab)DrawToolbarTabsWithRightBorder(
+                    (int)_tab,
+                    new[] { "Assets", "Tags", "Locations", "Asset Pools" },
+                    320f);
+
+                if (_tab != previousTab)
+                {
+                    GUI.FocusControl(null);
+                    DestroySelectedObjectEditor();
+                }
+
+                GUILayout.FlexibleSpace();
+
+                if (GUILayout.Button("Clear Catalog", EditorStyles.toolbarButton, GUILayout.Width(110f)))
+                    ClearCatalog();
+            }
         }
 
         private static int DrawToolbarTabsWithRightBorder(
