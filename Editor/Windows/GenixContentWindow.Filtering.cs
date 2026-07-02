@@ -10,6 +10,64 @@ namespace Genix.Editor.Windows
     public sealed partial class GenixContentWindow
     {
 
+        private List<AssetDefinition> SortAssets(AssetCatalog catalog, IEnumerable<AssetDefinition> assets)
+        {
+            return _assetSortMode switch
+            {
+                AssetSortMode.AlphabeticalDescending => assets
+                    .OrderByDescending(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                AssetSortMode.SizeDescending => assets
+                    .OrderByDescending(GetAssetBoundsVolume)
+                    .ThenBy(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                AssetSortMode.SizeAscending => assets
+                    .OrderBy(GetAssetBoundsVolume)
+                    .ThenBy(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                AssetSortMode.PlacementType => assets
+                    .OrderBy(asset => asset.PlacementType.ToString(), StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                AssetSortMode.TagCountDescending => assets
+                    .OrderByDescending(asset => GetAssetSemanticTagCount(catalog, asset))
+                    .ThenBy(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                AssetSortMode.TagCountAscending => assets
+                    .OrderBy(asset => GetAssetSemanticTagCount(catalog, asset))
+                    .ThenBy(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                _ => assets
+                    .OrderBy(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
+                    .ToList()
+            };
+        }
+
+        private static float GetAssetBoundsVolume(AssetDefinition asset)
+        {
+            Vector3 size = asset.BoundsSize;
+            return Mathf.Max(0.01f, size.x) * Mathf.Max(0.01f, size.y) * Mathf.Max(0.01f, size.z);
+        }
+
+        private static int GetAssetSemanticTagCount(AssetCatalog catalog, AssetDefinition asset)
+        {
+            int count = asset.SemanticTags.Count(tag => tag);
+
+            if (!catalog)
+                return count;
+
+            foreach (TagCategory category in asset.AnyTagCategories.Where(category => category).Distinct())
+                count += catalog.Tags.Count(tag => tag && tag.Category == category);
+
+            return count;
+        }
+
         private bool MatchesAssetPlacementTypeFilter(AssetDefinition asset)
         {
             return !_filterByPlacementType || asset.PlacementType == _placementTypeFilter;
