@@ -91,5 +91,32 @@ namespace Genix.Editor.Windows
                 ? DiagnosticsMode.Summary
                 : DiagnosticsMode.Detailed;
         }
+
+        private static string GetReportListTitle(DiagnosticsReport report)
+        {
+            string createdAt = string.IsNullOrWhiteSpace(report.CreatedAt)
+                ? "Unknown Time"
+                : report.CreatedAt;
+
+            string target = string.IsNullOrWhiteSpace(report.TargetName)
+                ? "Unknown Target"
+                : report.TargetName;
+
+            return $"{createdAt} - {target}";
+        }
+
+        private static string GetReportListInfo(DiagnosticsReport report)
+        {
+            string mode = string.IsNullOrWhiteSpace(report.GenerationMode)
+                ? "Unknown Mode"
+                : report.GenerationMode;
+
+            string style = string.IsNullOrWhiteSpace(report.StyleName)
+                ? "Unknown Style"
+                : report.StyleName;
+            string seed = report.UseRandomSeed ? $"    Seed: {report.RandomSeed}" : string.Empty;
+
+            return $"Mode: {mode}    Style: {style}    Placed: {report.PlacedObjectCount}/{report.RequestedObjectCount}{seed}";
+        }
     }
 }
