@@ -53,6 +53,41 @@ namespace Genix.Editor.Windows
             DiagnosticsCatalogService.Refresh();
         }
 
+        private void OnDisable()
+        {
+            DestroySelectedReportEditor();
+            DiagnosticsPreview.ClearCurrentReport();
+        }
+
+        private void OnGUI()
+        {
+            DrawToolbar();
+
+            EditorGUILayout.Space(6f);
+
+            DrawReportList();
+
+            EditorGUILayout.Space(8f);
+
+            DrawSelectedReport();
+        }
+
+        private void DrawToolbar()
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                _filter = (ReportFilter)DrawToolbarTabsWithRightBorder(
+                    (int)_filter,
+                    new[] { "Summary", "Detailed" },
+                    180f);
+
+                GUILayout.FlexibleSpace();
+
+                if (GUILayout.Button("Clear Catalog", EditorStyles.toolbarButton, GUILayout.Width(110f)))
+                    ClearCatalog();
+            }
+        }
+
         private static int DrawToolbarTabsWithRightBorder(
             int selectedIndex,
             string[] labels,
