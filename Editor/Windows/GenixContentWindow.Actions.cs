@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
 using Genix.Editor.Genix.Editor.Assets;
+using Genix.Editor.Utilities;
 using Genix.Semantics;
 using UnityEditor;
 using UnityEngine;
@@ -12,6 +13,55 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixContentWindow
     {
+        private void CreateCategory()
+        {
+            EditorApplication.delayCall += () =>
+            {
+                if (!this)
+                    return;
+
+                CreateCategoryDialog.Open((displayName, allowMultipleTags) =>
+                {
+                    TagCategory category = AssetCatalogService.CreateCategory(displayName, allowMultipleTags);
+                    AssetCatalogService.Refresh();
+
+                    SelectObject(category);
+                    Repaint();
+                });
+            };
+        }
+
+        private void CreateTag()
+        {
+            TagCategory defaultCategory = GetTargetCategoryForNewTag();
+
+            EditorApplication.delayCall += () =>
+            {
+                if (!this)
+                    return;
+
+                CreateTagDialog.Open(defaultCategory, (displayName, category) =>
+                {
+                    SemanticTag tag = AssetCatalogService.CreateTag(displayName, category);
+                    AssetCatalogService.Refresh();
+
+                    SelectObject(tag);
+                    Repaint();
+                });
+            };
+        }
+
+        private TagCategory GetTargetCategoryForNewTag()
+        {
+            if (_selectedTagCategory)
+                return _selectedTagCategory;
+
+            if (_selectedSemanticTag && _selectedSemanticTag.Category)
+                return _selectedSemanticTag.Category;
+
+            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
+            return catalog.Categories.FirstOrDefault(category => category);
+        }
 
         private Object GetSelectedObject()
         {
