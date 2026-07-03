@@ -53,6 +53,42 @@ namespace Genix.SpaceFoundation.Editor
 
             return result;
         }
+
+        public static bool TryFindInteriorSeed(
+            IReadOnlyList<Vector3Int> anchorBorders,
+            string anchorId,
+            Dictionary<Vector3Int, string> borderOwners,
+            VoxelBounds bounds,
+            out Vector3Int seed)
+        {
+            foreach (Vector3Int border in anchorBorders)
+            {
+                foreach (Vector3Int direction in Directions)
+                {
+                    Vector3Int candidate = border + direction;
+
+                    if (IsValidSeed(candidate, anchorId, borderOwners, bounds) &&
+                        !borderOwners.ContainsKey(candidate))
+                    {
+                        seed = candidate;
+                        return true;
+                    }
+                }
+            }
+
+            seed = default;
+            return false;
+        }
+
+        public static bool IsValidSeed(
+            Vector3Int seed,
+            string anchorId,
+            Dictionary<Vector3Int, string> borderOwners,
+            VoxelBounds bounds)
+        {
+            return bounds.Contains(seed) &&
+                   (!borderOwners.TryGetValue(seed, out string owner) || owner == anchorId);
+        }
     }
 
     internal readonly struct VoxelBounds
