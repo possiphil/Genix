@@ -412,6 +412,21 @@ namespace Genix.Editor.Windows
             return $"{category}: {tag.DisplayName}";
         }
 
+        private TagCategory GetSelectedTagCategory()
+        {
+            return _selectedTagCategory;
+        }
+
+        private static string GetTagListLabel(SemanticTag tag, bool showCategoryPrefix)
+        {
+            if (!tag)
+                return "Missing Tag";
+
+            return showCategoryPrefix
+                ? GetTagLabel(tag)
+                : tag.DisplayName;
+        }
+
         private void ClearAssets()
         {
             bool confirmed = EditorUtility.DisplayDialog(
