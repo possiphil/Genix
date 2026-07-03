@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
+using Genix.Extensions;
 using Genix.Semantics;
 using UnityEngine;
 
@@ -20,6 +21,18 @@ namespace Genix.Editor.Windows
                 .ToList();
 
             return SortAssets(catalog, assets);
+        }
+
+        private List<AssetPool> GetFilteredAssetPools(AssetCatalog catalog)
+        {
+            List<AssetPool> assetPools = catalog.AssetPools
+                .Where(pool => pool)
+                .Where(MatchesPoolSearch)
+                .Where(MatchesPoolModeFilter)
+                .Where(pool => MatchesPoolAssetStateFilter(catalog, pool))
+                .ToList();
+
+            return SortAssetPools(catalog, assetPools);
         }
 
         private List<AssetDefinition> SortAssets(AssetCatalog catalog, IEnumerable<AssetDefinition> assets)
@@ -80,6 +93,42 @@ namespace Genix.Editor.Windows
             return count;
         }
 
+        private List<AssetPool> SortAssetPools(
+            AssetCatalog catalog,
+            IEnumerable<AssetPool> assetPools)
+        {
+            return _poolSortMode switch
+            {
+                PoolSortMode.AlphabeticalDescending => assetPools
+                    .OrderByDescending(pool => pool.name, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                PoolSortMode.AssetCountDescending => assetPools
+                    .OrderByDescending(pool => GetPoolAssetCount(catalog, pool))
+                    .ThenBy(pool => pool.name, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                PoolSortMode.AssetCountAscending => assetPools
+                    .OrderBy(pool => GetPoolAssetCount(catalog, pool))
+                    .ThenBy(pool => pool.name, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                PoolSortMode.Mode => assetPools
+                    .OrderBy(pool => pool.Mode.ToString(), StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(pool => pool.name, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                _ => assetPools
+                    .OrderBy(pool => pool.name, StringComparer.OrdinalIgnoreCase)
+                    .ToList()
+            };
+        }
+
+        private static int GetPoolAssetCount(AssetCatalog catalog, AssetPool pool)
+        {
+            return pool.ResolveAssets(catalog).Count;
+        }
+
         private bool MatchesAssetSearch(AssetDefinition asset)
         {
             if (string.IsNullOrWhiteSpace(_assetSearch))
@@ -99,6 +148,36 @@ namespace Genix.Editor.Windows
         private bool MatchesAssetOrientationModeFilter(AssetDefinition asset)
         {
             return !_filterByOrientationMode || asset.OrientationMode == _orientationModeFilter;
+        }
+
+        private bool MatchesPoolSearch(AssetPool pool)
+        {
+            if (string.IsNullOrWhiteSpace(_poolSearch))
+                return true;
+
+            string search = _poolSearch.Trim();
+
+            return pool.name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                   pool.Mode.ToDisplayName().Contains(search, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool MatchesPoolModeFilter(AssetPool pool)
+        {
+            return !_filterAssetPoolsByMode || pool.Mode == _poolModeFilter;
+        }
+
+        private bool MatchesPoolAssetStateFilter(
+            AssetCatalog catalog,
+            AssetPool pool)
+        {
+            int assetCount = GetPoolAssetCount(catalog, pool);
+
+            return _poolAssetStateFilter switch
+            {
+                PoolAssetStateFilter.HasAssets => assetCount > 0,
+                PoolAssetStateFilter.Empty => assetCount == 0,
+                _ => true
+            };
         }
 
         private bool MatchesAssetCategoryFilters(AssetDefinition asset)
