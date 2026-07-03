@@ -52,6 +52,38 @@ namespace Genix.Editor.Windows
             };
         }
 
+        private void AddSelectedAssetToTargetPool()
+        {
+            if (!_targetStaticPool)
+            {
+                ShowStaticPoolMessage("No target static pool selected.", MessageType.Warning);
+                return;
+            }
+
+            if (!_selectedAsset)
+            {
+                ShowStaticPoolMessage("No asset selected.", MessageType.Warning);
+                return;
+            }
+
+            if (_targetStaticPool.StaticAssets.Contains(_selectedAsset))
+            {
+                ShowStaticPoolMessage(
+                    $"'{_selectedAsset.AssetName}' is already in '{_targetStaticPool.name}'.",
+                    MessageType.Warning);
+
+                return;
+            }
+
+            _targetStaticPool.AddStaticAsset(_selectedAsset);
+            EditorUtility.SetDirty(_targetStaticPool);
+            AssetDatabase.SaveAssets();
+
+            ShowStaticPoolMessage(
+                $"Added '{_selectedAsset.AssetName}' to '{_targetStaticPool.name}'.",
+                MessageType.Info);
+        }
+
         private void AddFilteredAssetsToTargetPool(IReadOnlyList<AssetDefinition> filteredAssets)
         {
             if (!_targetStaticPool)

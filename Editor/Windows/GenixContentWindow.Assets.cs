@@ -493,11 +493,89 @@ namespace Genix.Editor.Windows
                 .ToList();
         }
 
+        private void DrawStaticPoolAddSection(IReadOnlyList<AssetDefinition> filteredAssets)
+        {
+            EditorGUILayout.LabelField("Add To Static Asset Pool", EditorStyles.boldLabel);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                DrawStaticPoolTargetSelector();
+
+                using (new EditorGUI.DisabledScope(!_targetStaticPool || !_selectedAsset))
+                {
+                    if (GUILayout.Button("Add Selected", GUILayout.Width(110f)))
+                        AddSelectedAssetToTargetPool();
+                }
+
+                using (new EditorGUI.DisabledScope(!_targetStaticPool || filteredAssets.Count == 0))
+                {
+                    if (GUILayout.Button("Add Filtered", GUILayout.Width(100f)))
+                        AddFilteredAssetsToTargetPool(filteredAssets);
+                }
+            }
+
+            DrawStaticPoolMessage();
+        }
+
         private void ShowStaticPoolMessage(string message, MessageType messageType)
         {
             _staticPoolMessage = message;
             _staticPoolMessageType = messageType;
             _staticPoolMessageUntil = EditorApplication.timeSinceStartup + 3.0;
+        }
+
+        private void DrawStaticPoolMessage()
+        {
+            if (string.IsNullOrWhiteSpace(_staticPoolMessage))
+                return;
+
+            if (EditorApplication.timeSinceStartup > _staticPoolMessageUntil)
+                return;
+
+            EditorGUILayout.Space(3f);
+            EditorGUILayout.HelpBox(_staticPoolMessage, _staticPoolMessageType);
+        }
+
+        private void DrawStaticPoolTargetSelector()
+        {
+            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
+
+            List<AssetPool> staticAssetPools = catalog.AssetPools
+                .Where(pool => pool && pool.IsStatic)
+                .OrderBy(pool => pool.name)
+                .ToList();
+
+            if (staticAssetPools.Count == 0)
+            {
+                using (new EditorGUI.DisabledScope(true))
+                    EditorGUILayout.Popup(0, new[] { "No static asset pools available" }, GUILayout.Width(220f));
+
+                _targetStaticPool = null;
+                return;
+            }
+
+            int selectedIndex = _targetStaticPool
+                ? staticAssetPools.IndexOf(_targetStaticPool)
+                : -1;
+
+            if (selectedIndex < 0)
+                selectedIndex = 0;
+
+            string[] options = staticAssetPools
+                .Select(pool => pool.name)
+                .ToArray();
+
+            EditorGUI.BeginChangeCheck();
+
+            int newIndex = EditorGUILayout.Popup(
+                selectedIndex,
+                options,
+                GUILayout.Width(220f));
+
+            if (!EditorGUI.EndChangeCheck())
+                return;
+
+            _targetStaticPool = staticAssetPools[newIndex];
         }
 
     }
