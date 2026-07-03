@@ -15,6 +15,24 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixContentWindow
     {
+        private void DrawAssetsTab(AssetCatalog catalog)
+        {
+            DrawPrefabCreationSection();
+
+            EditorGUILayout.Space(4f);
+
+            DrawAssetFilters(catalog);
+
+            EditorGUILayout.Space(4f);
+
+            List<AssetDefinition> filteredAssets = GetFilteredAssets(catalog);
+
+            DrawAssetList(filteredAssets);
+
+            EditorGUILayout.Space(4f);
+
+            DrawStaticPoolAddSection(filteredAssets);
+        }
 
 
         private void DrawPrefabCreationSection()
@@ -578,6 +596,70 @@ namespace Genix.Editor.Windows
             _targetStaticPool = staticAssetPools[newIndex];
         }
 
+        private void DrawAssetList(IReadOnlyList<AssetDefinition> assets)
+        {
+            DrawSectionHeader($"Assets ({assets.Count})", () =>
+            {
+                DrawAssetSortDropdown();
+
+                using (new EditorGUI.DisabledScope(!_selectedAsset))
+                {
+                    if (GUILayout.Button("Delete", GUILayout.Width(60f)))
+                        DeleteSelectedAsset();
+                }
+
+                using (new EditorGUI.DisabledScope(assets.Count == 0))
+                {
+                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                        ClearAssets();
+                }
+            });
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.Height(ListHeight)))
+            {
+                _listScroll = EditorGUILayout.BeginScrollView(_listScroll);
+
+                if (assets.Count == 0)
+                {
+                    EditorGUILayout.HelpBox("No assets match the current filters.", MessageType.Info);
+                }
+                else
+                {
+                    foreach (AssetDefinition asset in assets)
+                        DrawAssetListItem(asset);
+                }
+
+                EditorGUILayout.EndScrollView();
+            }
+        }
+
+        private void DrawAssetSortDropdown()
+        {
+            AssetSortMode[] modes =
+            {
+                AssetSortMode.AlphabeticalAscending,
+                AssetSortMode.AlphabeticalDescending,
+                AssetSortMode.SizeDescending,
+                AssetSortMode.SizeAscending,
+                AssetSortMode.PlacementType,
+                AssetSortMode.TagCountDescending,
+                AssetSortMode.TagCountAscending
+            };
+
+            string[] labels =
+            {
+                "Alphabetical Ascending",
+                "Alphabetical Descending",
+                "Size Descending",
+                "Size Ascending",
+                "Placement Type",
+                "Tag Count Descending",
+                "Tag Count Ascending"
+            };
+
+            _assetSortMode = DrawSortDropdown(_assetSortMode, modes, labels);
+        }
+
         private static T DrawSortDropdown<T>(T currentMode, T[] modes, string[] labels, float width = 180f)
         {
             int selectedIndex = Array.IndexOf(modes, currentMode);
@@ -593,6 +675,28 @@ namespace Genix.Editor.Windows
                 GUILayout.Width(width));
 
             return modes[selectedIndex];
+        }
+
+        private void DrawAssetListItem(AssetDefinition asset)
+        {
+            bool selected = GetSelectedObject() == asset;
+            GUIStyle style = selected ? EditorStyles.helpBox : GUIStyle.none;
+
+            using (new EditorGUILayout.VerticalScope(style))
+            {
+                Rect rowRect = EditorGUILayout.GetControlRect(false, 40f);
+
+                if (GUI.Button(rowRect, GUIContent.none, GUIStyle.none))
+                    SelectObject(asset);
+
+                Rect titleRect = new(rowRect.x, rowRect.y, rowRect.width, 18f);
+                Rect infoRect = new(rowRect.x, rowRect.y + 18f, rowRect.width, 18f);
+
+                EditorGUI.LabelField(titleRect, asset.AssetName, EditorStyles.boldLabel);
+                EditorGUI.LabelField(infoRect, GetAssetInfo(asset));
+            }
+
+            EditorGUILayout.Space(2f);
         }
 
     }

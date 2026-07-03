@@ -4,6 +4,7 @@ using System.Linq;
 using Genix.Assets;
 using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Utilities;
+using Genix.Extensions;
 using Genix.Orientation;
 using Genix.Semantics;
 using UnityEditor;
@@ -343,6 +344,40 @@ namespace Genix.Editor.Windows
             _selectedObjectEditorTarget = null;
             _selectedCategoryEditor = null;
             _selectedSemanticTagEditor = null;
+        }
+
+        private static string GetAssetInfo(AssetDefinition asset)
+        {
+            return $"Placement: {asset.PlacementType.ToDisplayName()}    Tags: {GetAssetTagsLabel(asset)}";
+        }
+
+        private static string GetAssetTagsLabel(AssetDefinition asset)
+        {
+            List<string> labels = asset.SemanticTags
+                .Where(tag => tag)
+                .Select(GetTagLabel)
+                .ToList();
+
+            labels.AddRange(asset.AnyTagCategories
+                .Where(category => category)
+                .Select(category => $"{category.DisplayName}: Any"));
+
+            if (labels.Count == 0)
+                return "None";
+
+            return string.Join(", ", labels);
+        }
+
+        private static string GetTagLabel(SemanticTag tag)
+        {
+            if (!tag)
+                return "Missing Tag";
+
+            string category = tag.Category
+                ? tag.Category.DisplayName
+                : "Missing Category";
+
+            return $"{category}: {tag.DisplayName}";
         }
 
         private void ClearAssets()
