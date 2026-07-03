@@ -93,6 +93,61 @@ namespace Genix.Editor.Windows
             return count;
         }
 
+        private List<TagCategory> SortCategories(
+            AssetCatalog catalog,
+            IEnumerable<TagCategory> categories)
+        {
+            return _categorySortMode switch
+            {
+                CategorySortMode.AlphabeticalDescending => categories
+                    .OrderByDescending(category => category.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                CategorySortMode.TagCountDescending => categories
+                    .OrderByDescending(category => GetCategoryTagCount(catalog, category))
+                    .ThenBy(category => category.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                CategorySortMode.TagCountAscending => categories
+                    .OrderBy(category => GetCategoryTagCount(catalog, category))
+                    .ThenBy(category => category.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                CategorySortMode.Mode => categories
+                    .OrderBy(category => category.AllowMultipleTags ? 0 : 1)
+                    .ThenBy(category => category.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                _ => categories
+                    .OrderBy(category => category.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList()
+            };
+        }
+
+        private List<SemanticTag> SortTags(IEnumerable<SemanticTag> tags)
+        {
+            return _tagSortMode switch
+            {
+                TagSortMode.AlphabeticalDescending => tags
+                    .OrderByDescending(tag => tag.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                TagSortMode.CategoryDescending => tags
+                    .OrderByDescending(GetTagCategoryName, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(tag => tag.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                TagSortMode.AlphabeticalAscending => tags
+                    .OrderBy(tag => tag.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                _ => tags
+                    .OrderBy(GetTagCategoryName, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(tag => tag.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList()
+            };
+        }
+
         private List<AssetPool> SortAssetPools(
             AssetCatalog catalog,
             IEnumerable<AssetPool> assetPools)
@@ -122,6 +177,16 @@ namespace Genix.Editor.Windows
                     .OrderBy(pool => pool.name, StringComparer.OrdinalIgnoreCase)
                     .ToList()
             };
+        }
+
+        private static int GetCategoryTagCount(AssetCatalog catalog, TagCategory category)
+        {
+            return catalog.Tags.Count(tag => tag && tag.Category == category);
+        }
+
+        private static string GetTagCategoryName(SemanticTag tag)
+        {
+            return tag.Category ? tag.Category.DisplayName : "Missing Category";
         }
 
         private static int GetPoolAssetCount(AssetCatalog catalog, AssetPool pool)
