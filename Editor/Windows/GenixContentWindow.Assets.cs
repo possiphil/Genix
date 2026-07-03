@@ -493,5 +493,12 @@ namespace Genix.Editor.Windows
                 .ToList();
         }
 
+        private void ShowStaticPoolMessage(string message, MessageType messageType)
+        {
+            _staticPoolMessage = message;
+            _staticPoolMessageType = messageType;
+            _staticPoolMessageUntil = EditorApplication.timeSinceStartup + 3.0;
+        }
+
     }
 }
