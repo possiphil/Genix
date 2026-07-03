@@ -284,6 +284,94 @@ namespace Genix.Editor.Windows
             _selectedSemanticTagEditor = null;
         }
 
+        private void ClearAssets()
+        {
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Clear Genix Assets",
+                "Delete all asset definitions?\n\nThis will also remove them from static asset pools.",
+                "Clear",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            _selectedAsset = null;
+            DestroySelectedObjectEditor();
+
+            AssetCatalogService.ClearAssets();
+            Repaint();
+        }
+
+        private void ClearTags(TagCategory category)
+        {
+            bool clearCategoryOnly = category;
+
+            string title = clearCategoryOnly
+                ? "Clear Tags In Category"
+                : "Clear Tags";
+
+            string message = clearCategoryOnly
+                ? $"Delete all tags in category '{category.DisplayName}'?\n\nThis will remove them from all assets and asset pools."
+                : "Delete all semantic tags?\n\nThis will remove them from all assets and asset pools.";
+
+            bool confirmed = EditorUtility.DisplayDialog(
+                title,
+                message,
+                "Clear",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            _selectedSemanticTag = null;
+            DestroySelectedObjectEditor();
+
+            if (clearCategoryOnly)
+                AssetCatalogService.ClearTagsInCategory(category);
+            else
+                AssetCatalogService.ClearTags();
+
+            Repaint();
+        }
+
+        private void ClearCategories()
+        {
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Clear Categories",
+                "Delete all categories and all tags?\n\nTags require categories, so all semantic tags will also be deleted.",
+                "Clear",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            _selectedTagCategory = null;
+            _selectedSemanticTag = null;
+            DestroySelectedObjectEditor();
+
+            AssetCatalogService.ClearCategories();
+            Repaint();
+        }
+
+        private void ClearAssetPools()
+        {
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Clear Asset Pools",
+                "Delete all asset pools?",
+                "Clear",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            _selectedPool = null;
+            _targetStaticPool = null;
+            DestroySelectedObjectEditor();
+
+            AssetCatalogService.ClearAssetPools();
+            Repaint();
+        }
+
         private void ClearCatalog()
         {
             bool confirmed = EditorUtility.DisplayDialog(
