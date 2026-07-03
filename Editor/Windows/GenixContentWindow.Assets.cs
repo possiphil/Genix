@@ -110,6 +110,115 @@ namespace Genix.Editor.Windows
             NormalizePrefabCreationList();
         }
 
+        private void HandlePrefabCreationSlotDragAndDrop(Rect fieldRect, int slotIndex)
+        {
+            Event currentEvent = Event.current;
+
+            if (!fieldRect.Contains(currentEvent.mousePosition))
+                return;
+
+            List<GameObject> prefabs = DragAndDrop.objectReferences
+                .OfType<GameObject>()
+                .Where(AssetDefinitionFactory.IsPrefabAsset)
+                .Distinct()
+                .ToList();
+
+            switch (currentEvent.type)
+            {
+                case EventType.DragUpdated:
+                    DragAndDrop.visualMode = prefabs.Count > 0
+                        ? DragAndDropVisualMode.Copy
+                        : DragAndDropVisualMode.Rejected;
+
+                    currentEvent.Use();
+                    break;
+
+                case EventType.DragPerform:
+                    if (prefabs.Count == 0)
+                        return;
+
+                    DragAndDrop.AcceptDrag();
+
+                    AddDraggedPrefabsToCreationList(
+                        slotIndex,
+                        prefabs,
+                        out int addedCount,
+                        out int duplicateCount);
+
+                    ShowDraggedPrefabResultMessage(addedCount, duplicateCount);
+
+                    currentEvent.Use();
+                    Repaint();
+                    break;
+            }
+        }
+
+
+
+        private void AddDraggedPrefabsToCreationList(
+            int slotIndex,
+            IReadOnlyList<GameObject> prefabs,
+            out int addedCount,
+            out int duplicateCount)
+        {
+            addedCount = 0;
+            duplicateCount = 0;
+
+            if (prefabs == null || prefabs.Count == 0)
+                return;
+
+            _prefabsToCreate.RemoveAll(prefab => !prefab);
+
+            List<GameObject> prefabsToAdd = new();
+
+            foreach (GameObject prefab in prefabs)
+            {
+                if (!AssetDefinitionFactory.IsPrefabAsset(prefab))
+                    continue;
+
+                if (_prefabsToCreate.Contains(prefab) || prefabsToAdd.Contains(prefab))
+                {
+                    duplicateCount++;
+                    continue;
+                }
+
+                prefabsToAdd.Add(prefab);
+            }
+
+            if (prefabsToAdd.Count == 0)
+            {
+                NormalizePrefabCreationList();
+                return;
+            }
+
+            int insertIndex = Mathf.Clamp(slotIndex, 0, _prefabsToCreate.Count);
+
+            if (insertIndex < _prefabsToCreate.Count)
+                _prefabsToCreate.RemoveAt(insertIndex);
+
+            foreach (GameObject prefab in prefabsToAdd)
+            {
+                _prefabsToCreate.Insert(insertIndex, prefab);
+                insertIndex++;
+                addedCount++;
+            }
+
+            NormalizePrefabCreationList();
+        }
+
+        private void ShowDraggedPrefabResultMessage(int addedCount, int duplicateCount)
+        {
+            if (duplicateCount > 0)
+            {
+                string message = addedCount > 0
+                    ? $"Added {addedCount} prefab(s). {duplicateCount} prefab(s) were already in the list."
+                    : $"{duplicateCount} prefab(s) were already in the list. Nothing was added.";
+
+                ShowAssetCreationMessage(message, MessageType.Warning);
+                return;
+            }
+        }
+
         private void NormalizePrefabCreationList()
         {
             _prefabsToCreate.RemoveAll(prefab => !prefab);
