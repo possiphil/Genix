@@ -93,6 +93,38 @@ namespace Genix.Editor.Windows
             AssetCatalogService.DeleteAsset(asset);
         }
 
+        private void DeleteTag(SemanticTag tag)
+        {
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Delete Semantic Tag",
+                $"Delete tag '{tag.DisplayName}'?\n\nThis will remove it from all assets and asset pools.",
+                "Delete",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            _selectedSemanticTag = null;
+            DestroySelectedObjectEditor();
+
+            AssetCatalogService.DeleteTag(tag);
+        }
+
+        private void DeleteCategory(TagCategory category)
+        {
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Delete Tag Category",
+                $"Delete category '{category.DisplayName}'?\n\nThis will also delete all tags in this category and remove them from assets and asset pools.",
+                "Delete",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            ClearSelection();
+            AssetCatalogService.DeleteCategory(category);
+        }
+
         private void DeleteSelectedPool()
         {
             if (GetSelectedObject() is not AssetPool pool)
