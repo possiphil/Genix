@@ -11,6 +11,18 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixContentWindow
     {
+        private void DrawTagsTab(AssetCatalog catalog)
+        {
+            DrawTagCategoryFilters();
+
+            EditorGUILayout.Space(6f);
+
+            DrawCategoryList(catalog);
+
+            EditorGUILayout.Space(6f);
+
+            DrawTagList(catalog);
+        }
 
         private void DrawTagCategoryFilters()
         {
@@ -155,6 +167,112 @@ namespace Genix.Editor.Windows
                 EditorGUI.LabelField(titleRect, category.DisplayName, EditorStyles.boldLabel);
                 EditorGUI.LabelField(modeRect, $"Mode: {mode}");
                 EditorGUI.LabelField(tagsRect, $"Tags: {tagCount}");
+            }
+        }
+
+        private void DrawTagList(AssetCatalog catalog)
+        {
+            TagCategory selectedCategory = GetSelectedTagCategory();
+            bool filterBySelectedCategory = selectedCategory;
+
+            List<SemanticTag> tags = SortTags(catalog.Tags
+                    .Where(tag => tag)
+                    .Where(tag => !filterBySelectedCategory || tag.Category == selectedCategory))
+                .ToList();
+
+            string title = filterBySelectedCategory
+                ? $"Tags in {selectedCategory.DisplayName} ({tags.Count})"
+                : $"Tags ({tags.Count})";
+
+            DrawSectionHeader(title, () =>
+            {
+                DrawTagSortDropdown();
+
+                using (new EditorGUI.DisabledScope(GetTargetCategoryForNewTag() == null))
+                {
+                    if (GUILayout.Button("Create", GUILayout.Width(60f)))
+                        CreateTag();
+                }
+
+                using (new EditorGUI.DisabledScope(!_selectedSemanticTag))
+                {
+                    if (GUILayout.Button("Delete", GUILayout.Width(60f)))
+                        DeleteTag(_selectedSemanticTag);
+                }
+
+                using (new EditorGUI.DisabledScope(tags.Count == 0))
+                {
+                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                        ClearTags(filterBySelectedCategory ? selectedCategory : null);
+                }
+            });
+
+            Rect boxRect = EditorGUILayout.BeginVertical(EditorStyles.helpBox, GUILayout.Height(ListHeight));
+
+            _tagScroll = EditorGUILayout.BeginScrollView(_tagScroll);
+
+            if (tags.Count == 0)
+            {
+                string message = filterBySelectedCategory
+                    ? "No tags in this category yet."
+                    : "No tags created yet.";
+
+                EditorGUILayout.HelpBox(message, MessageType.Info);
+            }
+            else
+            {
+                foreach (SemanticTag tag in tags)
+                    DrawTagListItem(tag, !filterBySelectedCategory);
+            }
+
+            EditorGUILayout.EndScrollView();
+            EditorGUILayout.EndVertical();
+        }
+
+        private void DrawTagSortDropdown()
+        {
+            TagSortMode[] modes =
+            {
+                TagSortMode.AlphabeticalAscending,
+                TagSortMode.AlphabeticalDescending,
+                TagSortMode.CategoryAscending,
+                TagSortMode.CategoryDescending
+            };
+
+            string[] labels =
+            {
+                "Alphabetical Ascending",
+                "Alphabetical Descending",
+                "Category Ascending",
+                "Category Descending"
+            };
+
+            _tagSortMode = DrawSortDropdown(_tagSortMode, modes, labels);
+        }
+
+        private void DrawTagListItem(SemanticTag tag, bool showCategoryPrefix)
+        {
+            bool selected = _selectedSemanticTag == tag;
+            GUIStyle style = selected ? EditorStyles.helpBox : GUIStyle.none;
+
+            using (new EditorGUILayout.VerticalScope(style))
+            {
+                Rect rowRect = EditorGUILayout.GetControlRect(false, 22f);
+
+                Event currentEvent = Event.current;
+
+                if (currentEvent.type == EventType.MouseDown &&
+                    currentEvent.button == 0 &&
+                    rowRect.Contains(currentEvent.mousePosition))
+                {
+                    SelectObject(tag);
+                    currentEvent.Use();
+                }
+
+                EditorGUI.LabelField(
+                    rowRect,
+                    GetTagListLabel(tag, showCategoryPrefix),
+                    EditorStyles.boldLabel);
             }
         }
 
