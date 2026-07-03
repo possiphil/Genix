@@ -23,6 +23,17 @@ namespace Genix.Editor.Windows
             return SortAssets(catalog, assets);
         }
 
+        private List<TagCategory> GetFilteredCategories(AssetCatalog catalog)
+        {
+            List<TagCategory> categories = catalog.Categories
+                .Where(category => category)
+                .Where(category => MatchesCategorySearch(catalog, category))
+                .Where(MatchesCategoryModeFilter)
+                .ToList();
+
+            return SortCategories(catalog, categories);
+        }
+
         private List<AssetPool> GetFilteredAssetPools(AssetCatalog catalog)
         {
             List<AssetPool> assetPools = catalog.AssetPools
@@ -213,6 +224,27 @@ namespace Genix.Editor.Windows
         private bool MatchesAssetOrientationModeFilter(AssetDefinition asset)
         {
             return !_filterByOrientationMode || asset.OrientationMode == _orientationModeFilter;
+        }
+
+        private bool MatchesCategorySearch(AssetCatalog catalog, TagCategory category)
+        {
+            if (string.IsNullOrWhiteSpace(_categorySearch))
+                return true;
+
+            string search = _categorySearch.Trim();
+
+            if (category.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            return catalog.Tags
+                .Where(tag => tag && tag.Category == category)
+                .Any(tag => tag.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private bool MatchesCategoryModeFilter(TagCategory category)
+        {
+            return !_filterCategoriesByMode ||
+                   category.AllowMultipleTags == _categoryModeFilterAllowsMultiple;
         }
 
         private bool MatchesPoolSearch(AssetPool pool)
