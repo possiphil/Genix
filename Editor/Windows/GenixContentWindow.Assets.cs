@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
+using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Genix.Editor.Common;
 using Genix.Editor.Utilities;
 using Genix.Extensions;
@@ -14,6 +15,211 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixContentWindow
     {
+
+        private static void DrawAddPrefabField(Rect rect)
+        {
+            GUI.Box(rect, GUIContent.none, EditorStyles.objectField);
+
+            Rect textRect = new(
+                rect.x + 4f,
+                rect.y,
+                rect.width - 8f,
+                rect.height);
+
+            GUIStyle style = new(EditorStyles.label)
+            {
+                alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(0, 0, 0, 0),
+                normal =
+                {
+                    textColor = EditorGUIUtility.isProSkin
+                        ? new Color(0.75f, 0.75f, 0.75f)
+                        : new Color(0.35f, 0.35f, 0.35f)
+                }
+            };
+
+            EditorGUI.LabelField(textRect, "Add or drop Prefab(s) here", style);
+        }
+
+        private void HandlePrefabCreationSlotClick(Rect rect, int slotIndex)
+        {
+            Event currentEvent = Event.current;
+
+            if (currentEvent.type != EventType.MouseDown ||
+                currentEvent.button != 0 ||
+                !rect.Contains(currentEvent.mousePosition))
+            {
+                return;
+            }
+
+            _prefabCreationSlotPickerControlId = GUIUtility.GetControlID(FocusType.Passive);
+
+            EditorGUIUtility.ShowObjectPicker<GameObject>(
+                null,
+                false,
+                "t:Prefab",
+                _prefabCreationSlotPickerControlId);
+
+            currentEvent.Use();
+        }
+
+        private void HandlePrefabCreationPickerEvents()
+        {
+            Event currentEvent = Event.current;
+
+            if (currentEvent.commandName != "ObjectSelectorClosed")
+                return;
+
+            if (EditorGUIUtility.GetObjectPickerControlID() != _prefabCreationSlotPickerControlId)
+                return;
+
+            GameObject selectedPrefab = EditorGUIUtility.GetObjectPickerObject() as GameObject;
+
+            if (!AssetDefinitionFactory.IsPrefabAsset(selectedPrefab))
+            {
+                ShowAssetCreationMessage("Only prefab assets can be added.", MessageType.Warning);
+                _prefabCreationSlotPickerControlId = -1;
+                currentEvent.Use();
+                return;
+            }
+
+            AddPrefabToCreationList(selectedPrefab);
+
+            _prefabCreationSlotPickerControlId = -1;
+
+            currentEvent.Use();
+            Repaint();
+        }
+
+        private void AddPrefabToCreationList(GameObject prefab)
+        {
+            if (!AssetDefinitionFactory.IsPrefabAsset(prefab))
+                return;
+
+            if (_prefabsToCreate.Contains(prefab))
+            {
+                ShowAssetCreationMessage(
+                    $"Prefab '{prefab.name}' is already in the list.",
+                    MessageType.Warning);
+
+                return;
+            }
+
+            _prefabsToCreate.RemoveAll(existingPrefab => !existingPrefab);
+            _prefabsToCreate.Add(prefab);
+            NormalizePrefabCreationList();
+        }
+
+        private void NormalizePrefabCreationList()
+        {
+            _prefabsToCreate.RemoveAll(prefab => !prefab);
+
+            for (int i = _prefabsToCreate.Count - 1; i >= 0; i--)
+            {
+                GameObject prefab = _prefabsToCreate[i];
+
+                if (_prefabsToCreate.IndexOf(prefab) != i)
+                    _prefabsToCreate.RemoveAt(i);
+            }
+
+            _prefabsToCreate.Add(null);
+        }
+
+        private void SetPrefabCreationSlot(int index, GameObject prefab)
+        {
+            if (index < 0 || index >= _prefabsToCreate.Count)
+                return;
+
+            if (!prefab)
+            {
+                _prefabsToCreate[index] = null;
+                NormalizePrefabCreationList();
+                return;
+            }
+
+            if (!AssetDefinitionFactory.IsPrefabAsset(prefab))
+            {
+                _prefabsToCreate[index] = null;
+                ShowAssetCreationMessage("Only prefab assets can be added.", MessageType.Warning);
+                NormalizePrefabCreationList();
+                return;
+            }
+
+            if (_prefabsToCreate.Contains(prefab) && _prefabsToCreate[index] != prefab)
+            {
+                _prefabsToCreate[index] = null;
+                ShowAssetCreationMessage($"Prefab '{prefab.name}' is already in the list.", MessageType.Warning);
+                NormalizePrefabCreationList();
+                return;
+            }
+
+            _prefabsToCreate[index] = prefab;
+            NormalizePrefabCreationList();
+        }
+
+        private bool HasValidCreationPrefabs()
+        {
+            return _prefabsToCreate.Any(AssetDefinitionFactory.IsPrefabAsset);
+        }
+
+        private void CreatePrefabAssetsFromCreationList()
+        {
+            List<GameObject> prefabs = _prefabsToCreate
+                .Where(AssetDefinitionFactory.IsPrefabAsset)
+                .Distinct()
+                .ToList();
+
+            if (prefabs.Count == 0)
+            {
+                ShowAssetCreationMessage("No valid prefabs selected.", MessageType.Warning);
+                return;
+            }
+
+            List<AssetDefinition> createdAssets = AssetDefinitionFactory.CreateAssetsFromPrefabs(prefabs);
+
+            AssetCatalogService.Refresh();
+
+            if (createdAssets.Count == 0)
+            {
+                ShowAssetCreationMessage("No asset definitions were created.", MessageType.Warning);
+                return;
+            }
+
+            _prefabsToCreate.Clear();
+            NormalizePrefabCreationList();
+
+            AssetDefinition createdAsset = createdAssets[^1];
+            SelectObject(createdAsset);
+
+            ShowAssetCreationMessage(
+                createdAssets.Count == 1
+                    ? $"Created asset definition '{createdAsset.AssetName}'."
+                    : $"Created {createdAssets.Count} asset definitions.",
+                MessageType.Info);
+
+            Repaint();
+        }
+
+        private void ShowAssetCreationMessage(string message, MessageType messageType)
+        {
+            _assetCreationMessage = message;
+            _assetCreationMessageType = messageType;
+            _assetCreationMessageUntil = EditorApplication.timeSinceStartup + 3.0;
+        }
+
+
+
+        private void DrawAssetCreationMessage()
+        {
+            if (string.IsNullOrWhiteSpace(_assetCreationMessage))
+                return;
+
+            if (EditorApplication.timeSinceStartup > _assetCreationMessageUntil)
+                return;
+
+            EditorGUILayout.Space(4f);
+            EditorGUILayout.HelpBox(_assetCreationMessage, _assetCreationMessageType);
+        }
 
 
 
