@@ -16,6 +16,92 @@ namespace Genix.Editor.Windows
     public sealed partial class GenixContentWindow
     {
 
+
+        private void DrawPrefabCreationSection()
+        {
+            NormalizePrefabCreationList();
+
+            DrawSectionHeader("Create Asset Definitions", () =>
+            {
+                using (new EditorGUI.DisabledScope(!HasValidCreationPrefabs()))
+                {
+                    if (GUILayout.Button("Create", GUILayout.Width(60f)))
+                        CreatePrefabAssetsFromCreationList();
+
+                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                    {
+                        _prefabsToCreate.Clear();
+                        NormalizePrefabCreationList();
+                    }
+                }
+            });
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                DrawPrefabCreationList();
+                DrawAssetCreationMessage();
+            }
+        }
+
+        private void DrawPrefabCreationList()
+        {
+            const float buttonWidth = 24f;
+            const float spacing = 4f;
+
+            for (int i = 0; i < _prefabsToCreate.Count; i++)
+            {
+                GameObject prefab = _prefabsToCreate[i];
+
+                Rect rowRect = EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight);
+
+                Rect fieldRect = new(
+                    rowRect.x,
+                    rowRect.y,
+                    rowRect.width - buttonWidth - spacing,
+                    rowRect.height);
+
+                Rect buttonRect = new(
+                    fieldRect.xMax + spacing,
+                    rowRect.y,
+                    buttonWidth,
+                    rowRect.height);
+
+                if (!prefab)
+                {
+                    DrawAddPrefabField(fieldRect);
+                    HandlePrefabCreationSlotClick(fieldRect, i);
+                    HandlePrefabCreationSlotDragAndDrop(fieldRect, i);
+                    HandlePrefabCreationPickerEvents();
+                    continue;
+                }
+
+                HandlePrefabCreationSlotDragAndDrop(fieldRect, i);
+
+                EditorGUI.BeginChangeCheck();
+
+                GameObject newPrefab = (GameObject)EditorGUI.ObjectField(
+                    fieldRect,
+                    prefab,
+                    typeof(GameObject),
+                    false);
+
+                if (EditorGUI.EndChangeCheck())
+                {
+                    SetPrefabCreationSlot(i, newPrefab);
+                    GUI.FocusControl(null);
+                    break;
+                }
+
+                if (GUI.Button(buttonRect, "-"))
+                {
+                    _prefabsToCreate.RemoveAt(i);
+                    NormalizePrefabCreationList();
+                    GUI.FocusControl(null);
+                    break;
+                }
+            }
+        }
+
         private static void DrawAddPrefabField(Rect rect)
         {
             GUI.Box(rect, GUIContent.none, EditorStyles.objectField);
