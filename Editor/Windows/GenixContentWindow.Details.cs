@@ -10,6 +10,39 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixContentWindow
     {
+        private void DrawSelectedObjectDetails()
+        {
+            if (!HasDetailsSelection())
+                return;
+
+            EditorGUILayout.LabelField("Details", EditorStyles.boldLabel);
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                if (_tab == ContentTab.Tags)
+                {
+                    DrawTagDetails();
+                    return;
+                }
+
+                Object selectedObject = GetSelectedObject();
+
+                if (!selectedObject)
+                    return;
+
+                if (_tab == ContentTab.Assets && selectedObject is AssetDefinition selectedAsset)
+                    DrawAssetPlacementPreview(selectedAsset);
+
+                if (_selectedObjectEditorTarget != selectedObject)
+                {
+                    DestroySelectedObjectEditor();
+                    _selectedObjectEditorTarget = selectedObject;
+                }
+
+                UnityEditor.Editor.CreateCachedEditor(selectedObject, null, ref _selectedObjectEditor);
+                _selectedObjectEditor.OnInspectorGUI();
+            }
+        }
 
         private static void DrawAssetPlacementPreview(AssetDefinition asset)
         {
@@ -89,6 +122,51 @@ namespace Genix.Editor.Windows
         private static string FormatVector(Vector3 value)
         {
             return $"{value.x:0.###}, {value.y:0.###}, {value.z:0.###}";
+        }
+
+        private bool HasDetailsSelection()
+        {
+            return _tab switch
+            {
+                ContentTab.Assets => _selectedAsset,
+                ContentTab.Tags => _selectedTagCategory || _selectedSemanticTag,
+                ContentTab.Locations => false,
+                ContentTab.AssetPools => _selectedPool,
+                _ => false
+            };
+        }
+
+        private void DrawTagDetails()
+        {
+            if (!_selectedTagCategory && !_selectedSemanticTag)
+                return;
+
+            if (_selectedTagCategory)
+            {
+                UnityEditor.Editor.CreateCachedEditor(_selectedTagCategory, null, ref _selectedCategoryEditor);
+                _selectedCategoryEditor.OnInspectorGUI();
+
+                if (_selectedSemanticTag)
+                    EditorGUILayout.Space(8f);
+            }
+
+            if (_selectedSemanticTag)
+            {
+                UnityEditor.Editor.CreateCachedEditor(_selectedSemanticTag, null, ref _selectedSemanticTagEditor);
+                _selectedSemanticTagEditor.OnInspectorGUI();
+            }
+        }
+
+        private string GetEmptyDetailsMessage()
+        {
+            return _tab switch
+            {
+                ContentTab.Assets => "Select an asset.",
+                ContentTab.Tags => "Select a tag or category.",
+                ContentTab.Locations => "Select a location.",
+                ContentTab.AssetPools => "Select an asset pool.",
+                _ => "Select an item."
+            };
         }
 
     }

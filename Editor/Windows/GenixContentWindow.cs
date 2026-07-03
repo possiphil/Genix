@@ -157,6 +157,42 @@ namespace Genix.Editor.Windows
             Repaint();
         }
 
+        private void OnGUI()
+        {
+            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
+
+            _windowScroll = EditorGUILayout.BeginScrollView(_windowScroll);
+
+            DrawToolbar();
+
+            EditorGUILayout.Space(6f);
+
+            switch (_tab)
+            {
+                case ContentTab.Assets:
+                    DrawAssetsTab(catalog);
+                    break;
+
+                case ContentTab.Tags:
+                    DrawTagsTab(catalog);
+                    break;
+
+                case ContentTab.Locations:
+                    _locationPanel.Draw(catalog);
+                    break;
+
+                case ContentTab.AssetPools:
+                    DrawAssetPoolsTab(catalog);
+                    break;
+            }
+
+            EditorGUILayout.Space(8f);
+
+            DrawSelectedObjectDetails();
+
+            EditorGUILayout.EndScrollView();
+        }
+
         private void DrawToolbar()
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
