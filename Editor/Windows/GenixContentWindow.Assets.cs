@@ -578,5 +578,22 @@ namespace Genix.Editor.Windows
             _targetStaticPool = staticAssetPools[newIndex];
         }
 
+        private static T DrawSortDropdown<T>(T currentMode, T[] modes, string[] labels, float width = 180f)
+        {
+            int selectedIndex = Array.IndexOf(modes, currentMode);
+
+            if (selectedIndex < 0)
+                selectedIndex = 0;
+
+            GUILayout.Label("Sort by", EditorStyles.label, GUILayout.Width(42f));
+
+            selectedIndex = EditorGUILayout.Popup(
+                selectedIndex,
+                labels,
+                GUILayout.Width(width));
+
+            return modes[selectedIndex];
+        }
+
     }
 }

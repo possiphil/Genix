@@ -52,6 +52,67 @@ namespace Genix.Editor.Windows
             };
         }
 
+        private void CreatePool(AssetPoolMode mode)
+        {
+            EditorApplication.delayCall += () =>
+            {
+                if (!this)
+                    return;
+
+                CreateAssetPoolDialog.Open(mode, (displayName, poolMode) =>
+                {
+                    AssetPool pool = AssetCatalogService.CreateAssetPool(displayName, poolMode);
+                    AssetCatalogService.Refresh();
+
+                    SelectObject(pool);
+
+                    if (pool.IsStatic)
+                        _targetStaticPool = pool;
+
+                    Repaint();
+                });
+            };
+        }
+
+        private void DeleteSelectedAsset()
+        {
+            if (GetSelectedObject() is not AssetDefinition asset)
+                return;
+
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Delete Asset",
+                $"Delete asset '{asset.name}'?\n\nThis cannot be undone.",
+                "Delete",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            ClearSelection();
+            AssetCatalogService.DeleteAsset(asset);
+        }
+
+        private void DeleteSelectedPool()
+        {
+            if (GetSelectedObject() is not AssetPool pool)
+                return;
+
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Delete Asset Pool",
+                $"Delete pool '{pool.name}'?\n\nThis cannot be undone.",
+                "Delete",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            if (_targetStaticPool == pool)
+                _targetStaticPool = null;
+
+            ClearSelection();
+            AssetCatalogService.DeleteAssetPool(pool);
+        }
+
         private void AddSelectedAssetToTargetPool()
         {
             if (!_targetStaticPool)
