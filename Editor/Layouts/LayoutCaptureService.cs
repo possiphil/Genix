@@ -64,5 +64,44 @@ namespace Genix.Editor.Layouts
 
             return lookup;
         }
+
+        private static List<LayoutAssetSummary> CreateAssetSummaries(
+            IReadOnlyList<Transform> generatedObjects)
+        {
+            Dictionary<string, AssetSummary> summaries = new();
+
+            foreach (Transform generatedObject in generatedObjects)
+            {
+                GameObject prefab = PrefabUtility.GetCorrespondingObjectFromSource(generatedObject.gameObject);
+                string assetName = prefab ? prefab.name : generatedObject.name;
+                string key = prefab ? AssetDatabase.GetAssetPath(prefab) : generatedObject.name;
+
+                if (!summaries.TryGetValue(key, out AssetSummary summary))
+                {
+                    summary = new AssetSummary(assetName, prefab);
+                    summaries.Add(key, summary);
+                }
+
+                summary.Count++;
+            }
+
+            return summaries.Values
+                .OrderBy(summary => summary.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(summary => new LayoutAssetSummary(summary.Name, summary.Count, summary.Prefab))
+                .ToList();
+        }
+
+        private sealed class AssetSummary
+        {
+            public string Name { get; }
+            public GameObject Prefab { get; }
+            public int Count { get; set; }
+
+            public AssetSummary(string name, GameObject prefab)
+            {
+                Name = string.IsNullOrWhiteSpace(name) ? "Generated Object" : name;
+                Prefab = prefab;
+            }
+        }
     }
 }
