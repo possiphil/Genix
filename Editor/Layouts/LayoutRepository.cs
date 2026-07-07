@@ -46,5 +46,58 @@ namespace Genix.Editor.Layouts
                     areaSource.SourceInfo.SourceName,
                     StringComparison.OrdinalIgnoreCase);
         }
+
+        public static bool Delete(SavedLayout layout, out string error)
+        {
+            error = string.Empty;
+
+            if (!layout)
+            {
+                error = "No layout is selected.";
+                return false;
+            }
+
+            if (layout.Locked)
+            {
+                error = $"Layout '{layout.DisplayName}' is locked. Unlock it before deleting.";
+                return false;
+            }
+
+            string layoutPath = AssetDatabase.GetAssetPath(layout);
+
+            if (string.IsNullOrWhiteSpace(layoutPath))
+            {
+                error = $"Could not find the asset path for layout '{layout.DisplayName}'.";
+                return false;
+            }
+
+            DeleteOwnedPrefab(layout);
+            AssetDatabase.DeleteAsset(layoutPath);
+            FinishChanges();
+            return true;
+        }
+
+        private static void DeleteOwnedPrefab(SavedLayout layout)
+        {
+            string prefabPath = GetOwnedPrefabPath(layout);
+
+            if (!string.IsNullOrWhiteSpace(prefabPath))
+                AssetDatabase.DeleteAsset(prefabPath);
+        }
+
+        private static string GetOwnedPrefabPath(SavedLayout layout)
+        {
+            string path = layout.Prefab ? AssetDatabase.GetAssetPath(layout.Prefab) : string.Empty;
+            return path.StartsWith(ProjectContentPaths.Layouts, StringComparison.OrdinalIgnoreCase)
+                ? path
+                : string.Empty;
+        }
+
+        private static void FinishChanges()
+        {
+            LayoutPreviewService.ClearAll();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+        }
     }
 }
