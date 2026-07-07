@@ -46,6 +46,38 @@ namespace Genix.Editor.Windows
 
         private AssetPool _assetPool;
 
+        private static readonly TargetDistributionMode[] TargetDistributionModes =
+        {
+            TargetDistributionMode.Random,
+            TargetDistributionMode.Balanced,
+            TargetDistributionMode.Weighted
+        };
+
+        private static readonly string[] TargetDistributionOptions =
+        {
+            "Random",
+            "Balanced",
+            "Weighted"
+        };
+
+        private static readonly RelativePlacementSource[] RelativeSources =
+        {
+            RelativePlacementSource.None,
+            RelativePlacementSource.Any,
+            RelativePlacementSource.GeneratedObjects,
+            RelativePlacementSource.SceneObjects,
+            RelativePlacementSource.SelectedObjects
+        };
+
+        private static readonly string[] RelativeSourceOptions =
+        {
+            "None",
+            "Any",
+            "Generated Objects",
+            "Scene Objects",
+            "Selected Objects"
+        };
+
         private GenerationMode _generationMode = GenerationMode.TargetPlacement;
         private PlacementTarget _placementTargets = PlacementTarget.All;
         private TargetDistributionMode _targetDistributionMode = TargetDistributionMode.Random;
