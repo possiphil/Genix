@@ -122,6 +122,47 @@ namespace Genix.Editor.Windows
             _placementSurfaceMaskLoaded = true;
         }
 
+        private void LoadSurfaceClassificationSettings()
+        {
+            if (_surfaceClassificationSettingsLoaded)
+                return;
+
+            _floorSurfaceAngleDegrees = EditorPrefs.HasKey(FloorSurfaceAngleKey)
+                ? EditorPrefs.GetFloat(FloorSurfaceAngleKey, DefaultSurfaceAngleDegrees)
+                : LegacyThresholdToAngle(EditorPrefs.GetFloat(LegacyFloorNormalYThresholdKey, 0.5f));
+
+            _ceilingSurfaceAngleDegrees = EditorPrefs.HasKey(CeilingSurfaceAngleKey)
+                ? EditorPrefs.GetFloat(CeilingSurfaceAngleKey, DefaultSurfaceAngleDegrees)
+                : LegacyThresholdToAngle(EditorPrefs.GetFloat(LegacyCeilingNormalYThresholdKey, -0.5f));
+
+            _floorSurfaceAngleDegrees = Mathf.Clamp(_floorSurfaceAngleDegrees, 0f, 90f);
+            _ceilingSurfaceAngleDegrees = Mathf.Clamp(_ceilingSurfaceAngleDegrees, 0f, 90f);
+            _surfaceClassificationSettingsLoaded = true;
+        }
+
+        private void LoadGenerationWorkflowSettings()
+        {
+            _useGenerationSeed = EditorPrefs.GetBool(UseGenerationSeedKey, false);
+            _generationSeed = EditorPrefs.GetInt(GenerationSeedKey, _generationSeed);
+            _bestEffort = EditorPrefs.GetBool(BestEffortKey, true);
+            _relativeSceneLayers = EditorPrefs.GetInt(RelativeSceneLayersKey, _relativeSceneLayers);
+        }
+
+        private static float AngleToPositiveNormalYThreshold(float angleDegrees)
+        {
+            angleDegrees = Mathf.Clamp(angleDegrees, 0f, 90f);
+
+            if (Mathf.Approximately(angleDegrees, 90f))
+                return 0f;
+
+            return Mathf.Max(0f, Mathf.Cos(angleDegrees * Mathf.Deg2Rad));
+        }
+
+        private static float LegacyThresholdToAngle(float threshold)
+        {
+            return Mathf.Acos(Mathf.Clamp01(Mathf.Abs(threshold))) * Mathf.Rad2Deg;
+        }
+
         private static int EnsureLayerExists(string layerName)
         {
             int existingLayer = LayerMask.NameToLayer(layerName);
