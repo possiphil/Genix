@@ -77,6 +77,40 @@ namespace Genix.Editor.Layouts
             return true;
         }
 
+        public static bool ClearUnlocked(out int deletedCount, out string error)
+        {
+            deletedCount = 0;
+            error = string.Empty;
+            SavedLayout[] layouts = LoadAll();
+            HashSet<string> prefabPaths = new(StringComparer.OrdinalIgnoreCase);
+            List<string> layoutPaths = new();
+
+            foreach (SavedLayout layout in layouts.Where(layout => layout && !layout.Locked))
+            {
+                string layoutPath = AssetDatabase.GetAssetPath(layout);
+
+                if (!string.IsNullOrWhiteSpace(layoutPath))
+                    layoutPaths.Add(layoutPath);
+
+                string prefabPath = GetOwnedPrefabPath(layout);
+
+                if (!string.IsNullOrWhiteSpace(prefabPath))
+                    prefabPaths.Add(prefabPath);
+            }
+
+            foreach (string prefabPath in prefabPaths)
+                AssetDatabase.DeleteAsset(prefabPath);
+
+            foreach (string layoutPath in layoutPaths)
+            {
+                if (AssetDatabase.DeleteAsset(layoutPath))
+                    deletedCount++;
+            }
+
+            FinishChanges();
+            return true;
+        }
+
         private static void DeleteOwnedPrefab(SavedLayout layout)
         {
             string prefabPath = GetOwnedPrefabPath(layout);
