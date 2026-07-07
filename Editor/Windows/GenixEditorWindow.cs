@@ -123,6 +123,23 @@ namespace Genix.Editor.Windows
             }
         }
 
+        private void DrawSurfaceClassificationSettings()
+        {
+            EditorGUI.BeginChangeCheck();
+
+            float floorAngle = EditorGUILayout.Slider("Floor Angle", _floorSurfaceAngleDegrees, 0f, 90f);
+            float ceilingAngle = EditorGUILayout.Slider("Ceiling Angle", _ceilingSurfaceAngleDegrees, 0f, 90f);
+
+            if (!EditorGUI.EndChangeCheck())
+                return;
+
+            _floorSurfaceAngleDegrees = Mathf.Clamp(floorAngle, 0f, 90f);
+            _ceilingSurfaceAngleDegrees = Mathf.Clamp(ceilingAngle, 0f, 90f);
+
+            EditorPrefs.SetFloat(FloorSurfaceAngleKey, _floorSurfaceAngleDegrees);
+            EditorPrefs.SetFloat(CeilingSurfaceAngleKey, _ceilingSurfaceAngleDegrees);
+        }
+
         private IAreaSource CreateAreaSource()
         {
             return _targetAreaSelector.CreateAreaSource();
