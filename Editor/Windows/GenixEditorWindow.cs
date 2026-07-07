@@ -80,6 +80,49 @@ namespace Genix.Editor.Windows
 
         private Vector2 _scrollPosition;
 
+        private void DrawGenerationWorkflowSettings()
+        {
+            EditorGUI.BeginChangeCheck();
+            bool bestEffort = EditorGUILayout.Toggle("Best Effort", _bestEffort);
+
+            if (EditorGUI.EndChangeCheck())
+            {
+                _bestEffort = bestEffort;
+                EditorPrefs.SetBool(BestEffortKey, _bestEffort);
+            }
+
+            EditorGUI.BeginChangeCheck();
+            bool useSeed = EditorGUILayout.Toggle("Use Seed", _useGenerationSeed);
+
+            if (EditorGUI.EndChangeCheck())
+            {
+                _useGenerationSeed = useSeed;
+                EditorPrefs.SetBool(UseGenerationSeedKey, _useGenerationSeed);
+            }
+
+            if (!_useGenerationSeed)
+                return;
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUI.BeginChangeCheck();
+                int seed = EditorGUILayout.IntField("Seed", _generationSeed);
+
+                if (EditorGUI.EndChangeCheck())
+                {
+                    _generationSeed = seed;
+                    EditorPrefs.SetInt(GenerationSeedKey, _generationSeed);
+                }
+
+                if (GUILayout.Button("Randomize", GUILayout.Width(90f)))
+                {
+                    _generationSeed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
+                    EditorPrefs.SetInt(GenerationSeedKey, _generationSeed);
+                    GUI.FocusControl(null);
+                }
+            }
+        }
+
         private IAreaSource CreateAreaSource()
         {
             return _targetAreaSelector.CreateAreaSource();
