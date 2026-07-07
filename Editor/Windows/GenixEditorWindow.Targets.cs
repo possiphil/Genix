@@ -14,9 +14,87 @@ namespace Genix.Editor.Windows
             return NormalizePlacementTargets(_placementTargets);
         }
 
+        private TargetDistributionMode GetEffectiveTargetDistributionMode()
+        {
+            return _targetDistributionMode;
+        }
+
+        private TargetDistributionWeights GetEffectiveTargetDistributionWeights()
+        {
+            return _targetDistributionWeights;
+        }
+
         private static PlacementTarget NormalizePlacementTargets(PlacementTarget placementTargets)
         {
             return placementTargets & PlacementTarget.All;
+        }
+
+        private void DrawTargetDistributionSection()
+        {
+            int selectedIndex = Array.IndexOf(TargetDistributionModes, _targetDistributionMode);
+
+            if (selectedIndex < 0)
+                selectedIndex = 0;
+
+            selectedIndex = EditorGUILayout.Popup("Target Distribution", selectedIndex, TargetDistributionOptions);
+            _targetDistributionMode = TargetDistributionModes[Mathf.Clamp(selectedIndex, 0, TargetDistributionModes.Length - 1)];
+
+            if (_targetDistributionMode != TargetDistributionMode.Weighted)
+                return;
+
+            DrawTargetWeightFields();
+
+            if (GetActiveTargetWeightSum() <= 0)
+                EditorGUILayout.HelpBox("Increase at least one selected target weight.", MessageType.Warning);
+        }
+
+        private void DrawTargetWeightFields()
+        {
+            int floorWeight = _targetDistributionWeights.Floor;
+            int wallWeight = _targetDistributionWeights.Wall;
+            int ceilingWeight = _targetDistributionWeights.Ceiling;
+            int insideSpaceWeight = _targetDistributionWeights.InsideSpace;
+
+            EditorGUI.indentLevel++;
+
+            if ((_placementTargets & PlacementTarget.Floor) != 0)
+                floorWeight = Mathf.Max(0, EditorGUILayout.IntField("Floor Weight", floorWeight));
+
+            if ((_placementTargets & PlacementTarget.Wall) != 0)
+                wallWeight = Mathf.Max(0, EditorGUILayout.IntField("Wall Weight", wallWeight));
+
+            if ((_placementTargets & PlacementTarget.Ceiling) != 0)
+                ceilingWeight = Mathf.Max(0, EditorGUILayout.IntField("Ceiling Weight", ceilingWeight));
+
+            if ((_placementTargets & PlacementTarget.InsideSpace) != 0)
+                insideSpaceWeight = Mathf.Max(0, EditorGUILayout.IntField("Inside Space Weight", insideSpaceWeight));
+
+            EditorGUI.indentLevel--;
+
+            _targetDistributionWeights = new TargetDistributionWeights(
+                floorWeight,
+                wallWeight,
+                ceilingWeight,
+                insideSpaceWeight);
+        }
+
+        private int GetActiveTargetWeightSum()
+        {
+            int sum = 0;
+
+            if ((_placementTargets & PlacementTarget.Floor) != 0)
+                sum += _targetDistributionWeights.Floor;
+
+            if ((_placementTargets & PlacementTarget.Wall) != 0)
+                sum += _targetDistributionWeights.Wall;
+
+            if ((_placementTargets & PlacementTarget.Ceiling) != 0)
+                sum += _targetDistributionWeights.Ceiling;
+
+            if ((_placementTargets & PlacementTarget.InsideSpace) != 0)
+                sum += _targetDistributionWeights.InsideSpace;
+
+            return sum;
         }
 
         private static int GetSelectedTargetCount(PlacementTarget targets)
