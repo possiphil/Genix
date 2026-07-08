@@ -170,6 +170,107 @@ namespace Genix.Editor.Windows
             }
         }
 
+        private void SaveCurrentLayout()
+        {
+            IAreaSource areaSource = CreateAreaSource();
+
+            if (!LayoutWorkflow.SaveCurrentLayout(
+                    areaSource,
+                    _generationMode,
+                    GetEffectivePlacementTargets(),
+                    GetEffectiveTargetDistributionMode(),
+                    GetEffectiveTargetDistributionWeights(),
+                    _assetPool,
+                    _selectedStylePreset ? _selectedStylePreset.name : string.Empty,
+                    out SavedLayout layout,
+                    out string error))
+            {
+                Debug.LogWarning(error);
+                return;
+            }
+
+            RefreshGeneratedLayouts();
+            Debug.Log($"Saved Genix layout '{layout.DisplayName}'.");
+        }
+
+        private static void PreviewLayout(SavedLayout layout, LayoutPreviewSlot slot)
+        {
+            if (!LayoutWorkflow.PreviewLayout(layout, slot, out string error))
+                Debug.LogWarning(error);
+        }
+
+        private void ApplyLayout(SavedLayout layout, IAreaSource areaSource)
+        {
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Apply Layout",
+                $"Replace the currently generated objects for '{areaSource.SourceInfo.SourceName}' with layout '{layout.DisplayName}'?",
+                "Apply",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            if (!LayoutWorkflow.ApplyLayout(layout, areaSource, out string error))
+            {
+                Debug.LogWarning(error);
+                return;
+            }
+
+            Debug.Log($"Applied Genix layout '{layout.DisplayName}' to '{areaSource.SourceInfo.SourceName}'.");
+        }
+
+        private void DeleteLayout(SavedLayout layout)
+        {
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Delete Layout",
+                $"Delete layout '{layout.DisplayName}' and its saved prefab?",
+                "Delete",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            if (!LayoutWorkflow.DeleteLayout(layout, out string error))
+            {
+                Debug.LogWarning(error);
+                return;
+            }
+
+            RefreshGeneratedLayouts();
+        }
+
+        private void ClearLayouts()
+        {
+            int layoutCount = _generatedLayouts.Length;
+            int lockedCount = _generatedLayouts.Count(layout => layout && layout.Locked);
+
+            if (layoutCount == 0)
+            {
+                Debug.Log("No saved Genix layouts found.");
+                return;
+            }
+
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Clear Layouts",
+                lockedCount > 0
+                    ? $"Delete all unlocked Genix layouts and their saved prefabs? {lockedCount} locked layout(s) will be kept."
+                    : $"Delete all {layoutCount} saved Genix layout(s) and their saved prefabs?",
+                "Clear Layouts",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            if (!LayoutWorkflow.ClearLayouts(out int deletedCount, out string error))
+            {
+                Debug.LogWarning(error);
+                return;
+            }
+
+            RefreshGeneratedLayouts();
+            Debug.Log($"Deleted {deletedCount} saved Genix layout(s).");
+        }
+
         private SavedLayout[] GetLayoutsForSelectedArea(IAreaSource areaSource)
         {
             if (areaSource == null)
