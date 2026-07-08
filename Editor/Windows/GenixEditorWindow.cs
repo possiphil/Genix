@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Editor.Diagnostics;
 using Genix.Editor.Drawers;
+using Genix.Editor.Generation;
 using Genix.Editor.Layouts;
 using Genix.Editor.Infrastructure;
 using Genix.Editor.TargetAreas;
@@ -12,6 +13,7 @@ using Genix.Assets;
 using Genix.Core;
 using Genix.Extensions;
 using Genix.Layouts;
+using Genix.Placement;
 using Genix.Styles;
 using UnityEditor;
 using UnityEditorInternal;
@@ -112,6 +114,99 @@ namespace Genix.Editor.Windows
 
         private Vector2 _scrollPosition;
 
+        [MenuItem("Tools/Genix/Generator")]
+        public static void Open()
+        {
+            GetWindow<GenixEditorWindow>("Genix Generator");
+        }
+
+        private void OnEnable()
+        {
+            LoadInitialPlacementSurfaceMask();
+            LoadSurfaceClassificationSettings();
+            LoadGenerationWorkflowSettings();
+            RefreshSelectableAssets();
+            RefreshGeneratedLayouts();
+            AssignDefaultReferencesIfMissing();
+        }
+
+        private void OnFocus()
+        {
+            DiagnosticsPreview.ClearCurrentReport();
+
+            RefreshSelectableAssets();
+            RefreshGeneratedLayouts();
+            AssignDefaultReferencesIfMissing();
+            Repaint();
+        }
+
+        private void OnProjectChange()
+        {
+            PlacementSolver.ClearCandidateCache();
+            RefreshSelectableAssets();
+            RefreshGeneratedLayouts();
+            AssignDefaultReferencesIfMissing();
+            Repaint();
+        }
+
+        private void OnHierarchyChange()
+        {
+            PlacementSolver.ClearCandidateCache();
+            RefreshSelectableAssets();
+            RefreshGeneratedLayouts();
+            AssignDefaultReferencesIfMissing();
+            Repaint();
+        }
+
+        private void OnGUI()
+        {
+            _scrollPosition = EditorGUILayout.BeginScrollView(_scrollPosition);
+
+            DrawInputSection();
+            EditorGUILayout.Space(8);
+
+            DrawGenerationModeSection();
+
+            DrawStylePresetSection();
+            EditorGUILayout.Space(8);
+
+            DrawGenerationButtons();
+
+            DrawGeneratedLayoutsSection();
+
+            _diagnosticsPanelDrawer.Draw();
+
+            EditorGUILayout.EndScrollView();
+        }
+
+        private void DrawInputSection()
+        {
+            AssignDefaultAssetPoolIfMissing();
+
+            _targetAreaSelector.Draw("Target Area");
+
+            _areaDecompositionMode = (AreaDecompositionMode)EditorGUILayout.EnumPopup("Division Method", _areaDecompositionMode);
+
+            _usePlacementSurfaceCheck = EditorGUILayout.Toggle("Surface Check", _usePlacementSurfaceCheck);
+
+            if (_usePlacementSurfaceCheck)
+            {
+                LayerMask newMask = DrawLayerMaskField("Surface Layers", _placementSurfaceLayers);
+
+                if (newMask.value != _placementSurfaceLayers.value)
+                {
+                    _placementSurfaceLayers = newMask;
+                    EditorPrefs.SetInt(PlacementSurfaceMaskKey, _placementSurfaceLayers.value);
+                }
+
+                DrawSurfaceClassificationSettings();
+            }
+
+            _assetPool = AssetDropdown.DrawAssetPoolDropdownWithEditButton("Asset Pool", _assetPools, _assetPoolOptions, _assetPool);
+            _objectCount = EditorGUILayout.IntField("Object Count", _objectCount);
+            DrawGenerationWorkflowSettings();
+        }
+
         private void DrawGenerationWorkflowSettings()
         {
             EditorGUI.BeginChangeCheck();
@@ -170,6 +265,75 @@ namespace Genix.Editor.Windows
 
             EditorPrefs.SetFloat(FloorSurfaceAngleKey, _floorSurfaceAngleDegrees);
             EditorPrefs.SetFloat(CeilingSurfaceAngleKey, _ceilingSurfaceAngleDegrees);
+        }
+
+        private void DrawGenerationButtons()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Generate") && CreateRequest(out GenerationRequest generateRequest))
+                    GenerationWorkflow.Generate(generateRequest);
+
+                if (GUILayout.Button("Clear"))
+                {
+                    IAreaSource areaSource = CreateAreaSource();
+
+                    if (areaSource != null)
+                        GenerationWorkflow.Clear(areaSource);
+                    else
+                        Debug.LogWarning("No target area selected. Choose a target area/location in the Genix window before clearing generated objects.");
+                }
+
+                if (GUILayout.Button("Re-Generate") && CreateRequest(out GenerationRequest regenerateRequest))
+                    GenerationWorkflow.Regenerate(regenerateRequest);
+
+                if (GUILayout.Button("Save Layout"))
+                    SaveCurrentLayout();
+            }
+        }
+
+        private bool CreateRequest(out GenerationRequest request)
+        {
+            request = null;
+
+            if (!_selectedStylePreset)
+            {
+                Debug.LogWarning("Generation could not start because no generation style preset is selected.");
+                return false;
+            }
+
+            IAreaSource areaSource = CreateAreaSource();
+
+            if (areaSource == null)
+            {
+                Debug.LogWarning("Generation could not start because no target area/location is selected.");
+                return false;
+            }
+
+            AreaBuildSettings areaSettings = new(
+                _areaDecompositionMode,
+                _usePlacementSurfaceCheck,
+                _placementSurfaceLayers,
+                floorNormalYThreshold: AngleToPositiveNormalYThreshold(_floorSurfaceAngleDegrees),
+                ceilingNormalYThreshold: -AngleToPositiveNormalYThreshold(_ceilingSurfaceAngleDegrees));
+
+            request = new GenerationRequest(
+                areaSource,
+                _assetPool,
+                _objectCount,
+                _generationMode,
+                GetEffectivePlacementTargets(),
+                GetEffectiveTargetDistributionMode(),
+                GetEffectiveTargetDistributionWeights(),
+                _selectedStylePreset.Settings,
+                areaSettings,
+                CreateRelativePlacementSettings(),
+                _selectedStylePreset.name,
+                _useGenerationSeed,
+                _generationSeed,
+                _bestEffort);
+
+            return true;
         }
 
         private IAreaSource CreateAreaSource()
