@@ -8,6 +8,25 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixEditorWindow
     {
+        private void DrawGenerationModeSection()
+        {
+            _generationMode = GenerationMode.TargetPlacement;
+            DrawPlacementTargetDropdown();
+
+            if (_placementTargets == PlacementTarget.None)
+                EditorGUILayout.HelpBox("Select at least one placement target: Floor, Wall, Ceiling, or Inside Space.", MessageType.Warning);
+
+            if (GetSelectedTargetCount(_placementTargets) > 1)
+            {
+                DrawTargetDistributionSection();
+            }
+            else
+            {
+                _targetDistributionMode = TargetDistributionMode.Random;
+            }
+
+            DrawRelativePlacementSection();
+        }
 
         private PlacementTarget GetEffectivePlacementTargets()
         {
