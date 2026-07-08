@@ -24,6 +24,22 @@ namespace Genix.Editor.Windows
             return _targetDistributionWeights;
         }
 
+        private RelativePlacementSettings CreateRelativePlacementSettings()
+        {
+            if (_relativeSource == RelativePlacementSource.None)
+                return RelativePlacementSettings.Disabled;
+
+            IReadOnlyList<Transform> selectedTransforms = _relativeSource == RelativePlacementSource.SelectedObjects
+                ? Selection.transforms
+                : Array.Empty<Transform>();
+
+            return new RelativePlacementSettings(
+                _relativeSource,
+                _relativeRadius,
+                _relativeSceneLayers,
+                selectedTransforms);
+        }
+
         private static PlacementTarget NormalizePlacementTargets(PlacementTarget placementTargets)
         {
             return placementTargets & PlacementTarget.All;
@@ -95,6 +111,46 @@ namespace Genix.Editor.Windows
                 sum += _targetDistributionWeights.InsideSpace;
 
             return sum;
+        }
+
+        private void DrawRelativePlacementSection()
+        {
+            int sourceIndex = Array.IndexOf(RelativeSources, _relativeSource);
+
+            if (sourceIndex < 0)
+                sourceIndex = 0;
+
+            sourceIndex = EditorGUILayout.Popup("Relative To", sourceIndex, RelativeSourceOptions);
+            _relativeSource = RelativeSources[Mathf.Clamp(sourceIndex, 0, RelativeSources.Length - 1)];
+
+            if (_relativeSource == RelativePlacementSource.None)
+                return;
+
+            EditorGUI.indentLevel++;
+
+            _relativeRadius = Mathf.Max(0.1f, EditorGUILayout.FloatField("Radius", _relativeRadius));
+
+            if (_relativeSource is RelativePlacementSource.SceneObjects or RelativePlacementSource.Any)
+            {
+                LayerMask sceneLayers = DrawLayerMaskField("Scene Layers", _relativeSceneLayers);
+
+                if (sceneLayers.value != _relativeSceneLayers.value)
+                {
+                    _relativeSceneLayers = sceneLayers;
+                    EditorPrefs.SetInt(RelativeSceneLayersKey, _relativeSceneLayers.value);
+                }
+            }
+
+            if (_relativeSource == RelativePlacementSource.SelectedObjects)
+            {
+                int selectedCount = Selection.transforms.Length;
+                EditorGUILayout.LabelField("Selected", $"{selectedCount} object(s)");
+
+                if (selectedCount == 0)
+                    EditorGUILayout.HelpBox("Select at least one scene object before generating.", MessageType.Warning);
+            }
+
+            EditorGUI.indentLevel--;
         }
 
         private static int GetSelectedTargetCount(PlacementTarget targets)
