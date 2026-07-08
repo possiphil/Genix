@@ -12,6 +12,61 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixEditorWindow
     {
+        private void DrawGeneratedLayoutsSection()
+        {
+            EditorGUILayout.Space(10);
+
+            DrawGeneratedLayoutsHeader();
+
+            if (!_showGeneratedLayouts)
+                return;
+
+            IAreaSource areaSource = CreateAreaSource();
+
+            if (areaSource == null)
+            {
+                EditorGUILayout.HelpBox("Choose a target area to save, compare, or apply layouts.", MessageType.Info);
+                return;
+            }
+
+            SavedLayout[] layouts = GetLayoutsForSelectedArea(areaSource);
+
+            if (layouts.Length == 0)
+            {
+                EditorGUILayout.HelpBox("No saved layouts for this target area yet. Generate objects, then save the current layout.", MessageType.Info);
+                return;
+            }
+
+            foreach (SavedLayout layout in layouts)
+                DrawGeneratedLayoutItem(layout, areaSource);
+        }
+
+        private void DrawGeneratedLayoutsHeader()
+        {
+            const float foldoutWidth = 82f;
+            const float buttonWidth = 100f;
+            const float spacing = 4f;
+
+            float controlHeight = EditorGUIUtility.singleLineHeight;
+            float buttonHeight = controlHeight + 2f;
+            Rect headerRect = EditorGUILayout.GetControlRect(false, buttonHeight);
+            float foldoutY = headerRect.y + (headerRect.height - controlHeight) * 0.5f;
+
+            Rect foldoutRect = new(headerRect.x, foldoutY, foldoutWidth, controlHeight);
+            _showGeneratedLayouts = EditorGUI.Foldout(foldoutRect, _showGeneratedLayouts, "Layouts", true);
+
+            float clearLayoutsX = headerRect.xMax - buttonWidth;
+            float clearPreviewX = clearLayoutsX - spacing - buttonWidth;
+            GUIStyle buttonStyle = GetLayoutHeaderButtonStyle();
+
+            Rect clearPreviewRect = new(clearPreviewX, headerRect.y, buttonWidth, buttonHeight);
+            if (GUI.Button(clearPreviewRect, "Clear Preview", buttonStyle))
+                LayoutWorkflow.ClearPreview();
+
+            Rect clearLayoutsRect = new(clearLayoutsX, headerRect.y, buttonWidth, buttonHeight);
+            if (GUI.Button(clearLayoutsRect, "Clear Layouts", buttonStyle))
+                ClearLayouts();
+        }
 
         private static GUIStyle GetLayoutHeaderButtonStyle()
         {
@@ -20,6 +75,41 @@ namespace Genix.Editor.Windows
                 alignment = TextAnchor.MiddleCenter,
                 padding = new RectOffset(4, 4, 0, 0)
             };
+        }
+
+        private void DrawGeneratedLayoutItem(SavedLayout layout, IAreaSource areaSource)
+        {
+            if (!layout)
+                return;
+
+            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+
+            DrawLayoutDesignerMetadata(layout);
+            EditorGUILayout.LabelField(GetLayoutMetaLabel(layout), EditorStyles.miniLabel);
+
+            string assetSummary = GetLayoutAssetSummary(layout);
+            if (!string.IsNullOrWhiteSpace(assetSummary))
+                EditorGUILayout.LabelField(assetSummary, EditorStyles.miniLabel);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Preview A"))
+                    PreviewLayout(layout, LayoutPreviewSlot.A);
+
+                if (GUILayout.Button("Preview B"))
+                    PreviewLayout(layout, LayoutPreviewSlot.B);
+
+                if (GUILayout.Button("Apply"))
+                    ApplyLayout(layout, areaSource);
+
+                using (new EditorGUI.DisabledScope(layout.Locked))
+                {
+                    if (GUILayout.Button(layout.Locked ? "Locked" : "Delete"))
+                        DeleteLayout(layout);
+                }
+            }
+
+            EditorGUILayout.EndVertical();
         }
 
         private static void DrawLayoutDesignerMetadata(SavedLayout layout)
