@@ -340,7 +340,7 @@ namespace Genix.Areas
 
             if (targetRegion != null)
             {
-                if (!targetRegion.ContainsXZ(hitPoint) || !IsSurfaceYCompatible(hitPoint.y, targetRegion))
+                if (!targetRegion.ContainsXZ(hitPoint))
                     return false;
 
                 matchedRegion = targetRegion;
@@ -352,7 +352,7 @@ namespace Genix.Areas
                 if (targetVoxelLayer.HasValue && region.VoxelLayer != targetVoxelLayer)
                     continue;
 
-                if (!region.ContainsXZ(hitPoint) || !IsSurfaceYCompatible(hitPoint.y, region))
+                if (!region.ContainsXZ(hitPoint))
                     continue;
 
                 matchedRegion = region;
