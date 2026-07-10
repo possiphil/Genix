@@ -11,6 +11,27 @@ namespace Genix.Editor.Infrastructure
         private const string PackageName = "com.possiphil.genix";
         private const string StarterContentPath = "Samples~/Starter Content/Genix";
 
+        private static void CopyFileIfMissing(string sourceFile, string targetFile, CopyStats stats)
+        {
+            if (File.Exists(targetFile))
+            {
+                stats.Skipped++;
+                return;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(targetFile) ?? string.Empty);
+                File.Copy(sourceFile, targetFile);
+                stats.Copied++;
+            }
+            catch (Exception exception)
+            {
+                stats.Failed++;
+                Debug.LogWarning($"Could not import Genix Starter Content file '{sourceFile}': {exception.Message}");
+            }
+        }
+
         private static string CreateResultMessage(CopyStats stats)
         {
             if (stats.Failed > 0)
