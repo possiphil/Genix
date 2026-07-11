@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Areas;
 using Genix.Assets;
+using Genix.Core;
+using Genix.Extensions;
 using Genix.Placement;
 using Genix.Sampling;
 using UnityEngine;
@@ -52,6 +54,182 @@ namespace Genix.Profiling
         ObjectNaming,
         PlanRecording,
         TargetBudgetRecording
+    }
+
+    public sealed class GenerationProfile
+    {
+        private readonly Dictionary<GenerationProfilePhase, float> _phaseTimes = new();
+        private readonly Dictionary<AreaBuildProfileStep, GenerationAreaBuildStepProfile> _areaBuildSteps = new();
+        private readonly Dictionary<PlanningProfileStep, GenerationPlanningStepProfile> _planningSteps = new();
+        private readonly Dictionary<PlacementType, GenerationTargetProfile> _targets = new();
+
+        public string RunId { get; } = Guid.NewGuid().ToString();
+        public DateTime CreatedAt { get; } = DateTime.Now;
+
+        public string TargetName { get; private set; } = string.Empty;
+        public string StyleName { get; private set; } = string.Empty;
+        public string RunType { get; private set; } = string.Empty;
+        public string GenerationMode { get; private set; } = string.Empty;
+        public string PerformanceMode { get; private set; } = string.Empty;
+        public string PlacementTargets { get; private set; } = string.Empty;
+        public string DistributionMode { get; private set; } = string.Empty;
+        public string SamplingAlgorithm { get; private set; } = string.Empty;
+        public int RequestedObjectCount { get; private set; }
+        public int PlacedObjectCount { get; set; }
+        public int RandomSeed { get; private set; }
+        public bool UseRandomSeed { get; private set; }
+        public bool CandidateCacheHit { get; set; }
+        public string StopReason { get; set; } = string.Empty;
+        public float PlanningUnattributedMilliseconds { get; private set; }
+        public bool HasManagedRuntimeStats { get; private set; }
+        public int GarbageCollectionsGen0 { get; private set; }
+        public int GarbageCollectionsGen1 { get; private set; }
+        public int GarbageCollectionsGen2 { get; private set; }
+        public long ManagedMemoryBeforeBytes { get; private set; }
+        public long ManagedMemoryAfterBytes { get; private set; }
+        public long ManagedMemoryDeltaBytes => ManagedMemoryAfterBytes - ManagedMemoryBeforeBytes;
+
+        public IReadOnlyDictionary<GenerationProfilePhase, float> PhaseTimes => _phaseTimes;
+        public IReadOnlyCollection<GenerationAreaBuildStepProfile> AreaBuildSteps => _areaBuildSteps.Values;
+        public IReadOnlyCollection<GenerationPlanningStepProfile> PlanningSteps => _planningSteps.Values;
+        public IReadOnlyCollection<GenerationTargetProfile> Targets => _targets.Values;
+
+        public void Initialize(GenerationContext context, string styleName, bool dryRun)
+        {
+            if (context == null)
+                return;
+
+            TargetName = context.Area.SourceInfo.SourceName;
+            StyleName = string.IsNullOrWhiteSpace(styleName)
+                ? context.StyleSettings.algorithm.ToAlgorithmName()
+                : styleName;
+            RunType = dryRun ? "Preview Run" : "Generation";
+            GenerationMode = context.GenerationMode.ToDisplayName();
+            PerformanceMode = context.PerformanceMode.ToDisplayName();
+            PlacementTargets = FormatPlacementTargets(context.PlacementTargets);
+            DistributionMode = context.TargetDistributionMode.ToDisplayName();
+            SamplingAlgorithm = context.StyleSettings.algorithm.ToAlgorithmName();
+            RequestedObjectCount = context.Count;
+            RandomSeed = context.RandomSeed;
+            UseRandomSeed = context.UseRandomSeed;
+        }
+
+        public void AddPhaseTime(GenerationProfilePhase phase, float milliseconds)
+        {
+            if (!_phaseTimes.TryGetValue(phase, out float existing))
+                existing = 0f;
+
+            _phaseTimes[phase] = existing + Mathf.Max(0f, milliseconds);
+        }
+
+        public float GetPhaseTime(GenerationProfilePhase phase) =>
+            _phaseTimes.TryGetValue(phase, out float milliseconds) ? milliseconds : 0f;
+
+        public void AddAreaBuildStep(AreaBuildProfileStep step, float milliseconds, int calls = 1)
+        {
+            if (!_areaBuildSteps.TryGetValue(step, out GenerationAreaBuildStepProfile profile))
+            {
+                profile = new GenerationAreaBuildStepProfile(step);
+                _areaBuildSteps[step] = profile;
+            }
+
+            profile.Add(milliseconds, calls);
+        }
+
+        public IEnumerable<GenerationAreaBuildStepProfile> GetSortedAreaBuildSteps() =>
+            AreaBuildSteps.OrderByDescending(step => step.Milliseconds);
+
+        public void AddPlanningStep(PlanningProfileStep step, float milliseconds, int calls = 1)
+        {
+            if (!_planningSteps.TryGetValue(step, out GenerationPlanningStepProfile profile))
+            {
+                profile = new GenerationPlanningStepProfile(step);
+                _planningSteps[step] = profile;
+            }
+
+            profile.Add(milliseconds, calls);
+        }
+
+        public IEnumerable<GenerationPlanningStepProfile> GetSortedPlanningSteps() =>
+            PlanningSteps.OrderByDescending(step => step.Milliseconds);
+
+        public GenerationTargetProfile GetTarget(PlacementType placementType)
+        {
+            if (_targets.TryGetValue(placementType, out GenerationTargetProfile target))
+                return target;
+
+            target = new GenerationTargetProfile(placementType);
+            _targets[placementType] = target;
+            return target;
+        }
+
+        public IEnumerable<GenerationTargetProfile> GetSortedTargets() =>
+            Targets.OrderBy(target => target.PlacementType);
+
+        public void RecordPlanningUnattributedTime(float planningMilliseconds)
+        {
+            float attributedMilliseconds = 0f;
+            float candidateGenerationMilliseconds = GetPhaseTime(GenerationProfilePhase.CandidateGeneration);
+
+            foreach (GenerationPlanningStepProfile step in _planningSteps.Values)
+            {
+                attributedMilliseconds += step.Step == PlanningProfileStep.CandidateIteration
+                    ? Mathf.Max(0f, step.Milliseconds - candidateGenerationMilliseconds)
+                    : step.Milliseconds;
+            }
+
+            if (attributedMilliseconds <= 0f)
+            {
+                foreach (GenerationTargetProfile target in _targets.Values)
+                    attributedMilliseconds += target.ValidationMilliseconds;
+            }
+
+            PlanningUnattributedMilliseconds = Mathf.Max(
+                0f,
+                planningMilliseconds - attributedMilliseconds);
+        }
+
+        public void RecordManagedRuntimeStats(
+            int garbageCollectionsGen0,
+            int garbageCollectionsGen1,
+            int garbageCollectionsGen2,
+            long managedMemoryBeforeBytes,
+            long managedMemoryAfterBytes)
+        {
+            HasManagedRuntimeStats = true;
+            GarbageCollectionsGen0 = Mathf.Max(0, garbageCollectionsGen0);
+            GarbageCollectionsGen1 = Mathf.Max(0, garbageCollectionsGen1);
+            GarbageCollectionsGen2 = Mathf.Max(0, garbageCollectionsGen2);
+            ManagedMemoryBeforeBytes = managedMemoryBeforeBytes < 0L ? 0L : managedMemoryBeforeBytes;
+            ManagedMemoryAfterBytes = managedMemoryAfterBytes < 0L ? 0L : managedMemoryAfterBytes;
+        }
+
+        private static string FormatPlacementTargets(PlacementTarget targets)
+        {
+            targets &= PlacementTarget.All;
+
+            if (targets == PlacementTarget.All)
+                return "Any";
+
+            if (targets == PlacementTarget.None)
+                return "None";
+
+            List<string> labels = new();
+
+            if ((targets & PlacementTarget.Floor) != 0)
+                labels.Add("Floor");
+
+            if ((targets & PlacementTarget.Wall) != 0)
+                labels.Add("Wall");
+
+            if ((targets & PlacementTarget.Ceiling) != 0)
+                labels.Add("Ceiling");
+
+            if ((targets & PlacementTarget.InsideSpace) != 0)
+                labels.Add("Inside Space");
+
+            return string.Join(", ", labels);
+        }
     }
 
     public sealed class GenerationAreaBuildStepProfile
