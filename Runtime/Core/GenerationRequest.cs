@@ -13,6 +13,7 @@ namespace Genix.Core
         public int ObjectCount { get; }
 
         public GenerationMode GenerationMode { get; }
+        public GenerationPerformanceMode PerformanceMode { get; }
         public PlacementTarget PlacementTargets { get; }
         public TargetDistributionMode TargetDistributionMode { get; }
         public TargetDistributionWeights TargetDistributionWeights { get; }
