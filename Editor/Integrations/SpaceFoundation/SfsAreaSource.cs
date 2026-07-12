@@ -22,6 +22,11 @@ namespace Genix.SpaceFoundation.Editor
 
         public Transform ParentTransform => _space ? _space.transform : null;
 
+        public string ClearCacheLabel => "Clear SFS Cache";
+
+        public string ClearCacheTooltip =>
+            "Clear Genix's cached Space Foundation subspaces and derived placement areas.";
+
         public SpatialSourceInfo SourceInfo => new(
             "Space Foundation location",
             _space ? AreaName.ToDesignerName(_space.name) : "Missing Location",
@@ -76,6 +81,11 @@ namespace Genix.SpaceFoundation.Editor
         public static void ClearPersistentSubspaceCache()
         {
             PersistentSubspaceCache.Clear();
+        }
+
+        public void ClearCache()
+        {
+            ClearPersistentSubspaceCache();
         }
 
         private SemanticTagSet GetSemanticTagSet()
