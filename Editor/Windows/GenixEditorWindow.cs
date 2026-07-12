@@ -80,6 +80,20 @@ namespace Genix.Editor.Windows
             "Selected Objects"
         };
 
+
+        private static readonly SurfaceDiscoveryMode[] SurfaceDiscoveryModes =
+        {
+            SurfaceDiscoveryMode.AllMatchingSurfacesInVolume,
+            SurfaceDiscoveryMode.NearSfsBoundaries,
+            SurfaceDiscoveryMode.SfsBoundaries
+        };
+
+        private static readonly string[] SurfaceDiscoveryModeOptions =
+        {
+            "All Matching Surfaces",
+            "Near SFS Boundaries",
+            "SFS Boundaries"
+        };
         private GenerationMode _generationMode = GenerationMode.TargetPlacement;
         private PlacementTarget _placementTargets = PlacementTarget.All;
         private TargetDistributionMode _targetDistributionMode = TargetDistributionMode.Random;

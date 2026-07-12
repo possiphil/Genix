@@ -3,6 +3,13 @@ using UnityEngine;
 
 namespace Genix.Areas
 {
+    public enum SurfaceDiscoveryMode
+    {
+        SfsBoundaries,
+        NearSfsBoundaries,
+        AllMatchingSurfacesInVolume
+    }
+
     [Serializable]
     public struct AreaBuildSettings
     {
