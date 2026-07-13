@@ -9,6 +9,9 @@ namespace Genix.Areas
 {
     internal sealed class AreaContainment
     {
+        private const float FootprintBoundsTolerance = 0.001f;
+
+        private readonly Bounds _worldBounds;
         private readonly IReadOnlyList<SurfaceRegion> _floorRegions;
         private readonly IReadOnlyList<SurfaceRegion> _ceilingRegions;
         private readonly VoxelOccupancy _occupancy;
@@ -151,6 +154,30 @@ namespace Genix.Areas
                 return value.normalized;
 
             return alternate.sqrMagnitude > 0.001f ? alternate.normalized : fallback;
+        }
+
+        private bool IsFootprintInsideWorldBoundsXZ(
+            Vector3 center,
+            Vector3 right,
+            Vector3 forward,
+            float width,
+            float depth)
+        {
+            Vector3 halfRight = right * (width * 0.5f);
+            Vector3 halfForward = forward * (depth * 0.5f);
+
+            return IsPointInsideWorldBoundsXZ(center - halfRight - halfForward) &&
+                   IsPointInsideWorldBoundsXZ(center - halfRight + halfForward) &&
+                   IsPointInsideWorldBoundsXZ(center + halfRight - halfForward) &&
+                   IsPointInsideWorldBoundsXZ(center + halfRight + halfForward);
+        }
+
+        private bool IsPointInsideWorldBoundsXZ(Vector3 point)
+        {
+            return point.x >= _worldBounds.min.x - FootprintBoundsTolerance &&
+                   point.x <= _worldBounds.max.x + FootprintBoundsTolerance &&
+                   point.z >= _worldBounds.min.z - FootprintBoundsTolerance &&
+                   point.z <= _worldBounds.max.z + FootprintBoundsTolerance;
         }
     }
 }

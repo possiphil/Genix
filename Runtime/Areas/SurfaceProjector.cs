@@ -373,6 +373,30 @@ namespace Genix.Areas
             return normal.sqrMagnitude > 0.001f;
         }
 
+        private bool IsFootprintInsideWorldBoundsXZ(
+            Vector3 center,
+            Vector3 right,
+            Vector3 forward,
+            float width,
+            float depth)
+        {
+            Vector3 halfRight = right * (width * 0.5f);
+            Vector3 halfForward = forward * (depth * 0.5f);
+
+            return IsPointInsideWorldBoundsXZ(center - halfRight - halfForward) &&
+                   IsPointInsideWorldBoundsXZ(center - halfRight + halfForward) &&
+                   IsPointInsideWorldBoundsXZ(center + halfRight - halfForward) &&
+                   IsPointInsideWorldBoundsXZ(center + halfRight + halfForward);
+        }
+
+        private bool IsPointInsideWorldBoundsXZ(Vector3 point)
+        {
+            return point.x >= _worldBounds.min.x - FootprintBoundsTolerance &&
+                   point.x <= _worldBounds.max.x + FootprintBoundsTolerance &&
+                   point.z >= _worldBounds.min.z - FootprintBoundsTolerance &&
+                   point.z <= _worldBounds.max.z + FootprintBoundsTolerance;
+        }
+
         private static bool IsLayerIncluded(int layer, LayerMask mask) =>
             (mask.value & (1 << layer)) != 0;
         private bool TryFindCeiling(
