@@ -81,6 +81,7 @@ namespace Genix.SpaceFoundation.Editor
         public static void ClearPersistentSubspaceCache()
         {
             PersistentSubspaceCache.Clear();
+            SfsAreaCache.Clear();
         }
 
         public void ClearCache()

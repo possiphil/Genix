@@ -54,6 +54,85 @@ namespace Genix.SpaceFoundation.Editor
             return false;
         }
 
+        public static bool TryGet(
+            SfsSpace space,
+            SfsAnchor anchor,
+            SpatialSourceInfo sourceInfo,
+            AreaBuildSettings settings,
+            SfsSubspaceResolutionInfo subspaceInfo,
+            HashSet<Vector3Int> subspace,
+            int subspaceCellCount,
+            float voxelSize,
+            Predicate<Collider> isSourceCollider,
+            out PlacementArea area)
+        {
+            string sourceKey = CreateSourceKey(space, anchor, subspaceInfo, subspaceCellCount, voxelSize);
+            string key = CreateKey(sourceKey, settings, subspaceCellCount, voxelSize);
+
+            for (int i = 0; i < Entries.Count; i++)
+            {
+                Entry entry = Entries[i];
+
+                if (entry.Key != key)
+                    continue;
+
+                area = entry.Area;
+                Entries.RemoveAt(i);
+                Entries.Insert(0, entry);
+                return area != null;
+            }
+
+            if (TryGetPersistent(
+                    key,
+                    CreateMemoryKey(sourceKey, settings, voxelSize),
+                    sourceInfo,
+                    settings,
+                    subspace,
+                    voxelSize,
+                    isSourceCollider,
+                    out area))
+            {
+                return true;
+            }
+
+            area = null;
+            return false;
+        }
+
+        public static void Store(
+            SfsSpace space,
+            SfsAnchor anchor,
+            AreaBuildSettings settings,
+            SfsSubspaceResolutionInfo subspaceInfo,
+            int subspaceCellCount,
+            float voxelSize,
+            PlacementArea area)
+        {
+            if (area == null)
+                return;
+
+            string sourceKey = CreateSourceKey(space, anchor, subspaceInfo, subspaceCellCount, voxelSize);
+            string memoryKey = CreateMemoryKey(sourceKey, settings, voxelSize);
+            string key = CreateKey(sourceKey, settings, subspaceCellCount, voxelSize);
+            Entries.RemoveAll(entry => entry.Key == key || entry.MemoryKey == memoryKey || entry.Area == null);
+            Entries.Insert(0, new Entry(key, memoryKey, area));
+            TrimMemory();
+            StorePersistent(key, area);
+        }
+
+        public static void Clear()
+        {
+            Entries.Clear();
+            SfsAreaCacheAsset store = LoadPersistentStore(false);
+
+            if (!store)
+                return;
+
+            store.Clear();
+            EditorUtility.SetDirty(store);
+            AssetDatabase.SaveAssets();
+        }
+
         private static string CreateSourceKey(
             SfsSpace space,
             SfsAnchor anchor,
