@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Genix.Areas;
 using Genix.Core;
+using Genix.Extensions;
 using Genix.Geometry;
 using UnityEngine;
 
@@ -22,6 +23,27 @@ namespace Genix.Placement
         public int Count => _entries.Count;
         public bool HasBounds => _hasBounds;
         public Bounds Bounds => _hasBounds ? _bounds : default;
+
+        public static void ClearCache()
+        {
+            GeneratedCache.Clear();
+            FixedCache.Clear();
+        }
+
+        public static SceneObjectIndex CollectGeneratedCached(Transform generatedParent)
+        {
+            string cacheKey = CreateGeneratedCacheKey(generatedParent);
+
+            if (!string.IsNullOrEmpty(cacheKey) &&
+                GeneratedCache.TryGetValue(cacheKey, out SceneObjectIndex cached))
+            {
+                return cached;
+            }
+
+            SceneObjectIndex index = CollectGenerated(generatedParent);
+            StoreCached(GeneratedCache, cacheKey, index);
+            return index;
+        }
 
         public static SceneObjectIndex CollectGenerated(Transform generatedParent)
         {
@@ -49,6 +71,25 @@ namespace Genix.Placement
             Transform generatedParent)
         {
             return CollectFixed(areaSource, generatedParent, default, 0f, false);
+        }
+
+        public static SceneObjectIndex CollectFixedCached(
+            IAreaSource areaSource,
+            Transform generatedParent,
+            Bounds targetBounds,
+            float boundsExpansion)
+        {
+            string cacheKey = CreateFixedCacheKey(areaSource, generatedParent, targetBounds, boundsExpansion);
+
+            if (!string.IsNullOrEmpty(cacheKey) &&
+                FixedCache.TryGetValue(cacheKey, out SceneObjectIndex cached))
+            {
+                return cached;
+            }
+
+            SceneObjectIndex index = CollectFixed(areaSource, generatedParent, targetBounds, boundsExpansion, true);
+            StoreCached(FixedCache, cacheKey, index);
+            return index;
         }
 
         public static SceneObjectIndex CollectFixed(
@@ -144,6 +185,81 @@ namespace Genix.Placement
             }
 
             return false;
+        }
+
+        private static void StoreCached(
+            Dictionary<string, SceneObjectIndex> cache,
+            string cacheKey,
+            SceneObjectIndex index)
+        {
+            if (string.IsNullOrEmpty(cacheKey))
+                return;
+
+            if (cache.Count >= MaxCachedEntries)
+                cache.Clear();
+
+            cache[cacheKey] = index;
+        }
+
+        private static string CreateGeneratedCacheKey(Transform generatedParent)
+        {
+            if (!generatedParent)
+                return string.Empty;
+
+            return $"generated:{GetSceneKey(generatedParent)}:{generatedParent.GetLocalObjectId()}";
+        }
+
+        private static string CreateFixedCacheKey(
+            IAreaSource areaSource,
+            Transform generatedParent,
+            Bounds targetBounds,
+            float boundsExpansion)
+        {
+            if (areaSource == null)
+                return string.Empty;
+
+            string sourceId = areaSource.SourceInfo.SourceId;
+            string sourceName = areaSource.SourceInfo.SourceName;
+            string sourceType = areaSource.SourceInfo.SourceType;
+            string sourceTransformId = areaSource.ParentTransform
+                ? areaSource.ParentTransform.GetLocalObjectId()
+                : string.Empty;
+            string generatedParentId = generatedParent
+                ? generatedParent.GetLocalObjectId()
+                : string.Empty;
+
+            return string.Join(
+                ":",
+                "fixed",
+                GetSceneKey(areaSource.ParentTransform ? areaSource.ParentTransform : generatedParent),
+                sourceType,
+                sourceId,
+                sourceName,
+                sourceTransformId,
+                generatedParentId,
+                Quantize(targetBounds.center.x),
+                Quantize(targetBounds.center.y),
+                Quantize(targetBounds.center.z),
+                Quantize(targetBounds.size.x),
+                Quantize(targetBounds.size.y),
+                Quantize(targetBounds.size.z),
+                Quantize(Mathf.Max(0f, boundsExpansion)));
+        }
+
+        private static string GetSceneKey(Transform transform)
+        {
+            if (transform)
+            {
+                UnityEngine.SceneManagement.Scene scene = transform.gameObject.scene;
+                return scene.IsValid()
+                    ? $"{scene.handle}:{scene.path}:{scene.name}"
+                    : string.Empty;
+            }
+
+            UnityEngine.SceneManagement.Scene activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            return activeScene.IsValid()
+                ? $"{activeScene.handle}:{activeScene.path}:{activeScene.name}"
+                : string.Empty;
         }
 
         private static int Quantize(float value) =>
