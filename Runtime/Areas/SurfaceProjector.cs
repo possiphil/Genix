@@ -4,6 +4,7 @@ using Genix.Assets;
 using Genix.Layouts;
 using Genix.Profiling;
 using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Genix.Areas
 {
@@ -21,6 +22,7 @@ namespace Genix.Areas
         private readonly VoxelOccupancy _occupancy;
         private readonly AreaBuildSettings _settings;
         private readonly Predicate<Collider> _isSourceCollider;
+        private RaycastHit[] _raycastBuffer;
 
         public SurfaceProjector(
             Bounds worldBounds,
@@ -166,31 +168,62 @@ namespace Genix.Areas
                 return false;
             }
 
-            float originY = _worldBounds.max.y + Mathf.Max(0.01f, _settings.surfaceRaycastHeight);
-            Ray ray = new(new Vector3(position.x, originY, position.z), Vector3.down);
-
-            foreach (RaycastHit hit in GetSortedHits(ray, _settings.surfaceRaycastDistance))
+            if (!requireRegionMatch)
             {
+                if (TryFindTerrainFloor(position, expectedCollider, out point))
+                {
+                    return true;
+                }
+            }
+
+            float raycastHeight = Mathf.Max(0.01f, _settings.surfaceRaycastHeight);
+            float originY = (targetRegion?.SurfaceY ?? position.y) + raycastHeight;
+            Ray ray = new(new Vector3(position.x, originY, position.z), Vector3.down);
+            int hitCount = GetHits(
+                ray,
+                _settings.surfaceRaycastDistance,
+                PlacementType.Floor,
+                out RaycastHit[] hits,
+                profiler);
+            bool found = false;
+            float bestDistance = float.PositiveInfinity;
+            SurfacePoint bestPoint = default;
+            SurfaceRegion matchedRegion = null;
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit hit = hits[i];
+
                 if (!IsUsableHit(hit, expectedCollider) ||
                     SurfaceClassifier.Classify(hit.normal, _settings) != PlacementType.Floor ||
-                    hit.point.y < _worldBounds.min.y - 0.1f ||
+                    hit.point.y < _worldBounds.min.y - BoundaryTolerance ||
                     hit.point.y > _worldBounds.max.y + _settings.surfaceRaycastHeight ||
-                    !IsSurfaceFacingAreaVolume(hit.point, hit.normal) ||
+                    !IsSurfaceFacingAreaVolume(hit.point, hit.normal))
+                {
+                    continue;
+                }
+
+                if (requireRegionMatch &&
                     !TryGetMatchingRegion(
                         hit.point,
                         targetRegion,
                         targetVoxelLayer,
                         _floorRegions,
-                        out SurfaceRegion matchedRegion))
+                        out matchedRegion))
                 {
                     continue;
                 }
 
-                point = new SurfacePoint(hit.point, hit.normal, hit.collider, matchedRegion?.VoxelLayer);
-                return true;
+                if (hit.distance >= bestDistance)
+                    continue;
+
+                bestDistance = hit.distance;
+                bestPoint = new SurfacePoint(hit.point, hit.normal, hit.collider, matchedRegion?.VoxelLayer);
+                found = true;
             }
 
-            return false;
+            point = bestPoint;
+            return found;
         }
 
 
@@ -297,29 +330,51 @@ namespace Genix.Areas
             float raycastHeight = Mathf.Max(0.01f, _settings.surfaceRaycastHeight);
             float originY = (targetRegion?.SurfaceY ?? position.y) - raycastHeight;
             Ray ray = new(new Vector3(position.x, originY, position.z), Vector3.up);
+            int hitCount = GetHits(
+                ray,
+                _settings.surfaceRaycastDistance,
+                PlacementType.Ceiling,
+                out RaycastHit[] hits,
+                profiler);
+            bool found = false;
+            float bestDistance = float.PositiveInfinity;
+            SurfacePoint bestPoint = default;
+            SurfaceRegion matchedRegion = null;
 
-            foreach (RaycastHit hit in GetSortedHits(ray, _settings.surfaceRaycastDistance))
+            for (int i = 0; i < hitCount; i++)
             {
+                RaycastHit hit = hits[i];
+
                 if (!IsUsableHit(hit, expectedCollider) ||
                     SurfaceClassifier.Classify(hit.normal, _settings) != PlacementType.Ceiling ||
                     hit.point.y < _worldBounds.min.y - _settings.surfaceRaycastHeight ||
-                    hit.point.y > _worldBounds.max.y + 0.1f ||
-                    !IsSurfaceFacingAreaVolume(hit.point, hit.normal) ||
+                    hit.point.y > _worldBounds.max.y + BoundaryTolerance ||
+                    !IsSurfaceFacingAreaVolume(hit.point, hit.normal))
+                {
+                    continue;
+                }
+
+                if (requireRegionMatch &&
                     !TryGetMatchingRegion(
                         hit.point,
                         targetRegion,
                         targetVoxelLayer,
                         _ceilingRegions,
-                        out SurfaceRegion matchedRegion))
+                        out matchedRegion))
                 {
                     continue;
                 }
 
-                point = new SurfacePoint(hit.point, hit.normal, hit.collider, matchedRegion?.VoxelLayer);
-                return true;
+                if (hit.distance >= bestDistance)
+                    continue;
+
+                bestDistance = hit.distance;
+                bestPoint = new SurfacePoint(hit.point, hit.normal, hit.collider, matchedRegion?.VoxelLayer);
+                found = true;
             }
 
-            return false;
+            point = bestPoint;
+            return found;
         }
 
         private bool TryFindWall(
@@ -367,8 +422,23 @@ namespace Genix.Areas
         {
             point = default;
 
-            foreach (RaycastHit hit in GetSortedHits(new Ray(origin, direction), distance))
+            if (_settings.GetSurfaceLayers(PlacementType.Wall).value == 0)
+                return false;
+
+            int hitCount = GetHits(
+                new Ray(origin, direction),
+                distance,
+                PlacementType.Wall,
+                out RaycastHit[] hits,
+                profiler);
+            bool found = false;
+            float bestDistance = float.PositiveInfinity;
+            SurfacePoint bestPoint = default;
+
+            for (int i = 0; i < hitCount; i++)
             {
+                RaycastHit hit = hits[i];
+
                 if (!IsUsableHit(hit, null) ||
                     SurfaceClassifier.Classify(hit.normal, _settings) != PlacementType.Wall)
                 {
@@ -381,29 +451,73 @@ namespace Genix.Areas
                     surfaceNormal = -surfaceNormal;
 
                 if (Vector3.Dot(surfaceNormal, inwardNormal) < 0.25f ||
-                    hit.point.y < _worldBounds.min.y - 0.1f ||
-                    hit.point.y > _worldBounds.max.y + 0.1f ||
+                    hit.point.y < _worldBounds.min.y - BoundaryTolerance ||
+                    hit.point.y > _worldBounds.max.y + BoundaryTolerance ||
                     !IsSurfaceFacingAreaVolume(hit.point, surfaceNormal))
                 {
                     continue;
                 }
 
-                point = new SurfacePoint(hit.point, surfaceNormal, hit.collider, targetVoxelLayer);
-                return true;
+                if (hit.distance >= bestDistance)
+                    continue;
+
+                bestDistance = hit.distance;
+                bestPoint = new SurfacePoint(hit.point, surfaceNormal, hit.collider, targetVoxelLayer);
+                found = true;
             }
 
-            return false;
+            point = bestPoint;
+            return found;
         }
 
-        private RaycastHit[] GetSortedHits(Ray ray, float distance)
+        private int GetHits(
+            Ray ray,
+            float distance,
+            PlacementType placementType,
+            out RaycastHit[] hits,
+            IGenerationProfiler profiler = null)
         {
-            RaycastHit[] hits = Physics.RaycastAll(
+            Stopwatch stopwatch = profiler is { IsEnabled: true } ? Stopwatch.StartNew() : null;
+            hits = GetRaycastBuffer();
+            int hitCount = Physics.RaycastNonAlloc(
                 ray,
+                hits,
                 Mathf.Max(0.01f, distance),
-                _settings.placementSurfaceLayers,
+                _settings.GetSurfaceLayers(placementType),
                 QueryTriggerInteraction.Ignore);
-            Array.Sort(hits, (left, right) => left.distance.CompareTo(right.distance));
-            return hits;
+
+            if (hitCount >= hits.Length)
+            {
+                hits = Physics.RaycastAll(
+                    ray,
+                    Mathf.Max(0.01f, distance),
+                    _settings.GetSurfaceLayers(placementType),
+                    QueryTriggerInteraction.Ignore);
+                hitCount = hits.Length;
+            }
+
+            stopwatch?.Stop();
+            profiler?.RecordRaycast(
+                placementType,
+                hitCount,
+                stopwatch != null ? (float)stopwatch.Elapsed.TotalMilliseconds : 0f);
+            return hitCount;
+        }
+
+        private RaycastHit[] GetRaycastBuffer()
+        {
+            if (_raycastBuffer == null || _raycastBuffer.Length == 0)
+                _raycastBuffer = new RaycastHit[InitialRaycastBufferSize];
+
+            return _raycastBuffer;
+        }
+
+        private static void SortHitsByDistance(RaycastHit[] hits, int hitCount)
+        {
+            if (hits == null || hitCount <= 1)
+                return;
+
+            Array.Sort(hits, 0, hitCount, RaycastHitDistanceComparer.Instance);
         }
 
         private bool IsUsableHit(RaycastHit hit, Collider expectedCollider)
@@ -501,6 +615,13 @@ namespace Genix.Areas
             }
 
             return false;
+        }
+
+        private sealed class RaycastHitDistanceComparer : IComparer<RaycastHit>
+        {
+            public static readonly RaycastHitDistanceComparer Instance = new();
+
+            public int Compare(RaycastHit x, RaycastHit y) => x.distance.CompareTo(y.distance);
         }
     }
 }
