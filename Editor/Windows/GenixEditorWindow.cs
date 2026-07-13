@@ -221,6 +221,27 @@ namespace Genix.Editor.Windows
             DrawGenerationWorkflowSettings();
         }
 
+        private void DrawAreaCacheControls()
+        {
+            if (CreateAreaSource() is not IAreaCacheControl cacheControl)
+                return;
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Space(EditorGUIUtility.labelWidth);
+
+                GUIContent content = new(cacheControl.ClearCacheLabel, cacheControl.ClearCacheTooltip);
+
+                if (!GUILayout.Button(content, GUILayout.Width(150f)))
+                    return;
+            }
+
+            cacheControl.ClearCache();
+            PlacementSolver.ClearCandidateCache();
+            PlacementSolver.ClearSceneObjectCache();
+            Debug.Log($"Genix cache cleared via {cacheControl.ClearCacheLabel}.");
+        }
+
         private void DrawGenerationWorkflowSettings()
         {
             EditorGUI.BeginChangeCheck();
