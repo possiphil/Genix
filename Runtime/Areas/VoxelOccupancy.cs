@@ -27,7 +27,8 @@ namespace Genix.Areas
             IReadOnlyCollection<Vector3Int> floorCells,
             IReadOnlyCollection<Vector3Int> ceilingCells,
             IReadOnlyCollection<Vector3Int> subspaceCells,
-            float cellSize)
+            float cellSize,
+            VoxelCellMask subspaceMask = null)
         {
             CellSize = cellSize;
             _floorCells = floorCells != null ? new HashSet<Vector3Int>(floorCells) : new HashSet<Vector3Int>();

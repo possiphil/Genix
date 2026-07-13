@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Genix.Assets;
 using Genix.Placement;
+using Genix.Profiling;
 using UnityEngine;
 
 namespace Genix.Areas
@@ -14,6 +15,7 @@ namespace Genix.Areas
         private readonly AreaBuildSettings _settings;
 
         public AreaContainment(
+            Bounds worldBounds,
             IReadOnlyList<SurfaceRegion> floorRegions,
             IReadOnlyList<SurfaceRegion> ceilingRegions,
             VoxelOccupancy occupancy,
@@ -42,7 +44,10 @@ namespace Genix.Areas
                    _projector.HasFloorSurfaceAt(new Vector3(candidateBounds.max.x, candidateBounds.center.y, candidateBounds.max.z));
         }
 
-        public bool ContainsPlacementFootprint(PlacementCandidate candidate, AssetDefinition asset)
+        public bool ContainsPlacementFootprint(
+            PlacementCandidate candidate,
+            AssetDefinition asset,
+            IGenerationProfiler profiler = null)
         {
             if (!asset)
                 return true;

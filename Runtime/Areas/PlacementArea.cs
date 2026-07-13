@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Genix.Assets;
 using Genix.Diagnostics;
 using Genix.Placement;
+using Genix.Profiling;
 using UnityEngine;
 
 namespace Genix.Areas
@@ -66,17 +67,20 @@ namespace Genix.Areas
             IReadOnlyCollection<Vector3Int> subspaceCells = null,
             IReadOnlyList<SurfaceRegion> ceilingRegions = null,
             IReadOnlyCollection<Vector3Int> ceilingCells = null,
-            Predicate<Collider> isSourceCollider = null)
+            Predicate<Collider> isSourceCollider = null,
+            VoxelCellMask subspaceMask = null)
         {
             SourceInfo = sourceInfo;
             WorldBounds = worldBounds;
             FloorRegions = floorRegions ?? Array.Empty<SurfaceRegion>();
             WallRegions = wallRegions ?? Array.Empty<SurfaceRegion>();
             CeilingRegions = ceilingRegions ?? Array.Empty<SurfaceRegion>();
+            FloorCells = floorCells != null ? new List<Vector3Int>(floorCells) : Array.Empty<Vector3Int>();
+            CeilingCells = ceilingCells != null ? new List<Vector3Int>(ceilingCells) : Array.Empty<Vector3Int>();
             _settings = settings;
             _cellSize = cellSize;
 
-            VoxelOccupancy occupancy = new(floorCells, ceilingCells, subspaceCells, cellSize);
+            VoxelOccupancy occupancy = new(FloorCells, CeilingCells, subspaceCells, cellSize, subspaceMask);
             _projector = new SurfaceProjector(
                 worldBounds,
                 FloorRegions,
@@ -85,6 +89,7 @@ namespace Genix.Areas
                 settings,
                 isSourceCollider);
             _containment = new AreaContainment(
+                worldBounds,
                 FloorRegions,
                 CeilingRegions,
                 occupancy,
@@ -95,8 +100,11 @@ namespace Genix.Areas
         public bool ContainsFootprint(Bounds candidateBounds) =>
             _containment.ContainsFootprint(candidateBounds);
 
-        public bool ContainsPlacementFootprint(PlacementCandidate candidate, AssetDefinition asset) =>
-            _containment.ContainsPlacementFootprint(candidate, asset);
+        public bool ContainsPlacementFootprint(
+            PlacementCandidate candidate,
+            AssetDefinition asset,
+            IGenerationProfiler profiler = null) =>
+            _containment.ContainsPlacementFootprint(candidate, asset, profiler);
 
         public bool ContainsPlacementVolume(OrientedBounds candidateBounds) =>
             _containment.ContainsVolume(candidateBounds);
