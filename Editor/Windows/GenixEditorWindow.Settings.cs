@@ -1,4 +1,5 @@
 using System;
+using Genix.Areas;
 using Genix.Assets;
 using Genix.Editor.Drawers;
 using Genix.Editor.Infrastructure;
@@ -102,11 +103,23 @@ namespace Genix.Editor.Windows
             if (_placementSurfaceMaskLoaded)
                 return;
 
+            LayerMask defaultMask = ResolveDefaultSurfaceMask();
+            _floorSurfaceLayers = LoadSurfaceMask(FloorSurfaceMaskKey, defaultMask);
+            _wallSurfaceLayers = LoadSurfaceMask(WallSurfaceMaskKey, defaultMask);
+            _ceilingSurfaceLayers = LoadSurfaceMask(CeilingSurfaceMaskKey, defaultMask);
+            _placementSurfaceMaskLoaded = true;
+        }
+
+        private static LayerMask LoadSurfaceMask(string key, LayerMask fallback)
+        {
+            return EditorPrefs.HasKey(key) ? EditorPrefs.GetInt(key) : fallback;
+        }
+
+        private static LayerMask ResolveDefaultSurfaceMask()
+        {
             if (EditorPrefs.HasKey(PlacementSurfaceMaskKey))
             {
-                _placementSurfaceLayers = EditorPrefs.GetInt(PlacementSurfaceMaskKey);
-                _placementSurfaceMaskLoaded = true;
-                return;
+                return EditorPrefs.GetInt(PlacementSurfaceMaskKey);
             }
 
             int layer = LayerMask.NameToLayer(DefaultPlacementSurfaceLayerName);
@@ -117,9 +130,9 @@ namespace Genix.Editor.Windows
                 EditorPrefs.SetBool(PlacementSurfaceLayerCreatedKey, true);
             }
 
-            _placementSurfaceLayers = layer >= 0 ? 1 << layer : 0;
-            EditorPrefs.SetInt(PlacementSurfaceMaskKey, _placementSurfaceLayers.value);
-            _placementSurfaceMaskLoaded = true;
+            LayerMask mask = layer >= 0 ? 1 << layer : 0;
+            EditorPrefs.SetInt(PlacementSurfaceMaskKey, mask.value);
+            return mask;
         }
 
         private void LoadSurfaceClassificationSettings()
@@ -138,6 +151,17 @@ namespace Genix.Editor.Windows
             _floorSurfaceAngleDegrees = Mathf.Clamp(_floorSurfaceAngleDegrees, 0f, 90f);
             _ceilingSurfaceAngleDegrees = Mathf.Clamp(_ceilingSurfaceAngleDegrees, 0f, 90f);
             _surfaceClassificationSettingsLoaded = true;
+        }
+
+        private void LoadSurfaceDiscoveryMode()
+        {
+            int value = EditorPrefs.GetInt(
+                SurfaceDiscoveryModeKey,
+                (int)DefaultSurfaceDiscoveryMode);
+
+            _surfaceDiscoveryMode = Enum.IsDefined(typeof(SurfaceDiscoveryMode), value)
+                ? (SurfaceDiscoveryMode)value
+                : DefaultSurfaceDiscoveryMode;
         }
 
         private void LoadGenerationWorkflowSettings()

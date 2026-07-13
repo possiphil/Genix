@@ -26,6 +26,10 @@ namespace Genix.Editor.Windows
         private const string DefaultPlacementSurfaceLayerName = "Placement Surface";
         private const string PlacementSurfaceLayerCreatedKey = "Genix.PlacementSurfaceLayerCreated";
         private const string PlacementSurfaceMaskKey = "Genix.PlacementSurfaceLayerMask";
+        private const string FloorSurfaceMaskKey = "Genix.SurfaceLayers.Floor";
+        private const string WallSurfaceMaskKey = "Genix.SurfaceLayers.Wall";
+        private const string CeilingSurfaceMaskKey = "Genix.SurfaceLayers.Ceiling";
+        private const string SurfaceDiscoveryModeKey = "Genix.SurfaceDiscoveryMode";
         private const string RelativeSceneLayersKey = "Genix.Relative.SceneLayers";
         private const string FloorSurfaceAngleKey = "Genix.SurfaceClassification.FloorAngleDegrees";
         private const string CeilingSurfaceAngleKey = "Genix.SurfaceClassification.CeilingAngleDegrees";
@@ -34,13 +38,18 @@ namespace Genix.Editor.Windows
         private const string UseGenerationSeedKey = "Genix.Generation.UseSeed";
         private const string GenerationSeedKey = "Genix.Generation.Seed";
         private const string BestEffortKey = "Genix.Generation.BestEffort";
+        private const string GenerationPerformanceModeKey = "Genix.Generation.PerformanceMode";
+        private const string DetailedDiagnosticsKey = "Genix.Diagnostics.DetailedCapture";
         private const float DefaultSurfaceAngleDegrees = 60f;
+        private const SurfaceDiscoveryMode DefaultSurfaceDiscoveryMode = SurfaceDiscoveryMode.AllMatchingSurfacesInVolume;
 
         private readonly TargetAreaSelectorHost _targetAreaSelector = new();
 
         private AreaDecompositionMode _areaDecompositionMode = AreaDecompositionMode.Fast;
-        private bool _usePlacementSurfaceCheck = true;
-        private LayerMask _placementSurfaceLayers;
+        private SurfaceDiscoveryMode _surfaceDiscoveryMode = DefaultSurfaceDiscoveryMode;
+        private LayerMask _floorSurfaceLayers;
+        private LayerMask _wallSurfaceLayers;
+        private LayerMask _ceilingSurfaceLayers;
         private bool _placementSurfaceMaskLoaded;
         private float _floorSurfaceAngleDegrees = DefaultSurfaceAngleDegrees;
         private float _ceilingSurfaceAngleDegrees = DefaultSurfaceAngleDegrees;
@@ -137,6 +146,7 @@ namespace Genix.Editor.Windows
         private void OnEnable()
         {
             LoadInitialPlacementSurfaceMask();
+            LoadSurfaceDiscoveryMode();
             LoadSurfaceClassificationSettings();
             LoadGenerationWorkflowSettings();
             RefreshSelectableAssets();
@@ -198,20 +208,17 @@ namespace Genix.Editor.Windows
             AssignDefaultAssetPoolIfMissing();
 
             _targetAreaSelector.Draw("Target Area");
+            DrawAreaCacheControls();
 
             _areaDecompositionMode = (AreaDecompositionMode)EditorGUILayout.EnumPopup("Division Method", _areaDecompositionMode);
 
-            _usePlacementSurfaceCheck = EditorGUILayout.Toggle("Surface Check", _usePlacementSurfaceCheck);
+            DrawSurfaceDiscoveryModeField();
 
-            if (_usePlacementSurfaceCheck)
+            if (_surfaceDiscoveryMode != SurfaceDiscoveryMode.SfsBoundaries)
             {
-                LayerMask newMask = DrawLayerMaskField("Surface Layers", _placementSurfaceLayers);
-
-                if (newMask.value != _placementSurfaceLayers.value)
-                {
-                    _placementSurfaceLayers = newMask;
-                    EditorPrefs.SetInt(PlacementSurfaceMaskKey, _placementSurfaceLayers.value);
-                }
+                DrawSurfaceLayerField("Floor Layers", ref _floorSurfaceLayers, FloorSurfaceMaskKey);
+                DrawSurfaceLayerField("Wall Layers", ref _wallSurfaceLayers, WallSurfaceMaskKey);
+                DrawSurfaceLayerField("Ceiling Layers", ref _ceilingSurfaceLayers, CeilingSurfaceMaskKey);
 
                 DrawSurfaceClassificationSettings();
             }
@@ -285,6 +292,24 @@ namespace Genix.Editor.Windows
             }
         }
 
+
+        private void DrawSurfaceDiscoveryModeField()
+        {
+            int selectedIndex = Array.IndexOf(SurfaceDiscoveryModes, _surfaceDiscoveryMode);
+
+            if (selectedIndex < 0)
+                selectedIndex = 0;
+
+            EditorGUI.BeginChangeCheck();
+            selectedIndex = EditorGUILayout.Popup("Surface Source", selectedIndex, SurfaceDiscoveryModeOptions);
+
+            if (!EditorGUI.EndChangeCheck())
+                return;
+
+            _surfaceDiscoveryMode = SurfaceDiscoveryModes[Mathf.Clamp(selectedIndex, 0, SurfaceDiscoveryModes.Length - 1)];
+            EditorPrefs.SetInt(SurfaceDiscoveryModeKey, (int)_surfaceDiscoveryMode);
+            PlacementSolver.ClearCandidateCache();
+        }
         private void DrawSurfaceClassificationSettings()
         {
             EditorGUI.BeginChangeCheck();
@@ -347,10 +372,14 @@ namespace Genix.Editor.Windows
 
             AreaBuildSettings areaSettings = new(
                 _areaDecompositionMode,
-                _usePlacementSurfaceCheck,
-                _placementSurfaceLayers,
+                _surfaceDiscoveryMode != SurfaceDiscoveryMode.SfsBoundaries,
+                GetCombinedSurfaceLayers(),
+                floorSurfaceLayers: _floorSurfaceLayers,
+                wallSurfaceLayers: _wallSurfaceLayers,
+                ceilingSurfaceLayers: _ceilingSurfaceLayers,
                 floorNormalYThreshold: AngleToPositiveNormalYThreshold(_floorSurfaceAngleDegrees),
-                ceilingNormalYThreshold: -AngleToPositiveNormalYThreshold(_ceilingSurfaceAngleDegrees));
+                ceilingNormalYThreshold: -AngleToPositiveNormalYThreshold(_ceilingSurfaceAngleDegrees),
+                surfaceDiscoveryMode: _surfaceDiscoveryMode);
 
             request = new GenerationRequest(
                 areaSource,
@@ -376,5 +405,26 @@ namespace Genix.Editor.Windows
             return _targetAreaSelector.CreateAreaSource();
         }
 
+
+        private void DrawSurfaceLayerField(string label, ref LayerMask currentMask, string editorPrefsKey)
+        {
+            LayerMask newMask = DrawLayerMaskField(label, currentMask);
+
+            if (newMask.value == currentMask.value)
+                return;
+
+            currentMask = newMask;
+            EditorPrefs.SetInt(editorPrefsKey, currentMask.value);
+            PlacementSolver.ClearCandidateCache();
+        }
+
+        private LayerMask GetCombinedSurfaceLayers()
+        {
+            LayerMask mask = default;
+            mask.value = _floorSurfaceLayers.value |
+                         _wallSurfaceLayers.value |
+                         _ceilingSurfaceLayers.value;
+            return mask;
+        }
     }
 }

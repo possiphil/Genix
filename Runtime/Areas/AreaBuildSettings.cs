@@ -1,4 +1,5 @@
 using System;
+using Genix.Core;
 using UnityEngine;
 
 namespace Genix.Areas
@@ -26,11 +27,17 @@ namespace Genix.Areas
             AreaDecompositionMode decompositionMode,
             bool usePlacementSurfaceCheck,
             LayerMask placementSurfaceLayers,
+            LayerMask floorSurfaceLayers = default,
+            LayerMask wallSurfaceLayers = default,
+            LayerMask ceilingSurfaceLayers = default,
             float surfaceRaycastHeight = 100f,
             float surfaceRaycastDistance = 250f,
             float minSurfaceNormalY = 0.65f,
             float floorNormalYThreshold = 0.5f,
-            float ceilingNormalYThreshold = -0.5f)
+            float ceilingNormalYThreshold = -0.5f,
+            PlacementTarget placementTargets = PlacementTarget.All,
+            AreaBuildProfile profile = null,
+            SurfaceDiscoveryMode surfaceDiscoveryMode = SurfaceDiscoveryMode.AllMatchingSurfacesInVolume)
         {
             this.decompositionMode = decompositionMode;
             this.usePlacementSurfaceCheck = usePlacementSurfaceCheck;
