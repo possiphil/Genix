@@ -19,9 +19,37 @@ namespace Genix.Areas
         public IReadOnlyList<SurfaceRegion> FloorRegions { get; }
         public IReadOnlyList<SurfaceRegion> WallRegions { get; }
         public IReadOnlyList<SurfaceRegion> CeilingRegions { get; }
+        public IReadOnlyCollection<Vector3Int> FloorCells { get; }
+        public IReadOnlyCollection<Vector3Int> CeilingCells { get; }
+
+        private static bool HasUsableVolumeBounds(Bounds bounds) =>
+            bounds.size.x > 0f &&
+            bounds.size.y > 0f &&
+            bounds.size.z > 0f;
+
+        private bool HasHorizontalSurfaceSupport(PlacementType placementType, int regionCount)
+        {
+            if (_settings.UsesAllMatchingSurfaceSearch)
+                return HasUsableVolumeBounds(WorldBounds) &&
+                       _settings.GetSurfaceLayers(placementType).value != 0;
+
+            return HasSurfaceSupport(placementType, regionCount);
+        }
+
+        private bool HasSurfaceSupport(PlacementType placementType, int regionCount)
+        {
+            if (regionCount == 0)
+                return false;
+
+            if (!_settings.UsesPhysicsSurfaceProjection)
+                return true;
+
+            return _settings.GetSurfaceLayers(placementType).value != 0;
+        }
 
         public string SurfaceSettingsCacheKey =>
-            $"{_settings.usePlacementSurfaceCheck}:{_settings.placementSurfaceLayers.value}:" +
+            $"{_settings.EffectiveSurfaceDiscoveryMode}:{_settings.placementSurfaceLayers.value}:" +
+            $"{_settings.floorSurfaceLayers.value}:{_settings.wallSurfaceLayers.value}:{_settings.ceilingSurfaceLayers.value}:" +
             $"{Mathf.RoundToInt(_settings.floorNormalYThreshold * 1000f)}:" +
             $"{Mathf.RoundToInt(_settings.ceilingNormalYThreshold * 1000f)}:" +
             $"{Mathf.RoundToInt(_cellSize * 1000f)}:" +
