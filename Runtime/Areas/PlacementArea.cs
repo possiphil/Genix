@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Genix.Assets;
+using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Placement;
 using Genix.Profiling;
@@ -112,8 +113,8 @@ namespace Genix.Areas
         public bool ContainsVolumePoint(Vector3 position) =>
             _containment.ContainsVolumePoint(position);
 
-        public bool TryProjectToFloor(Vector3 position, out SurfacePoint point) =>
-            _projector.TryProjectToFloor(position, null, out point);
+        public bool TryGetRandomVolumePoint(GenerationRandom random, out Vector3 position) =>
+            _containment.TryGetRandomVolumePoint(random, WorldBounds, out position);
 
         public bool TryProjectToFloor(Vector3 position, SurfaceRegion targetRegion, out SurfacePoint point) =>
             _projector.TryProjectToFloor(position, targetRegion, out point);

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Genix.Assets;
+using Genix.Core;
 using Genix.Placement;
 using Genix.Profiling;
 using UnityEngine;
@@ -70,7 +71,7 @@ namespace Genix.Areas
                     float offsetZ = Mathf.Lerp(-depth * 0.5f, depth * 0.5f, z / (float)depthSegments);
                     Vector3 point = bottomCenter + right * offsetX + forward * offsetZ;
 
-                    if (!ContainsFootprintPoint(point, candidate))
+                    if (!ContainsFootprintPoint(point, candidate, profiler))
                         return false;
                 }
             }
@@ -84,17 +85,27 @@ namespace Genix.Areas
         public bool ContainsVolumePoint(Vector3 position) =>
             _occupancy.ContainsVolumePoint(position);
 
-        private bool ContainsFootprintPoint(Vector3 position, PlacementCandidate candidate)
-        {
-            if (!ContainsAreaPoint(position, candidate.PlacementType, candidate.VoxelLayer))
-                return false;
+        public bool TryGetRandomVolumePoint(GenerationRandom random, Bounds bounds, out Vector3 position) =>
+            _occupancy.TryGetRandomVolumePoint(random, bounds, out position);
 
-            return !_settings.usePlacementSurfaceCheck ||
+        private bool ContainsFootprintPoint(
+            Vector3 position,
+            PlacementCandidate candidate,
+            IGenerationProfiler profiler)
+        {
+            if (!_settings.UsesAllMatchingSurfaceSearch &&
+                !ContainsAreaPoint(position, candidate.PlacementType, candidate.VoxelLayer))
+            {
+                return false;
+            }
+
+            return !_settings.UsesPhysicsSurfaceProjection ||
                    _projector.HasSurfaceAt(
                        position,
                        candidate.PlacementType,
                        candidate.VoxelLayer,
-                       candidate.SurfaceCollider);
+                       candidate.SurfaceCollider,
+                       profiler);
         }
 
         private bool ContainsAreaFootprint(Bounds candidateBounds)
