@@ -9,6 +9,12 @@ namespace Genix.Areas
 {
     internal sealed class SurfaceProjector
     {
+        private const int InitialRaycastBufferSize = 64;
+        private const float BoundaryTolerance = 0.1f;
+        private const float FootprintBoundsTolerance = 0.001f;
+        private const float FullSurfaceSupportThreshold = 0.9999f;
+        private const float TerrainCoordinateTolerance = 0.0001f;
+
         private readonly Bounds _worldBounds;
         private readonly IReadOnlyList<SurfaceRegion> _floorRegions;
         private readonly IReadOnlyList<SurfaceRegion> _ceilingRegions;
@@ -187,6 +193,86 @@ namespace Genix.Areas
             return false;
         }
 
+
+        private bool TryFindTerrainFloor(
+            Vector3 position,
+            Collider expectedCollider,
+            out SurfacePoint point)
+        {
+            point = default;
+
+            if (expectedCollider is not TerrainCollider terrainCollider ||
+                !IsLayerIncluded(terrainCollider.gameObject.layer, _settings.GetSurfaceLayers(PlacementType.Floor)) ||
+                ShouldIgnoreCollider(terrainCollider) ||
+                !TryGetTerrainSurfacePoint(position, terrainCollider, out Vector3 surfacePosition, out Vector3 normal))
+            {
+                return false;
+            }
+
+            float raycastHeight = Mathf.Max(0.01f, _settings.surfaceRaycastHeight);
+            float originY = position.y + raycastHeight;
+            float distance = Mathf.Max(0.01f, _settings.surfaceRaycastDistance);
+
+            if (surfacePosition.y > originY + BoundaryTolerance ||
+                surfacePosition.y < originY - distance - BoundaryTolerance ||
+                surfacePosition.y < _worldBounds.min.y - BoundaryTolerance ||
+                surfacePosition.y > _worldBounds.max.y + BoundaryTolerance ||
+                SurfaceClassifier.Classify(normal, _settings) != PlacementType.Floor ||
+                !IsSurfaceFacingAreaVolume(surfacePosition, normal))
+            {
+                return false;
+            }
+
+            point = new SurfacePoint(surfacePosition, normal, terrainCollider, null);
+            return true;
+        }
+
+        private static bool TryGetTerrainSurfacePoint(
+            Vector3 position,
+            TerrainCollider terrainCollider,
+            out Vector3 surfacePosition,
+            out Vector3 normal)
+        {
+            surfacePosition = default;
+            normal = default;
+
+            if (!terrainCollider)
+                return false;
+
+            TerrainData terrainData = terrainCollider.terrainData;
+
+            if (!terrainData)
+                return false;
+
+            Vector3 terrainSize = terrainData.size;
+
+            if (terrainSize.x <= 0f || terrainSize.z <= 0f)
+                return false;
+
+            Transform terrainTransform = terrainCollider.transform;
+            Vector3 local = terrainTransform.InverseTransformPoint(position);
+            float normalizedX = local.x / terrainSize.x;
+            float normalizedZ = local.z / terrainSize.z;
+
+            if (normalizedX < -TerrainCoordinateTolerance ||
+                normalizedX > 1f + TerrainCoordinateTolerance ||
+                normalizedZ < -TerrainCoordinateTolerance ||
+                normalizedZ > 1f + TerrainCoordinateTolerance)
+            {
+                return false;
+            }
+
+            normalizedX = Mathf.Clamp01(normalizedX);
+            normalizedZ = Mathf.Clamp01(normalizedZ);
+            float localX = Mathf.Clamp(local.x, 0f, terrainSize.x);
+            float localZ = Mathf.Clamp(local.z, 0f, terrainSize.z);
+            float localY = terrainData.GetInterpolatedHeight(normalizedX, normalizedZ);
+            surfacePosition = terrainTransform.TransformPoint(new Vector3(localX, localY, localZ));
+            Vector3 localNormal = terrainData.GetInterpolatedNormal(normalizedX, normalizedZ);
+            normal = terrainTransform.TransformDirection(localNormal).normalized;
+
+            return normal.sqrMagnitude > 0.001f;
+        }
 
         private static bool IsLayerIncluded(int layer, LayerMask mask) =>
             (mask.value & (1 << layer)) != 0;
