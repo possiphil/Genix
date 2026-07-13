@@ -14,6 +14,11 @@ namespace Genix.Placement
             CandidateSeedCache.Clear();
         }
 
+        public static void ClearSceneObjectCache()
+        {
+            SceneObjectIndex.ClearCache();
+        }
+
         public static CandidatePool CreateCandidatePool(
             GenerationContext context,
             IDiagnosticsSink diagnostics = null,
