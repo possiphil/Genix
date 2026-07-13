@@ -89,6 +89,72 @@ namespace Genix.SpaceFoundation.Editor
             ClearPersistentSubspaceCache();
         }
 
+        private static void LogSubspaceResolution(string locationName, SfsSubspaceResolutionInfo info)
+        {
+            if (!info.HasValue)
+                return;
+
+            string target = string.IsNullOrWhiteSpace(locationName) ? "selected location" : locationName;
+
+            switch (info.Source)
+            {
+                case SfsSubspaceResolutionSource.Live:
+                    Debug.Log(
+                        $"Genix SFS live subspace for '{target}': {FormatCount(info.CellCount)} cells, " +
+                        $"store {info.StoreMilliseconds} ms ({FormatStoreResult(info.StoreResult)}), total {info.TotalMilliseconds} ms.");
+                    break;
+
+                case SfsSubspaceResolutionSource.MemoryCache:
+                case SfsSubspaceResolutionSource.PersistentCache:
+                    Debug.Log(
+                        $"Genix SFS subspace cache hit for '{target}': {FormatSource(info.Source)}, " +
+                        $"{FormatCount(info.CellCount)} cells, cache {info.CacheMilliseconds} ms, total {info.TotalMilliseconds} ms.");
+                    break;
+
+                case SfsSubspaceResolutionSource.FloodFill:
+                    Debug.Log(
+                        $"Genix SFS subspace flood fill for '{target}': {FormatCount(info.CellCount)} cells " +
+                        $"inside {FormatCount(info.BoundsCellCount)} bounds cells, flood {info.FloodFillMilliseconds} ms, " +
+                        $"store {info.StoreMilliseconds} ms ({FormatStoreResult(info.StoreResult)}), total {info.TotalMilliseconds} ms.");
+                    break;
+
+                default:
+                    Debug.LogWarning(
+                        $"Genix SFS subspace could not be resolved for '{target}' via cache/flood fill: " +
+                        $"{FormatSource(info.Source)}, bounds {FormatCount(info.BoundsCellCount)} cells, total {info.TotalMilliseconds} ms. " +
+                        "Genix will use the bounds fallback for this location.");
+                    break;
+            }
+        }
+
+        private static string FormatSource(SfsSubspaceResolutionSource source)
+        {
+            return source switch
+            {
+                SfsSubspaceResolutionSource.MemoryCache => "memory cache",
+                SfsSubspaceResolutionSource.PersistentCache => "persistent cache",
+                SfsSubspaceResolutionSource.Live => "live subspace",
+                SfsSubspaceResolutionSource.FloodFill => "flood fill",
+                SfsSubspaceResolutionSource.MissingPersistentData => "missing persistent data",
+                SfsSubspaceResolutionSource.BoundsTooLarge => "bounds too large",
+                SfsSubspaceResolutionSource.FloodFillFailed => "flood fill failed",
+                _ => source.ToString()
+            };
+        }
+
+        private static string FormatStoreResult(PersistentSubspaceCacheStoreResult result)
+        {
+            return result switch
+            {
+                PersistentSubspaceCacheStoreResult.AlreadyCached => "already cached",
+                PersistentSubspaceCacheStoreResult.MemoryAndPersistent => "memory + persistent cache",
+                PersistentSubspaceCacheStoreResult.MemoryOnly => "memory cache only",
+                _ => "not cached"
+            };
+        }
+
+        private static string FormatCount(long count) => count.ToString("N0");
+
         private SemanticTagSet GetSemanticTagSet()
         {
             if (Anchor && Anchor.TryGetComponent(out SemanticTagSet anchorTags))
