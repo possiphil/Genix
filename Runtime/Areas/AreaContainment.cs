@@ -26,6 +26,7 @@ namespace Genix.Areas
             SurfaceProjector projector,
             AreaBuildSettings settings)
         {
+            _worldBounds = worldBounds;
             _floorRegions = floorRegions;
             _ceilingRegions = ceilingRegions;
             _occupancy = occupancy;
@@ -37,10 +38,13 @@ namespace Genix.Areas
 
         public bool ContainsFootprint(Bounds candidateBounds)
         {
+            if (_settings.UsesAllMatchingSurfaceSearch)
+                return true;
+
             if (!ContainsAreaFootprint(candidateBounds))
                 return false;
 
-            if (!_settings.usePlacementSurfaceCheck)
+            if (!_settings.UsesPhysicsSurfaceProjection)
                 return true;
 
             return _projector.HasFloorSurfaceAt(candidateBounds.center) &&
@@ -58,12 +62,27 @@ namespace Genix.Areas
             if (!asset)
                 return true;
 
+            if (asset.SurfaceFitMode == SurfaceFitMode.Adaptive &&
+                candidate.PlacementType is PlacementType.Floor or PlacementType.Ceiling)
+            {
+                return candidate.HasSurfaceFit ||
+                       ContainsAdaptivePlacementFootprint(candidate, asset, profiler);
+            }
+
             Vector3 up = NormalizeOrFallback(candidate.Rotation * Vector3.up, candidate.SurfaceNormal, Vector3.up);
             Vector3 right = NormalizeOrFallback(candidate.Rotation * Vector3.right, default, Vector3.right);
             Vector3 forward = NormalizeOrFallback(candidate.Rotation * Vector3.forward, default, Vector3.forward);
             float width = Mathf.Max(0.01f, asset.Width);
             float depth = Mathf.Max(0.01f, asset.Depth);
             Vector3 bottomCenter = candidate.Position - up * (Mathf.Max(0.01f, asset.Height) * 0.5f);
+
+            if (_settings.UsesAllMatchingSurfaceSearch &&
+                candidate.PlacementType is PlacementType.Floor or PlacementType.Ceiling &&
+                !IsFootprintInsideWorldBoundsXZ(bottomCenter, right, forward, width, depth))
+            {
+                return false;
+            }
+
             int widthSegments = _occupancy.GetFootprintSegmentCount(width);
             int depthSegments = _occupancy.GetFootprintSegmentCount(depth);
 
@@ -82,6 +101,25 @@ namespace Genix.Areas
             }
 
             return true;
+        }
+
+        private bool ContainsAdaptivePlacementFootprint(
+            PlacementCandidate candidate,
+            AssetDefinition asset,
+            IGenerationProfiler profiler)
+        {
+            Vector3 up = NormalizeOrFallback(candidate.Rotation * Vector3.up, candidate.SurfaceNormal, Vector3.up);
+            Vector3 surfaceCenter = candidate.Position - up * (Mathf.Max(0.01f, asset.Height) * 0.5f);
+
+            return _projector.TryEvaluateSurfaceFit(
+                surfaceCenter,
+                candidate.Rotation,
+                asset,
+                candidate.SurfaceCollider,
+                candidate.VoxelLayer,
+                candidate.PlacementType,
+                out _,
+                profiler);
         }
 
         public bool ContainsVolume(OrientedBounds candidateBounds) =>
