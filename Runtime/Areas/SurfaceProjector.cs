@@ -101,6 +101,32 @@ namespace Genix.Areas
             return TryFindWall(position, inwardNormal, targetVoxelLayer, out point);
         }
 
+        public int CollectFloorSurfaces(
+            Vector3 position,
+            List<SurfacePoint> points,
+            IGenerationProfiler profiler = null) =>
+            CollectHorizontalSurfaces(
+                position,
+                PlacementType.Floor,
+                Vector3.down,
+                _worldBounds.max.y + Mathf.Max(0.01f, _settings.surfaceRaycastHeight),
+                _worldBounds.size.y + Mathf.Max(0.01f, _settings.surfaceRaycastHeight) * 2f,
+                points,
+                profiler);
+
+        public int CollectCeilingSurfaces(
+            Vector3 position,
+            List<SurfacePoint> points,
+            IGenerationProfiler profiler = null) =>
+            CollectHorizontalSurfaces(
+                position,
+                PlacementType.Ceiling,
+                Vector3.up,
+                _worldBounds.min.y - Mathf.Max(0.01f, _settings.surfaceRaycastHeight),
+                _worldBounds.size.y + Mathf.Max(0.01f, _settings.surfaceRaycastHeight) * 2f,
+                points,
+                profiler);
+
         public bool HasFloorSurfaceAt(Vector3 position) =>
             TryFindFloor(position, null, null, null, out _);
 
@@ -148,6 +174,46 @@ namespace Genix.Areas
 
             point = default;
             return false;
+        }
+
+        private int CollectHorizontalSurfaces(
+            Vector3 position,
+            PlacementType placementType,
+            Vector3 direction,
+            float originY,
+            float distance,
+            List<SurfacePoint> points,
+            IGenerationProfiler profiler)
+        {
+            if (points == null ||
+                !_settings.UsesAllMatchingSurfaceSearch ||
+                _settings.GetSurfaceLayers(placementType).value == 0)
+            {
+                return 0;
+            }
+
+            int initialCount = points.Count;
+            Ray ray = new(new Vector3(position.x, originY, position.z), direction);
+            int hitCount = GetHits(ray, distance, placementType, out RaycastHit[] hits, profiler);
+            SortHitsByDistance(hits, hitCount);
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit hit = hits[i];
+
+                if (!IsUsableHit(hit, null) ||
+                    SurfaceClassifier.Classify(hit.normal, _settings) != placementType ||
+                    hit.point.y < _worldBounds.min.y - BoundaryTolerance ||
+                    hit.point.y > _worldBounds.max.y + BoundaryTolerance ||
+                    !IsSurfaceFacingAreaVolume(hit.point, hit.normal))
+                {
+                    continue;
+                }
+
+                points.Add(new SurfacePoint(hit.point, hit.normal, hit.collider, null));
+            }
+
+            return points.Count - initialCount;
         }
 
         private bool TryFindFloor(

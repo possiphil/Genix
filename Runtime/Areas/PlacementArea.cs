@@ -135,6 +135,18 @@ namespace Genix.Areas
         public bool TryProjectToCeiling(Vector3 position, out SurfacePoint point) =>
             _projector.TryProjectToCeiling(position, null, out point);
 
+
+        public int CollectFloorSurfaces(
+            Vector3 position,
+            List<SurfacePoint> points,
+            IGenerationProfiler profiler = null) =>
+            _projector.CollectFloorSurfaces(position, points, profiler);
+
+        public int CollectCeilingSurfaces(
+            Vector3 position,
+            List<SurfacePoint> points,
+            IGenerationProfiler profiler = null) =>
+            _projector.CollectCeilingSurfaces(position, points, profiler);
         public bool TryProjectToCeiling(Vector3 position, SurfaceRegion targetRegion, out SurfacePoint point) =>
             _projector.TryProjectToCeiling(position, targetRegion, out point);
 
