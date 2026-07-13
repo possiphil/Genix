@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Genix.Assets;
 using Genix.Layouts;
+using Genix.Profiling;
 using UnityEngine;
 
 namespace Genix.Areas
@@ -99,7 +100,8 @@ namespace Genix.Areas
             Vector3 position,
             PlacementType placementType,
             int? voxelLayer,
-            Collider expectedSurfaceCollider)
+            Collider expectedSurfaceCollider,
+            IGenerationProfiler profiler = null)
         {
             return placementType == PlacementType.Ceiling
                 ? TryFindCeiling(position, expectedSurfaceCollider, null, voxelLayer, out _)
@@ -145,11 +147,14 @@ namespace Genix.Areas
             Collider expectedCollider,
             SurfaceRegion targetRegion,
             int? targetVoxelLayer,
-            out SurfacePoint point)
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null)
         {
             point = default;
+            bool requireRegionMatch = _settings.UsesBoundarySurfaceProjection;
 
-            if (_settings.placementSurfaceLayers.value == 0 ||
+            if (_settings.GetSurfaceLayers(PlacementType.Floor).value == 0 ||
+                requireRegionMatch &&
                 !HasMatchingRegion(position, targetRegion, targetVoxelLayer, _floorRegions))
             {
                 return false;
@@ -182,22 +187,29 @@ namespace Genix.Areas
             return false;
         }
 
+
+        private static bool IsLayerIncluded(int layer, LayerMask mask) =>
+            (mask.value & (1 << layer)) != 0;
         private bool TryFindCeiling(
             Vector3 position,
             Collider expectedCollider,
             SurfaceRegion targetRegion,
             int? targetVoxelLayer,
-            out SurfacePoint point)
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null)
         {
             point = default;
+            bool requireRegionMatch = _settings.UsesBoundarySurfaceProjection;
 
-            if (_settings.placementSurfaceLayers.value == 0 ||
+            if (_settings.GetSurfaceLayers(PlacementType.Ceiling).value == 0 ||
+                requireRegionMatch &&
                 !HasMatchingRegion(position, targetRegion, targetVoxelLayer, _ceilingRegions))
             {
                 return false;
             }
 
-            float originY = _worldBounds.min.y - Mathf.Max(0.01f, _settings.surfaceRaycastHeight);
+            float raycastHeight = Mathf.Max(0.01f, _settings.surfaceRaycastHeight);
+            float originY = (targetRegion?.SurfaceY ?? position.y) - raycastHeight;
             Ray ray = new(new Vector3(position.x, originY, position.z), Vector3.up);
 
             foreach (RaycastHit hit in GetSortedHits(ray, _settings.surfaceRaycastDistance))
@@ -228,7 +240,8 @@ namespace Genix.Areas
             Vector3 position,
             Vector3 inwardNormal,
             int? targetVoxelLayer,
-            out SurfacePoint point)
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null)
         {
             float offset = _occupancy.CellSize > 0f
                 ? Mathf.Max(0.05f, _occupancy.CellSize * 0.5f)
@@ -245,14 +258,16 @@ namespace Genix.Areas
                        distance,
                        inwardNormal,
                        targetVoxelLayer,
-                       out point) ||
+                       out point,
+                       profiler) ||
                    TryFindWallAlongRay(
                        position - inwardNormal * offset,
                        inwardNormal,
                        distance,
                        inwardNormal,
                        targetVoxelLayer,
-                       out point);
+                       out point,
+                       profiler);
         }
 
         private bool TryFindWallAlongRay(
@@ -261,7 +276,8 @@ namespace Genix.Areas
             float distance,
             Vector3 inwardNormal,
             int? targetVoxelLayer,
-            out SurfacePoint point)
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null)
         {
             point = default;
 
