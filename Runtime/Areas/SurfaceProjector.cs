@@ -40,7 +40,11 @@ namespace Genix.Areas
             _isSourceCollider = isSourceCollider;
         }
 
-        public bool TryProjectToFloor(Vector3 position, SurfaceRegion targetRegion, out SurfacePoint point)
+        public bool TryProjectToFloor(
+            Vector3 position,
+            SurfaceRegion targetRegion,
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null)
         {
             if (targetRegion != null && !targetRegion.ContainsXZ(position))
             {
@@ -48,20 +52,25 @@ namespace Genix.Areas
                 return false;
             }
 
-            if (_settings.usePlacementSurfaceCheck)
+            if (_settings.UsesPhysicsSurfaceProjection)
             {
                 return TryFindFloor(
                     position,
                     null,
                     targetRegion,
                     targetRegion?.VoxelLayer,
-                    out point);
+                    out point,
+                    profiler);
             }
 
             return TryProjectToRegion(position, targetRegion, _floorRegions, Vector3.up, out point);
         }
 
-        public bool TryProjectToCeiling(Vector3 position, SurfaceRegion targetRegion, out SurfacePoint point)
+        public bool TryProjectToCeiling(
+            Vector3 position,
+            SurfaceRegion targetRegion,
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null)
         {
             if (targetRegion != null && !targetRegion.ContainsXZ(position))
             {
@@ -69,14 +78,15 @@ namespace Genix.Areas
                 return false;
             }
 
-            if (_settings.usePlacementSurfaceCheck)
+            if (_settings.UsesPhysicsSurfaceProjection)
             {
                 return TryFindCeiling(
                     position,
                     null,
                     targetRegion,
                     targetRegion?.VoxelLayer,
-                    out point);
+                    out point,
+                    profiler);
             }
 
             return TryProjectToRegion(position, targetRegion, _ceilingRegions, Vector3.down, out point);
@@ -86,19 +96,20 @@ namespace Genix.Areas
             Vector3 position,
             Vector3 inwardNormal,
             int? targetVoxelLayer,
-            out SurfacePoint point)
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null)
         {
             inwardNormal = inwardNormal.sqrMagnitude > 0.001f
                 ? inwardNormal.normalized
                 : Vector3.forward;
 
-            if (!_settings.usePlacementSurfaceCheck)
+            if (!_settings.UsesPhysicsSurfaceProjection)
             {
                 point = new SurfacePoint(position, inwardNormal, null, targetVoxelLayer);
                 return true;
             }
 
-            return TryFindWall(position, inwardNormal, targetVoxelLayer, out point);
+            return TryFindWall(position, inwardNormal, targetVoxelLayer, out point, profiler);
         }
 
         public int CollectFloorSurfaces(

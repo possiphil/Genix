@@ -129,12 +129,31 @@ namespace Genix.Areas
         public bool TryGetRandomVolumePoint(GenerationRandom random, out Vector3 position) =>
             _containment.TryGetRandomVolumePoint(random, WorldBounds, out position);
 
-        public bool TryProjectToFloor(Vector3 position, SurfaceRegion targetRegion, out SurfacePoint point) =>
-            _projector.TryProjectToFloor(position, targetRegion, out point);
+        public bool TryProjectToFloor(
+            Vector3 position,
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null) =>
+            _projector.TryProjectToFloor(position, null, out point, profiler);
 
-        public bool TryProjectToCeiling(Vector3 position, out SurfacePoint point) =>
-            _projector.TryProjectToCeiling(position, null, out point);
+        public bool TryProjectToFloor(
+            Vector3 position,
+            SurfaceRegion targetRegion,
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null) =>
+            _projector.TryProjectToFloor(position, targetRegion, out point, profiler);
 
+        public bool TryProjectToCeiling(
+            Vector3 position,
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null) =>
+            _projector.TryProjectToCeiling(position, null, out point, profiler);
+
+        public bool TryProjectToCeiling(
+            Vector3 position,
+            SurfaceRegion targetRegion,
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null) =>
+            _projector.TryProjectToCeiling(position, targetRegion, out point, profiler);
 
         public int CollectFloorSurfaces(
             Vector3 position,
@@ -147,14 +166,32 @@ namespace Genix.Areas
             List<SurfacePoint> points,
             IGenerationProfiler profiler = null) =>
             _projector.CollectCeilingSurfaces(position, points, profiler);
-        public bool TryProjectToCeiling(Vector3 position, SurfaceRegion targetRegion, out SurfacePoint point) =>
-            _projector.TryProjectToCeiling(position, targetRegion, out point);
 
         public bool TryProjectToWall(
             Vector3 position,
             Vector3 inwardNormal,
             int? targetVoxelLayer,
-            out SurfacePoint point) =>
-            _projector.TryProjectToWall(position, inwardNormal, targetVoxelLayer, out point);
+            out SurfacePoint point,
+            IGenerationProfiler profiler = null) =>
+            _projector.TryProjectToWall(position, inwardNormal, targetVoxelLayer, out point, profiler);
+
+        public bool TryEvaluateSurfaceFit(
+            Vector3 surfaceCenter,
+            Quaternion footprintRotation,
+            AssetDefinition asset,
+            Collider expectedSurfaceCollider,
+            int? voxelLayer,
+            PlacementType placementType,
+            out SurfaceFitResult result,
+            IGenerationProfiler profiler = null) =>
+            _projector.TryEvaluateSurfaceFit(
+                surfaceCenter,
+                footprintRotation,
+                asset,
+                expectedSurfaceCollider,
+                voxelLayer,
+                placementType,
+                out result,
+                profiler);
     }
 }
