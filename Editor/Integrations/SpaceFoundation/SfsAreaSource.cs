@@ -4,12 +4,13 @@ using Genix.Areas;
 using Genix.Diagnostics;
 using Genix.Semantics;
 using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using SfsAnchor = SpaceFoundationSystem.Anchor;
 using SfsSpace = SpaceFoundationSystem.Space;
 
 namespace Genix.SpaceFoundation.Editor
 {
-    public sealed class SfsAreaSource : IAreaSource
+    public sealed class SfsAreaSource : IAreaSource, IAreaCacheControl
     {
         private readonly SfsSpace _space;
 
@@ -54,10 +55,70 @@ namespace Genix.SpaceFoundation.Editor
                 return false;
             }
 
-            HashSet<Vector3Int> subspace = SfsSubspaceProvider.Resolve(_space, Anchor);
+            float voxelSize = SfsFoundationUtility.GetVoxelSize(SfsFoundationUtility.Find(_space, Anchor));
+            Stopwatch memoryCacheLookupStopwatch = Stopwatch.StartNew();
+
+            if (SfsAreaCache.TryGetMemory(
+                    _space,
+                    Anchor,
+                    settings,
+                    voxelSize,
+                    out area))
+            {
+                memoryCacheLookupStopwatch.Stop();
+                settings.profile?.AddStepTime(
+                    AreaBuildProfileStep.AreaCacheLookup,
+                    (float)memoryCacheLookupStopwatch.Elapsed.TotalMilliseconds);
+                error = string.Empty;
+                return true;
+            }
+
+            memoryCacheLookupStopwatch.Stop();
+
+            Stopwatch subspaceStopwatch = Stopwatch.StartNew();
+            HashSet<Vector3Int> subspace = SfsSubspaceProvider.Resolve(
+                _space,
+                Anchor,
+                out SfsSubspaceResolutionInfo subspaceInfo);
+            subspaceStopwatch.Stop();
+            settings.profile?.AddStepTime(
+                AreaBuildProfileStep.SubspaceResolve,
+                Mathf.Max(0f, (float)subspaceStopwatch.Elapsed.TotalMilliseconds - subspaceInfo.StoreMilliseconds));
+            settings.profile?.AddStepTime(
+                AreaBuildProfileStep.LiveCacheStore,
+                subspaceInfo.StoreMilliseconds);
+
+            LogSubspaceResolution(_space.name, subspaceInfo);
 
             if (subspace != null && subspace.Count > 0)
             {
+                Stopwatch cacheLookupStopwatch = Stopwatch.StartNew();
+
+                if (SfsAreaCache.TryGet(
+                        _space,
+                        Anchor,
+                        SourceInfo,
+                        settings,
+                        subspaceInfo,
+                        subspace,
+                        subspace.Count,
+                        voxelSize,
+                        IsSourceCollider,
+                        out area))
+                {
+                    cacheLookupStopwatch.Stop();
+                    settings.profile?.AddStepTime(
+                        AreaBuildProfileStep.AreaCacheLookup,
+                        (float)cacheLookupStopwatch.Elapsed.TotalMilliseconds);
+                    error = string.Empty;
+                    return true;
+                }
+
+                cacheLookupStopwatch.Stop();
+                settings.profile?.AddStepTime(
+                    AreaBuildProfileStep.AreaCacheLookup,
+                    (float)cacheLookupStopwatch.Elapsed.TotalMilliseconds);
+
                 return SfsAreaBuilder.TryBuild(
                     _space,
                     Anchor,
@@ -66,7 +127,15 @@ namespace Genix.SpaceFoundation.Editor
                     settings,
                     IsSourceCollider,
                     out area,
-                    out error);
+                    out error) &&
+                       StoreBuiltArea(
+                           _space,
+                           Anchor,
+                           settings,
+                           subspaceInfo,
+                           subspace.Count,
+                           voxelSize,
+                           area);
             }
 
             return BoundsAreaFallback.TryBuild(
@@ -87,6 +156,24 @@ namespace Genix.SpaceFoundation.Editor
         public void ClearCache()
         {
             ClearPersistentSubspaceCache();
+        }
+
+        private static bool StoreBuiltArea(
+            SfsSpace space,
+            SfsAnchor anchor,
+            AreaBuildSettings settings,
+            SfsSubspaceResolutionInfo subspaceInfo,
+            int subspaceCellCount,
+            float voxelSize,
+            PlacementArea area)
+        {
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            SfsAreaCache.Store(space, anchor, settings, subspaceInfo, subspaceCellCount, voxelSize, area);
+            stopwatch.Stop();
+            settings.profile?.AddStepTime(
+                AreaBuildProfileStep.AreaCacheStore,
+                (float)stopwatch.Elapsed.TotalMilliseconds);
+            return true;
         }
 
         private static void LogSubspaceResolution(string locationName, SfsSubspaceResolutionInfo info)
