@@ -30,6 +30,8 @@ namespace Genix.Areas
             _settings = settings;
         }
 
+        public bool HasVolumeCells => _occupancy.HasVolumeCells;
+
         public bool ContainsFootprint(Bounds candidateBounds)
         {
             if (!ContainsAreaFootprint(candidateBounds))

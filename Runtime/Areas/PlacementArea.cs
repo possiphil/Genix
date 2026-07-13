@@ -23,6 +23,19 @@ namespace Genix.Areas
         public IReadOnlyList<SurfaceRegion> CeilingRegions { get; }
         public IReadOnlyCollection<Vector3Int> FloorCells { get; }
         public IReadOnlyCollection<Vector3Int> CeilingCells { get; }
+        public bool HasVolumeCells => _containment.HasVolumeCells;
+        public SurfaceDiscoveryMode SurfaceDiscoveryMode => _settings.EffectiveSurfaceDiscoveryMode;
+        public bool UsesAllMatchingSurfaceSearch => _settings.UsesAllMatchingSurfaceSearch;
+
+        public bool SupportsPlacementType(PlacementType placementType) =>
+            placementType switch
+            {
+                PlacementType.Floor => HasHorizontalSurfaceSupport(PlacementType.Floor, FloorRegions.Count),
+                PlacementType.Wall => HasSurfaceSupport(PlacementType.Wall, WallRegions.Count),
+                PlacementType.Ceiling => HasHorizontalSurfaceSupport(PlacementType.Ceiling, CeilingRegions.Count),
+                PlacementType.InsideSpace => HasVolumeCells || HasUsableVolumeBounds(WorldBounds),
+                _ => false
+            };
 
         private static bool HasUsableVolumeBounds(Bounds bounds) =>
             bounds.size.x > 0f &&
