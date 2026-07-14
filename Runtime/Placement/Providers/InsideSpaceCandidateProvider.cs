@@ -15,11 +15,21 @@ namespace Genix.Placement.Providers
         private const int MaxGeneratedSeeds = 50_000;
         private const int FastVolumeMaxGeneratedSeeds = 10_000;
 
+        public InsideSpaceCandidateProvider(
+            int requestedCount = -1,
+            int minimumCandidateCount = -1,
+            int candidateCount = -1)
+            : base(requestedCount, minimumCandidateCount, candidateCount)
+        {
+        }
+
         public override List<CandidateSeed> CreateCandidateSeeds(
             GenerationContext context,
             IDiagnosticsSink diagnostics = null,
             IGenerationProfiler profiler = null)
         {
+            profiler ??= NullGenerationProfiler.Instance;
+            Stopwatch providerStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
             SamplingContext samplingContext = CreateSamplingContext(
                 context,
                 context.TargetBounds,
@@ -30,9 +40,18 @@ namespace Genix.Placement.Providers
 
             foreach (Vector3 position in CreateVolumePositions(context, samplingContext))
             {
+                profiler.RecordRawSamples(PlacementType.InsideSpace, 1);
                 samplingContext.Diagnostics.RecordRawSamplePosition(position);
 
-                if (!context.Area.ContainsVolumePoint(position))
+                Stopwatch projectionStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
+                bool containsVolume = context.Area.ContainsVolumePoint(position);
+                projectionStopwatch?.Stop();
+                profiler.RecordProjection(
+                    PlacementType.InsideSpace,
+                    containsVolume,
+                    projectionStopwatch != null ? (float)projectionStopwatch.Elapsed.TotalMilliseconds : 0f);
+
+                if (!containsVolume)
                     continue;
 
                 AddSeed(
@@ -41,9 +60,11 @@ namespace Genix.Placement.Providers
                     Quaternion.identity,
                     surfaceNormal: Vector3.up,
                     placementType: PlacementType.InsideSpace);
+                profiler.RecordCandidateSeeds(PlacementType.InsideSpace, 1);
             }
 
             ShuffleIfNeeded(seeds, context);
+            profiler.AddSeedGenerationTime(PlacementType.InsideSpace, StopAndReadMilliseconds(providerStopwatch));
             return seeds;
         }
 
