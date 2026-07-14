@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
+using Genix.Profiling;
 using Genix.Sampling;
 using UnityEngine;
 
@@ -14,7 +15,8 @@ namespace Genix.Placement.Providers
 
         public override List<CandidateSeed> CreateCandidateSeeds(
             GenerationContext context,
-            IDiagnosticsSink diagnostics = null)
+            IDiagnosticsSink diagnostics = null,
+            IGenerationProfiler profiler = null)
         {
             SamplingContext samplingContext = CreateSamplingContext(
                 context,

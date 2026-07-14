@@ -3,8 +3,11 @@ using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
+using Genix.Profiling;
 using Genix.Sampling;
+using Genix.Sampling.PoissonSampling;
 using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Genix.Placement.Providers
 {
@@ -17,7 +20,10 @@ namespace Genix.Placement.Providers
             _targets = targets & PlacementTarget.All;
         }
 
-        public override List<CandidateSeed> CreateCandidateSeeds(GenerationContext context, IDiagnosticsSink diagnostics = null)
+        public override List<CandidateSeed> CreateCandidateSeeds(
+            GenerationContext context,
+            IDiagnosticsSink diagnostics = null,
+            IGenerationProfiler profiler = null)
         {
             List<CandidateSeed> seeds = new();
 
@@ -40,8 +46,24 @@ namespace Genix.Placement.Providers
 
     internal sealed class HorizontalSurfaceCandidateProvider : CandidateProviderBase
     {
-        public override List<CandidateSeed> CreateCandidateSeeds(GenerationContext context, IDiagnosticsSink diagnostics = null)
+        private readonly Dictionary<SurfaceRegion, ProgressiveBridsonPoissonDiskSampler> _poissonSamplers = new();
+        private ProgressiveBridsonPoissonDiskSampler _allSurfacePoissonSampler;
+
+        public HorizontalSurfaceCandidateProvider(
+            int requestedCount = -1,
+            int minimumCandidateCount = -1,
+            int candidateCount = -1)
+            : base(requestedCount, minimumCandidateCount, candidateCount)
         {
+        }
+
+        public override List<CandidateSeed> CreateCandidateSeeds(
+            GenerationContext context,
+            IDiagnosticsSink diagnostics = null,
+            IGenerationProfiler profiler = null)
+        {
+            profiler ??= NullGenerationProfiler.Instance;
+            Stopwatch providerStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
             List<CandidateSeed> seeds = new();
 
             foreach (SurfaceRegion region in context.Area.FloorRegions)
@@ -51,7 +73,15 @@ namespace Genix.Placement.Providers
 
                 foreach (Vector3 rawPosition in positions)
                 {
-                    if (!context.Area.TryProjectToFloor(rawPosition, region, out SurfacePoint surfacePoint))
+                    Stopwatch projectionStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
+                    bool projected = context.Area.TryProjectToFloor(rawPosition, region, out SurfacePoint surfacePoint, profiler);
+                    projectionStopwatch?.Stop();
+                    profiler.RecordProjection(
+                        PlacementType.Floor,
+                        projected,
+                        projectionStopwatch != null ? (float)projectionStopwatch.Elapsed.TotalMilliseconds : 0f);
+
+                    if (!projected)
                         continue;
 
                     AddSeed(
@@ -73,8 +103,24 @@ namespace Genix.Placement.Providers
 
     internal sealed class CeilingCandidateProvider : CandidateProviderBase
     {
-        public override List<CandidateSeed> CreateCandidateSeeds(GenerationContext context, IDiagnosticsSink diagnostics = null)
+        private readonly Dictionary<SurfaceRegion, ProgressiveBridsonPoissonDiskSampler> _poissonSamplers = new();
+        private ProgressiveBridsonPoissonDiskSampler _allSurfacePoissonSampler;
+
+        public CeilingCandidateProvider(
+            int requestedCount = -1,
+            int minimumCandidateCount = -1,
+            int candidateCount = -1)
+            : base(requestedCount, minimumCandidateCount, candidateCount)
         {
+        }
+
+        public override List<CandidateSeed> CreateCandidateSeeds(
+            GenerationContext context,
+            IDiagnosticsSink diagnostics = null,
+            IGenerationProfiler profiler = null)
+        {
+            profiler ??= NullGenerationProfiler.Instance;
+            Stopwatch providerStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
             List<CandidateSeed> seeds = new();
 
             foreach (SurfaceRegion region in context.Area.CeilingRegions)
@@ -84,7 +130,15 @@ namespace Genix.Placement.Providers
 
                 foreach (Vector3 rawPosition in positions)
                 {
-                    if (!context.Area.TryProjectToCeiling(rawPosition, region, out SurfacePoint surfacePoint))
+                    Stopwatch projectionStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
+                    bool projected = context.Area.TryProjectToCeiling(rawPosition, region, out SurfacePoint surfacePoint, profiler);
+                    projectionStopwatch?.Stop();
+                    profiler.RecordProjection(
+                        PlacementType.Ceiling,
+                        projected,
+                        projectionStopwatch != null ? (float)projectionStopwatch.Elapsed.TotalMilliseconds : 0f);
+
+                    if (!projected)
                         continue;
 
                     AddSeed(
