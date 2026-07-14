@@ -37,11 +37,34 @@ namespace Genix.Placement.Providers
                 bounds,
                 center,
                 context.StyleSettings,
-                context.Count,
+                GetRequestedCount(context),
                 context.Random,
                 radius,
-                diagnostics);
+                diagnostics,
+                GetMinimumCandidateCount(context),
+                GetCandidateCountOverride());
         }
+
+        protected int GetCandidateCount(GenerationContext context)
+        {
+            if (_candidateCount > 0)
+                return _candidateCount;
+
+            int requestedCount = GetRequestedCount(context);
+            int minimumCount = GetMinimumCandidateCount(context);
+            return Mathf.Max(
+                requestedCount,
+                requestedCount * context.StyleSettings.candidates.multiplier,
+                minimumCount);
+        }
+
+        protected int GetRequestedCount(GenerationContext context) =>
+            _requestedCount > 0 ? _requestedCount : context.Count;
+
+        protected int GetMinimumCandidateCount(GenerationContext context) =>
+            _minimumCandidateCount >= 0 ? _minimumCandidateCount : context.StyleSettings.candidates.minimumCount;
+
+        protected int GetCandidateCountOverride() => _candidateCount;
 
         protected static List<Vector3> SamplePositions(SamplingContext samplingContext)
         {
