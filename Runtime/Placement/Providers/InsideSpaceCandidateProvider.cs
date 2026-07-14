@@ -5,6 +5,7 @@ using Genix.Diagnostics;
 using Genix.Profiling;
 using Genix.Sampling;
 using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Genix.Placement.Providers
 {
@@ -12,6 +13,7 @@ namespace Genix.Placement.Providers
     {
         private const int RandomOversampling = 4;
         private const int MaxGeneratedSeeds = 50_000;
+        private const int FastVolumeMaxGeneratedSeeds = 10_000;
 
         public override List<CandidateSeed> CreateCandidateSeeds(
             GenerationContext context,
@@ -45,16 +47,45 @@ namespace Genix.Placement.Providers
             return seeds;
         }
 
+        private static float StopAndReadMilliseconds(Stopwatch stopwatch)
+        {
+            if (stopwatch == null)
+                return 0f;
+
+            stopwatch.Stop();
+            return (float)stopwatch.Elapsed.TotalMilliseconds;
+        }
+
         private static IEnumerable<Vector3> CreateVolumePositions(
             GenerationContext context,
             SamplingContext samplingContext)
         {
+            if (context.PerformanceMode == GenerationPerformanceMode.Fast && context.Area.HasVolumeCells)
+                return CreateFastVolumePositions(context, samplingContext);
+
             return context.StyleSettings.algorithm switch
             {
                 SamplingAlgorithm.Grid => CreateGridPositions(context, samplingContext, false),
                 SamplingAlgorithm.JitteredGrid => CreateGridPositions(context, samplingContext, true),
                 _ => CreateRandomPositions(context, samplingContext)
             };
+        }
+
+        private static IEnumerable<Vector3> CreateFastVolumePositions(
+            GenerationContext context,
+            SamplingContext samplingContext)
+        {
+            int count = Mathf.Min(
+                FastVolumeMaxGeneratedSeeds,
+                Mathf.Max(samplingContext.CandidateCount, context.Count * RandomOversampling));
+
+            for (int i = 0; i < count; i++)
+            {
+                if (!context.Area.TryGetRandomVolumePoint(context.Random, out Vector3 position))
+                    yield break;
+
+                yield return position;
+            }
         }
 
         private static IEnumerable<Vector3> CreateRandomPositions(
