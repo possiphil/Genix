@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
@@ -13,32 +14,43 @@ namespace Genix.Placement
 {
     internal static class CandidateSeedFactory
     {
+        private const int LazyBatchCandidateMultiplier = 2;
+        private const int LazyMinimumBatchCandidateCount = 64;
+        private const int LazyMaxBatchCount = 64;
+
         public static List<CandidateSeed> Create(
             GenerationContext context,
             IDiagnosticsSink diagnostics,
             PlacementTarget? targets,
             IGenerationProfiler profiler = null)
         {
+            profiler ??= NullGenerationProfiler.Instance;
+            Stopwatch stopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
             string cacheKey = CreateCacheKey(context, targets);
 
             if (CandidateSeedCache.TryGet(cacheKey, out CandidateSeedCacheEntry cached))
             {
                 context.Random.State = cached.RandomStateAfterGeneration;
                 List<CandidateSeed> copy = new(cached.Seeds);
+                profiler.RecordCandidateCacheHit(true);
+                RecordCachedSeedCounts(copy, profiler);
                 diagnostics.RecordCandidatePool(context.Count, copy);
+                profiler.AddPhaseTime(GenerationProfilePhase.CandidateGeneration, StopAndReadMilliseconds(stopwatch));
                 return copy;
             }
 
             List<CandidateSeed> seeds = new();
 
             foreach (ICandidateProvider provider in CreateProviders(context, targets))
-                seeds.AddRange(provider.CreateCandidateSeeds(context, diagnostics));
+                seeds.AddRange(provider.CreateCandidateSeeds(context, diagnostics, profiler));
 
             if (context.StyleSettings.algorithm is SamplingAlgorithm.Grid or SamplingAlgorithm.JitteredGrid)
                 context.Random.Shuffle(seeds);
 
             CandidateSeedCache.Store(cacheKey, seeds, context.Random.State);
+            profiler.RecordCandidateCacheHit(false);
             diagnostics.RecordCandidatePool(context.Count, seeds);
+            profiler.AddPhaseTime(GenerationProfilePhase.CandidateGeneration, StopAndReadMilliseconds(stopwatch));
             return seeds;
         }
 
@@ -68,6 +80,56 @@ namespace Genix.Placement
                 pools[entry.Key] = new CandidatePool(entry.Value);
 
             return pools;
+        }
+
+        private static IReadOnlyList<ICandidateProvider> CreateProviderList(
+            GenerationContext context,
+            PlacementTarget? targets,
+            int requestedCount,
+            int minimumCandidateCount,
+            int candidateCount)
+        {
+            List<ICandidateProvider> providers = new();
+
+            foreach (ICandidateProvider provider in CreateProviders(
+                         context,
+                         targets,
+                         requestedCount,
+                         minimumCandidateCount,
+                         candidateCount))
+            {
+                providers.Add(provider);
+            }
+
+            return providers;
+        }
+
+        private static float StopAndReadMilliseconds(Stopwatch stopwatch)
+        {
+            if (stopwatch == null)
+                return 0f;
+
+            stopwatch.Stop();
+            return (float)stopwatch.Elapsed.TotalMilliseconds;
+        }
+
+        private static void RecordCachedSeedCounts(
+            IEnumerable<CandidateSeed> seeds,
+            IGenerationProfiler profiler)
+        {
+            if (profiler is not { IsEnabled: true } || seeds == null)
+                return;
+
+            Dictionary<PlacementType, int> counts = new();
+
+            foreach (CandidateSeed seed in seeds)
+            {
+                counts.TryGetValue(seed.PlacementType, out int count);
+                counts[seed.PlacementType] = count + 1;
+            }
+
+            foreach (KeyValuePair<PlacementType, int> entry in counts)
+                profiler.RecordCandidateSeeds(entry.Key, entry.Value);
         }
 
         private static IEnumerable<ICandidateProvider> CreateProviders(
@@ -159,6 +221,7 @@ namespace Genix.Placement
                 context.Area.SourceInfo.SourceId,
                 context.Area.SourceInfo.SourceName,
                 context.GenerationMode,
+                context.PerformanceMode,
                 targets ?? context.PlacementTargets,
                 context.Count,
                 context.RandomSeed,
