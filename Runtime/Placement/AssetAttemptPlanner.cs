@@ -42,14 +42,25 @@ namespace Genix.Placement
             AssetDefinition failedAsset,
             RejectionReason rejection)
         {
+            PruneDominated(remaining, 0, placementType, failedAsset, rejection);
+        }
+
+        public static void PruneDominated(
+            List<AssetDefinition> remaining,
+            int startIndex,
+            PlacementType placementType,
+            AssetDefinition failedAsset,
+            RejectionReason rejection)
+        {
             if (remaining.Count == 0 || !failedAsset)
                 return;
 
             Vector3 failedSize = Dimensions(failedAsset);
+            startIndex = Mathf.Clamp(startIndex, 0, remaining.Count);
 
-            for (int i = remaining.Count - 1; i >= 0; i--)
+            for (int i = remaining.Count - 1; i >= startIndex; i--)
             {
-                if (ShouldPrune(remaining[i], placementType, failedSize, rejection))
+                if (ShouldPrune(remaining[i], placementType, failedAsset, failedSize, rejection))
                     remaining.RemoveAt(i);
             }
         }
@@ -57,21 +68,42 @@ namespace Genix.Placement
         private static bool ShouldPrune(
             AssetDefinition asset,
             PlacementType placementType,
+            AssetDefinition failedAsset,
             Vector3 failedSize,
             RejectionReason rejection)
         {
             if (!asset || !asset.Prefab)
                 return true;
 
+            if (ShouldPreserveAdaptiveCandidate(asset, placementType, failedAsset, rejection))
+                return false;
+
             Vector3 size = Dimensions(asset);
 
             return rejection switch
             {
+                RejectionReason.TooCloseToGenerated => true,
                 RejectionReason.ExceedsTargetHeight => size.y >= failedSize.y - DimensionEpsilon,
                 RejectionReason.OutsideTargetArea => DominatesFootprint(placementType, size, failedSize),
                 RejectionReason.OutsideTargetVolume => DominatesVolume(size, failedSize),
+                RejectionReason.OverlapsGenerated => DominatesVolume(size, failedSize),
+                RejectionReason.OverlapsFixed => DominatesVolume(size, failedSize),
+                RejectionReason.TooCloseToFixed => DominatesVolume(size, failedSize),
                 _ => false
             };
+        }
+
+        private static bool ShouldPreserveAdaptiveCandidate(
+            AssetDefinition asset,
+            PlacementType placementType,
+            AssetDefinition failedAsset,
+            RejectionReason rejection)
+        {
+            return rejection == RejectionReason.OutsideTargetArea &&
+                   placementType is PlacementType.Floor or PlacementType.Ceiling &&
+                   failedAsset &&
+                   failedAsset.SurfaceFitMode == SurfaceFitMode.Strict &&
+                   asset.SurfaceFitMode == SurfaceFitMode.Adaptive;
         }
 
         public static Vector3 Dimensions(AssetDefinition asset)
