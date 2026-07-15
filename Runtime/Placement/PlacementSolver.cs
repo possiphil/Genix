@@ -206,9 +206,149 @@ namespace Genix.Placement
             if (!asset || !asset.Prefab)
                 return false;
 
-            string objectName = string.IsNullOrWhiteSpace(generatedObjectName)
-                ? asset.AssetName
+            string objectNameValue = string.IsNullOrWhiteSpace(generatedObjectName)
+                ? createObjectName == null ? asset.AssetName : string.Empty
                 : generatedObjectName;
+
+            string GetObjectName()
+            {
+                if (string.IsNullOrWhiteSpace(objectNameValue))
+                {
+                    long objectNameStart = StartPlanningStep(profiler);
+                    objectNameValue = createObjectName?.Invoke(asset) ?? asset.AssetName;
+                    StopAndRecordPlanningStep(profiler, PlanningProfileStep.ObjectNaming, objectNameStart);
+                }
+
+                return objectNameValue;
+            }
+
+            Stopwatch earlyValidationStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
+
+            bool earlyRejected = PlacementValidator.TryRejectByPlannedSpacing(
+                seed,
+                asset,
+                context,
+                out string earlyRelatedObjectName);
+            earlyValidationStopwatch?.Stop();
+
+            if (earlyRejected)
+            {
+                float earlyValidationMilliseconds = earlyValidationStopwatch != null
+                    ? (float)earlyValidationStopwatch.Elapsed.TotalMilliseconds
+                    : 0f;
+                PlacementCandidate earlyAttempt = new(
+                    seed.Position,
+                    seed.Rotation,
+                    seed.SurfaceCollider,
+                    seed.SurfaceNormal,
+                    seed.VoxelLayer,
+                    seed.PlacementType);
+                OrientedBounds earlyBounds = new(
+                    seed.Position,
+                    AssetAttemptPlanner.Dimensions(asset),
+                    seed.Rotation);
+                profiler.RecordAssetAttempt(
+                    seed.PlacementType,
+                    false,
+                    RejectionReason.TooCloseToGenerated,
+                    earlyValidationMilliseconds);
+                profiler.RecordValidationStep(
+                    seed.PlacementType,
+                    ValidationProfileStep.PlannedSpacing,
+                    earlyValidationMilliseconds);
+                RecordRejectedCandidate(
+                    diagnostics,
+                    asset,
+                    GetObjectName,
+                    earlyAttempt,
+                    earlyBounds,
+                    RejectionReason.TooCloseToGenerated,
+                    earlyRelatedObjectName,
+                    profiler);
+                pruningReason = RejectionReason.TooCloseToGenerated;
+                return false;
+            }
+
+            earlyValidationStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
+            bool earlySceneSpacingRejected = PlacementValidator.TryRejectByGeneratedSceneSpacing(
+                seed,
+                asset,
+                context,
+                out earlyRelatedObjectName);
+            earlyValidationStopwatch?.Stop();
+
+            if (earlySceneSpacingRejected)
+            {
+                float earlyValidationMilliseconds = earlyValidationStopwatch != null
+                    ? (float)earlyValidationStopwatch.Elapsed.TotalMilliseconds
+                    : 0f;
+                PlacementCandidate earlyAttempt = new(
+                    seed.Position,
+                    seed.Rotation,
+                    seed.SurfaceCollider,
+                    seed.SurfaceNormal,
+                    seed.VoxelLayer,
+                    seed.PlacementType);
+                OrientedBounds earlyBounds = new(
+                    seed.Position,
+                    AssetAttemptPlanner.Dimensions(asset),
+                    seed.Rotation);
+                profiler.RecordAssetAttempt(
+                    seed.PlacementType,
+                    false,
+                    RejectionReason.TooCloseToGenerated,
+                    earlyValidationMilliseconds);
+                profiler.RecordValidationStep(
+                    seed.PlacementType,
+                    ValidationProfileStep.GeneratedSceneSpacing,
+                    earlyValidationMilliseconds);
+                RecordRejectedCandidate(
+                    diagnostics,
+                    asset,
+                    GetObjectName,
+                    earlyAttempt,
+                    earlyBounds,
+                    RejectionReason.TooCloseToGenerated,
+                    earlyRelatedObjectName,
+                    profiler);
+                pruningReason = RejectionReason.TooCloseToGenerated;
+                return false;
+            }
+
+            if (TryRejectInsideSpaceBeforeRotation(
+                    context,
+                    asset,
+                    seed,
+                    out RejectionReason earlyRejection,
+                    out OrientedBounds earlyRejectedBounds,
+                    out float earlyRejectionMilliseconds,
+                    profiler))
+            {
+                PlacementCandidate earlyAttempt = new(
+                    seed.Position,
+                    seed.Rotation,
+                    seed.SurfaceCollider,
+                    seed.SurfaceNormal,
+                    seed.VoxelLayer,
+                    seed.PlacementType);
+                profiler.RecordAssetAttempt(
+                    seed.PlacementType,
+                    false,
+                    earlyRejection,
+                    earlyRejectionMilliseconds);
+                RecordRejectedCandidate(
+                    diagnostics,
+                    asset,
+                    GetObjectName,
+                    earlyAttempt,
+                    earlyRejectedBounds,
+                    earlyRejection,
+                    string.Empty,
+                    profiler);
+                pruningReason = earlyRejection;
+                return false;
+            }
+
             int rotationCount = CandidateFactory.GetRotationAttemptCount(context, asset, seed.PlacementType);
             float yawBase = CandidateFactory.UsesRandomYaw(context, asset, seed.PlacementType)
                 ? context.Random.Range(0f, 360f)
@@ -246,6 +386,8 @@ namespace Genix.Placement
 
                 if (isValid)
                 {
+                    string objectName = GetObjectName();
+                    long diagnosticsStart = StartPlanningStep(profiler);
                     diagnostics.RecordCandidate(
                         asset.AssetName,
                         objectName,
@@ -254,18 +396,21 @@ namespace Genix.Placement
                         true,
                         RejectionReason.None);
                     diagnostics.RecordPlacement(asset, objectName, attempt);
+                    StopAndRecordPlanningStep(profiler, PlanningProfileStep.DiagnosticsRecording, diagnosticsStart);
                     candidate = attempt;
+                    resolvedObjectName = objectName;
                     return true;
                 }
 
-                diagnostics.RecordCandidate(
-                    asset.AssetName,
-                    objectName,
+                RecordRejectedCandidate(
+                    diagnostics,
+                    asset,
+                    GetObjectName,
                     attempt,
-                    bounds.ToLocalBounds(),
-                    false,
+                    bounds,
                     rejection,
-                    relatedObjectName);
+                    relatedObjectName,
+                    profiler);
 
                 if (pruningReason == RejectionReason.None)
                     pruningReason = rejection;
