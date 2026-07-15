@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using Genix.Assets;
 using Genix.Core;
+using Genix.Extensions;
+using Genix.Placement;
 using Genix.Sampling;
 using Genix.Styles;
 using UnityEngine;
@@ -29,11 +31,17 @@ namespace Genix.Diagnostics
         public string StopReason { get; set; }
 
         public int PlacedObjectCount => Placements.Count;
+        public int TestedCandidateCount { get; private set; }
+        public int AcceptedCandidateCount { get; private set; }
+        public int RejectedCandidateCount { get; private set; }
+        public bool HasCandidateOutcomeCounts => TestedCandidateCount > 0;
 
         public SamplingDiagnostics Sampler { get; } = new();
         public List<CandidateDiagnostic> Candidates { get; } = new();
         public List<PlacementDiagnostic> Placements { get; } = new();
         public List<TargetBudgetDiagnostic> TargetBudgets { get; } = new();
+
+        private readonly Dictionary<RejectionReason, int> _candidateRejectionCounts = new();
 
         public GenerationDiagnostics(string targetName, string styleName, StyleSettings styleSettings, GenerationMode generationMode, PlacementTarget placementTargets,
             TargetDistributionMode targetDistributionMode, TargetDistributionWeights targetDistributionWeights,
@@ -56,6 +64,60 @@ namespace Genix.Diagnostics
             BestEffort = bestEffort;
             RelativePlacement = relativePlacement ?? RelativePlacementSettings.Disabled;
             StopReason = string.Empty;
+        }
+
+        public void RecordCandidateOutcome(bool accepted, RejectionReason rejectionReason)
+        {
+            TestedCandidateCount++;
+
+            if (accepted)
+            {
+                AcceptedCandidateCount++;
+                return;
+            }
+
+            RejectedCandidateCount++;
+            _candidateRejectionCounts.TryGetValue(rejectionReason, out int count);
+            _candidateRejectionCounts[rejectionReason] = count + 1;
+        }
+
+        public string TopRejectionReason
+        {
+            get
+            {
+                Dictionary<RejectionReason, int> counts = HasCandidateOutcomeCounts
+                    ? new Dictionary<RejectionReason, int>(_candidateRejectionCounts)
+                    : new Dictionary<RejectionReason, int>();
+
+                if (!HasCandidateOutcomeCounts)
+                {
+                    foreach (CandidateDiagnostic candidate in Candidates)
+                    {
+                        if (candidate.Accepted)
+                            continue;
+
+                        counts.TryGetValue(candidate.RejectionReason, out int count);
+                        counts[candidate.RejectionReason] = count + 1;
+                    }
+                }
+
+                if (counts.Count == 0)
+                    return string.Empty;
+
+                RejectionReason topReason = RejectionReason.None;
+                int topCount = 0;
+
+                foreach (KeyValuePair<RejectionReason, int> entry in counts)
+                {
+                    if (entry.Value <= topCount)
+                        continue;
+
+                    topReason = entry.Key;
+                    topCount = entry.Value;
+                }
+
+                return $"{topReason.ToDisplayName()} ({topCount})";
+            }
         }
     }
 
