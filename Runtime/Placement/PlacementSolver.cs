@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
+using Genix.Profiling;
+using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Genix.Placement
 {
@@ -22,21 +24,23 @@ namespace Genix.Placement
         public static CandidatePool CreateCandidatePool(
             GenerationContext context,
             IDiagnosticsSink diagnostics = null,
-            PlacementTarget? targets = null)
+            PlacementTarget? targets = null,
+            IGenerationProfiler profiler = null)
         {
             diagnostics ??= NullDiagnosticsSink.Instance;
-            return new CandidatePool(CandidateSeedFactory.Create(context, diagnostics, targets));
+            profiler ??= NullGenerationProfiler.Instance;
+            return CandidateSeedFactory.CreatePool(context, diagnostics, targets, profiler);
         }
 
         public static Dictionary<PlacementType, CandidatePool> CreateCandidatePoolsByPlacementType(
             GenerationContext context,
             IDiagnosticsSink diagnostics = null,
-            PlacementTarget? targets = null)
+            PlacementTarget? targets = null,
+            IGenerationProfiler profiler = null)
         {
             diagnostics ??= NullDiagnosticsSink.Instance;
-            return CandidateSeedFactory.Create(context, diagnostics, targets)
-                .GroupBy(seed => seed.PlacementType)
-                .ToDictionary(group => group.Key, group => new CandidatePool(group.ToList()));
+            profiler ??= NullGenerationProfiler.Instance;
+            return CandidateSeedFactory.CreatePoolsByPlacementType(context, diagnostics, targets, profiler);
         }
 
         public static bool TryGetValidCandidate(
@@ -45,13 +49,27 @@ namespace Genix.Placement
             CandidatePool candidates,
             out PlacementCandidate candidate,
             IDiagnosticsSink diagnostics = null,
-            string generatedObjectName = "")
+            string generatedObjectName = "",
+            IGenerationProfiler profiler = null)
         {
             diagnostics ??= NullDiagnosticsSink.Instance;
+            profiler ??= NullGenerationProfiler.Instance;
 
-            while (candidates.TryTakeNext(out CandidateSeed seed))
+            while (true)
             {
-                diagnostics.RecordTestedCandidateSeed(seed.Position);
+                long iterationStart = StartPlanningStep(profiler);
+                bool hasSeed = candidates.TryTakeNext(out CandidateSeed seed);
+
+                if (hasSeed)
+                {
+                    diagnostics.RecordTestedCandidateSeed(seed.Position);
+                    profiler.RecordTestedSeed(seed.PlacementType);
+                }
+
+                StopAndRecordPlanningStep(profiler, PlanningProfileStep.CandidateIteration, iterationStart);
+
+                if (!hasSeed)
+                    break;
 
                 if (asset && asset.PlacementType != seed.PlacementType)
                     continue;
@@ -60,9 +78,12 @@ namespace Genix.Placement
                         context,
                         asset,
                         seed,
+                        null,
                         generatedObjectName,
                         diagnostics,
+                        profiler,
                         out candidate,
+                        out _,
                         out _))
                 {
                     return true;
@@ -81,9 +102,13 @@ namespace Genix.Placement
             out AssetDefinition selectedAsset,
             out PlacementCandidate candidate,
             out string generatedObjectName,
-            IDiagnosticsSink diagnostics = null)
+            IDiagnosticsSink diagnostics = null,
+            IGenerationProfiler profiler = null,
+            AssetAttemptPlanner.Catalog attemptCatalog = null,
+            List<AssetDefinition> remainingBuffer = null)
         {
             diagnostics ??= NullDiagnosticsSink.Instance;
+            profiler ??= NullGenerationProfiler.Instance;
             selectedAsset = null;
             candidate = default;
             generatedObjectName = string.Empty;
@@ -91,28 +116,56 @@ namespace Genix.Placement
             if (context == null || assets == null || assets.Count == 0 || candidates == null)
                 return false;
 
-            while (candidates.TryTakeNext(out CandidateSeed seed))
+            if (attemptCatalog == null)
             {
-                diagnostics.RecordTestedCandidateSeed(seed.Position);
-                List<AssetDefinition> remaining = AssetAttemptPlanner.CreateOrder(
-                    assets,
-                    seed.PlacementType,
-                    context.Random);
+                long catalogStart = StartPlanningStep(profiler);
+                attemptCatalog = AssetAttemptPlanner.CreateCatalog(assets);
+                StopAndRecordPlanningStep(profiler, PlanningProfileStep.AssetCatalog, catalogStart);
+            }
 
-                while (remaining.Count > 0)
+            List<AssetDefinition> remaining = remainingBuffer ?? new List<AssetDefinition>();
+            remaining.Clear();
+
+            while (true)
+            {
+                long iterationStart = StartPlanningStep(profiler);
+                bool hasSeed = candidates.TryTakeNext(out CandidateSeed seed);
+
+                if (hasSeed)
                 {
-                    AssetDefinition asset = remaining[0];
-                    remaining.RemoveAt(0);
-                    string objectName = createObjectName?.Invoke(asset) ?? asset.AssetName;
+                    diagnostics.RecordTestedCandidateSeed(seed.Position);
+                    profiler.RecordTestedSeed(seed.PlacementType);
+                }
+
+                StopAndRecordPlanningStep(profiler, PlanningProfileStep.CandidateIteration, iterationStart);
+
+                if (!hasSeed)
+                    break;
+
+                long orderStart = StartPlanningStep(profiler);
+                attemptCatalog.CreateOrder(
+                    seed.PlacementType,
+                    context.Random,
+                    remaining);
+                StopAndRecordPlanningStep(profiler, PlanningProfileStep.AssetOrder, orderStart);
+                int remainingIndex = 0;
+
+                while (remainingIndex < remaining.Count)
+                {
+                    AssetDefinition asset = remaining[remainingIndex];
+                    remainingIndex++;
 
                     if (TryEvaluateAsset(
                             context,
                             asset,
                             seed,
-                            objectName,
+                            createObjectName,
+                            string.Empty,
                             diagnostics,
+                            profiler,
                             out PlacementCandidate attempt,
-                            out RejectionReason rejection))
+                            out RejectionReason rejection,
+                            out string objectName))
                     {
                         selectedAsset = asset;
                         candidate = attempt;
@@ -120,11 +173,14 @@ namespace Genix.Placement
                         return true;
                     }
 
-                    AssetAttemptPlanner.PruneDominated(
+                    long pruningStart = StartPlanningStep(profiler);
+                    attemptCatalog.PruneDominated(
                         remaining,
+                        remainingIndex,
                         seed.PlacementType,
                         asset,
                         rejection);
+                    StopAndRecordPlanningStep(profiler, PlanningProfileStep.AssetPruning, pruningStart);
                 }
             }
 
@@ -135,13 +191,17 @@ namespace Genix.Placement
             GenerationContext context,
             AssetDefinition asset,
             CandidateSeed seed,
+            Func<AssetDefinition, string> createObjectName,
             string generatedObjectName,
             IDiagnosticsSink diagnostics,
+            IGenerationProfiler profiler,
             out PlacementCandidate candidate,
-            out RejectionReason pruningReason)
+            out RejectionReason pruningReason,
+            out string resolvedObjectName)
         {
             candidate = default;
             pruningReason = RejectionReason.None;
+            resolvedObjectName = string.Empty;
 
             if (!asset || !asset.Prefab)
                 return false;
@@ -156,22 +216,35 @@ namespace Genix.Placement
 
             for (int rotationIndex = 0; rotationIndex < rotationCount; rotationIndex++)
             {
+                long candidateBuildStart = StartPlanningStep(profiler);
                 PlacementCandidate attempt = CandidateFactory.Create(
                     seed,
                     context,
                     asset,
                     rotationIndex,
                     rotationCount,
-                    yawBase);
+                    yawBase,
+                    profiler);
                 OrientedBounds bounds = CandidateFactory.GetBounds(attempt, asset);
+                StopAndRecordPlanningStep(profiler, PlanningProfileStep.CandidateBuild, candidateBuildStart);
 
-                if (PlacementValidator.TryValidateCandidate(
+                Stopwatch validationStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
+                bool isValid = PlacementValidator.TryValidateCandidate(
                         attempt,
                         bounds,
                         context,
                         asset,
                         out RejectionReason rejection,
-                        out string relatedObjectName))
+                        out string relatedObjectName,
+                        profiler);
+                validationStopwatch?.Stop();
+                profiler.RecordAssetAttempt(
+                    seed.PlacementType,
+                    isValid,
+                    isValid ? RejectionReason.None : rejection,
+                    validationStopwatch != null ? (float)validationStopwatch.Elapsed.TotalMilliseconds : 0f);
+
+                if (isValid)
                 {
                     diagnostics.RecordCandidate(
                         asset.AssetName,
@@ -199,6 +272,38 @@ namespace Genix.Placement
             }
 
             return false;
+        }
+
+        private static long StartValidationStep(IGenerationProfiler profiler) =>
+            profiler is { IsEnabled: true } ? Stopwatch.GetTimestamp() : 0L;
+
+        private static float StopAndRecordValidationStep(
+            IGenerationProfiler profiler,
+            PlacementType placementType,
+            ValidationProfileStep step,
+            long startTimestamp)
+        {
+            if (profiler is not { IsEnabled: true } || startTimestamp <= 0L)
+                return 0f;
+
+            float milliseconds = (float)((Stopwatch.GetTimestamp() - startTimestamp) * 1000.0 / Stopwatch.Frequency);
+            profiler.RecordValidationStep(placementType, step, milliseconds);
+            return milliseconds;
+        }
+
+        private static long StartPlanningStep(IGenerationProfiler profiler) =>
+            profiler is { IsEnabled: true } ? Stopwatch.GetTimestamp() : 0L;
+
+        private static void StopAndRecordPlanningStep(
+            IGenerationProfiler profiler,
+            PlanningProfileStep step,
+            long startTimestamp)
+        {
+            if (profiler is not { IsEnabled: true } || startTimestamp <= 0L)
+                return;
+
+            float milliseconds = (float)((Stopwatch.GetTimestamp() - startTimestamp) * 1000.0 / Stopwatch.Frequency);
+            profiler.RecordPlanningStep(step, milliseconds);
         }
     }
 }
