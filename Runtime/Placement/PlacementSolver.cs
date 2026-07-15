@@ -274,6 +274,48 @@ namespace Genix.Placement
             return false;
         }
 
+        private static void RecordRejectedCandidate(
+            IDiagnosticsSink diagnostics,
+            AssetDefinition asset,
+            Func<string> objectName,
+            PlacementCandidate attempt,
+            OrientedBounds bounds,
+            RejectionReason rejection,
+            string relatedObjectName,
+            IGenerationProfiler profiler)
+        {
+            long diagnosticsStart = StartPlanningStep(profiler);
+            bool recordDetails = diagnostics.ShouldRecordCandidateDetails(false);
+            StopAndRecordPlanningStep(profiler, PlanningProfileStep.DiagnosticsRecording, diagnosticsStart);
+
+            if (recordDetails)
+            {
+                string resolvedObjectName = objectName();
+                diagnosticsStart = StartPlanningStep(profiler);
+                diagnostics.RecordCandidate(
+                    asset.AssetName,
+                    resolvedObjectName,
+                    attempt,
+                    bounds.ToLocalBounds(),
+                    false,
+                    rejection,
+                    relatedObjectName);
+                StopAndRecordPlanningStep(profiler, PlanningProfileStep.DiagnosticsRecording, diagnosticsStart);
+                return;
+            }
+
+            diagnosticsStart = StartPlanningStep(profiler);
+            diagnostics.RecordCandidate(
+                asset.AssetName,
+                string.Empty,
+                default,
+                default,
+                false,
+                rejection,
+                relatedObjectName);
+            StopAndRecordPlanningStep(profiler, PlanningProfileStep.DiagnosticsRecording, diagnosticsStart);
+        }
+
         private static bool TryRejectInsideSpaceBeforeRotation(
             GenerationContext context,
             AssetDefinition asset,
