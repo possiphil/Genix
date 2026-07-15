@@ -1,8 +1,11 @@
+using System;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Sampling;
 using Genix.Geometry;
+using Genix.Profiling;
 using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Genix.Placement
 {
@@ -29,7 +32,8 @@ namespace Genix.Placement
             GenerationContext context,
             AssetDefinition asset,
             out RejectionReason rejectionReason,
-            out string relatedObjectName)
+            out string relatedObjectName,
+            IGenerationProfiler profiler = null)
         {
             OrientedBounds orientedBounds = new(candidateBounds.center, candidateBounds.size, candidate.Rotation);
 
@@ -39,7 +43,8 @@ namespace Genix.Placement
                 context,
                 asset,
                 out rejectionReason,
-                out relatedObjectName);
+                out relatedObjectName,
+                profiler);
         }
 
         public static bool TryValidateCandidate(
@@ -48,73 +53,136 @@ namespace Genix.Placement
             GenerationContext context,
             AssetDefinition asset,
             out RejectionReason rejectionReason,
-            out string relatedObjectName)
+            out string relatedObjectName,
+            IGenerationProfiler profiler = null)
         {
             rejectionReason = RejectionReason.None;
             relatedObjectName = string.Empty;
             Bounds axisAlignedBounds = candidateBounds.ToAxisAlignedBounds();
             bool isWallPlacement = candidate.PlacementType == PlacementType.Wall;
             bool isInsideSpacePlacement = candidate.PlacementType == PlacementType.InsideSpace;
+            PlacementType placementType = candidate.PlacementType;
 
+            long stepStart = StartValidationStep(profiler);
             if (!FitsTargetHeight(axisAlignedBounds, context.TargetBounds))
             {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.Height, stepStart);
                 rejectionReason = RejectionReason.ExceedsTargetHeight;
                 return false;
             }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.Height, stepStart);
+
+            stepStart = StartValidationStep(profiler);
+            if (TryFindTooClosePlannedObject(axisAlignedBounds, context, out relatedObjectName))
+            {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.PlannedSpacing, stepStart);
+                rejectionReason = RejectionReason.TooCloseToGenerated;
+                return false;
+            }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.PlannedSpacing, stepStart);
+
+            stepStart = StartValidationStep(profiler);
+            if (!context.Area.ContainsPlacementVolume(candidateBounds))
+            {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.Volume, stepStart);
+                rejectionReason = RejectionReason.OutsideTargetVolume;
+                return false;
+            }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.Volume, stepStart);
+
+            stepStart = StartValidationStep(profiler);
+            if (!RelativeAnchorProvider.IsCandidateInRange(candidate, context, out relatedObjectName))
+            {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.Relative, stepStart);
+                rejectionReason = RejectionReason.OutsideRelativeRadius;
+                return false;
+            }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.Relative, stepStart);
+
+            stepStart = StartValidationStep(profiler);
+            if (TryFindOverlappingGeneratedObject(candidateBounds, context, out relatedObjectName))
+            {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.GeneratedOverlap, stepStart);
+                rejectionReason = RejectionReason.OverlapsGenerated;
+                return false;
+            }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.GeneratedOverlap, stepStart);
+
+            stepStart = StartValidationStep(profiler);
+            if (TryFindTooCloseGeneratedSceneObject(axisAlignedBounds, context, out relatedObjectName))
+            {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.GeneratedSceneSpacing, stepStart);
+                rejectionReason = RejectionReason.TooCloseToGenerated;
+                return false;
+            }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.GeneratedSceneSpacing, stepStart);
 
             if (!isWallPlacement && !isInsideSpacePlacement && asset)
             {
-                if (!context.Area.ContainsPlacementFootprint(candidate, asset))
+                stepStart = StartValidationStep(profiler);
+                if (!context.Area.ContainsPlacementFootprint(candidate, asset, profiler))
+                {
+                    RecordValidationStep(profiler, placementType, ValidationProfileStep.SurfaceFit, stepStart);
+                    rejectionReason = asset.SurfaceFitMode == SurfaceFitMode.Adaptive
+                        ? RejectionReason.InsufficientSurfaceSupport
+                        : RejectionReason.OutsideTargetArea;
+                    return false;
+                }
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.SurfaceFit, stepStart);
+            }
+            else if (!isWallPlacement && !isInsideSpacePlacement)
+            {
+                stepStart = StartValidationStep(profiler);
+                bool containsFootprint = context.Area.ContainsFootprint(axisAlignedBounds);
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.Footprint, stepStart);
+
+                if (!containsFootprint)
                 {
                     rejectionReason = RejectionReason.OutsideTargetArea;
                     return false;
                 }
             }
-            else if (!isWallPlacement && !isInsideSpacePlacement && !context.Area.ContainsFootprint(axisAlignedBounds))
-            {
-                rejectionReason = RejectionReason.OutsideTargetArea;
-                return false;
-            }
 
-            if (!context.Area.ContainsPlacementVolume(candidateBounds))
-            {
-                rejectionReason = RejectionReason.OutsideTargetVolume;
-                return false;
-            }
-
-            if (TryFindOverlappingGeneratedObject(candidateBounds, context, out relatedObjectName))
-            {
-                rejectionReason = RejectionReason.OverlapsGenerated;
-                return false;
-            }
-
+            stepStart = StartValidationStep(profiler);
             if (TryFindOverlappingFixedObject(candidate, candidateBounds, context, out relatedObjectName))
             {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.FixedOverlap, stepStart);
                 rejectionReason = RejectionReason.OverlapsFixed;
                 return false;
             }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.FixedOverlap, stepStart);
 
+            stepStart = StartValidationStep(profiler);
             if (TryFindTooCloseFixedObject(candidate, candidateBounds, context, out relatedObjectName))
             {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.FixedSpacing, stepStart);
                 rejectionReason = RejectionReason.TooCloseToFixed;
                 return false;
             }
-
-            if (TryFindTooCloseGeneratedObject(axisAlignedBounds, context, out relatedObjectName))
-            {
-                rejectionReason = RejectionReason.TooCloseToGenerated;
-                return false;
-            }
-
-            if (!RelativeAnchorProvider.IsCandidateInRange(candidate, context, out relatedObjectName))
-            {
-                rejectionReason = RejectionReason.OutsideRelativeRadius;
-                return false;
-            }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.FixedSpacing, stepStart);
 
             return true;
         }
 
+
+        private static long StartValidationStep(IGenerationProfiler profiler) =>
+            profiler is { IsEnabled: true } ? Stopwatch.GetTimestamp() : 0L;
+
+        private static void RecordValidationStep(
+            IGenerationProfiler profiler,
+            PlacementType placementType,
+            ValidationProfileStep step,
+            long startTimestamp)
+        {
+            if (profiler is not { IsEnabled: true } || startTimestamp <= 0L)
+                return;
+
+            float milliseconds = (float)((Stopwatch.GetTimestamp() - startTimestamp) * 1000.0 / Stopwatch.Frequency);
+            profiler.RecordValidationStep(
+                placementType,
+                step,
+                milliseconds);
+        }
         private static bool TryFindOverlappingFixedObject(
             PlacementCandidate candidate,
             OrientedBounds candidateBounds,
@@ -277,7 +345,7 @@ namespace Genix.Placement
             return false;
         }
 
-        private static bool TryFindTooCloseGeneratedObject(
+        private static bool TryFindTooClosePlannedObject(
             Bounds candidateBounds,
             GenerationContext context,
             out string relatedObjectName)
