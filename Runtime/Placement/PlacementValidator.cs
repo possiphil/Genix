@@ -11,6 +11,10 @@ namespace Genix.Placement
 {
     public static class PlacementValidator
     {
+        private const int InitialOverlapBufferSize = 64;
+
+        [ThreadStatic] private static Collider[] _overlapBuffer;
+
         public static bool IsValidCandidate(PlacementCandidate candidate, Bounds candidateBounds, GenerationContext context)
         {
             return TryValidateCandidate(candidate, candidateBounds, context, out _, out _);
@@ -164,6 +168,20 @@ namespace Genix.Placement
             return true;
         }
 
+        internal static bool TryRejectByPlannedSpacing(
+            CandidateSeed seed,
+            AssetDefinition asset,
+            GenerationContext context,
+            out string relatedObjectName)
+        {
+            relatedObjectName = string.Empty;
+
+            if (!asset || seed.PlacementType == PlacementType.Wall)
+                return false;
+
+            Bounds seedBounds = new(seed.Position, AssetAttemptPlanner.Dimensions(asset));
+            return TryFindTooClosePlannedObject(seedBounds, context, out relatedObjectName);
+        }
 
         internal static bool TryRejectByGeneratedSceneSpacing(
             CandidateSeed seed,
@@ -198,6 +216,7 @@ namespace Genix.Placement
                 step,
                 milliseconds);
         }
+
         private static bool TryFindOverlappingFixedObject(
             PlacementCandidate candidate,
             OrientedBounds candidateBounds,
@@ -208,15 +227,17 @@ namespace Genix.Placement
 
             OrientedBounds obstacleBounds = CreateObstacleBounds(candidate, candidateBounds);
 
-            Collider[] hits = Physics.OverlapBox(
-                obstacleBounds.Center,
-                obstacleBounds.Extents,
-                obstacleBounds.Rotation,
-                ~0,
-                QueryTriggerInteraction.Ignore);
+            if (!HasPotentialFixedObstacle(candidate, obstacleBounds, context))
+                return false;
 
-            foreach (Collider hit in hits)
+            int hitCount = OverlapBox(
+                obstacleBounds,
+                out Collider[] hits);
+
+            for (int i = 0; i < hitCount; i++)
             {
+                Collider hit = hits[i];
+
                 if (ShouldIgnoreFixedCollider(hit, candidate, context))
                     continue;
 
@@ -245,15 +266,17 @@ namespace Genix.Placement
 
             OrientedBounds obstacleBounds = CreateObstacleBounds(candidate, candidateBounds, minDistance);
 
-            Collider[] hits = Physics.OverlapBox(
-                obstacleBounds.Center,
-                obstacleBounds.Extents,
-                obstacleBounds.Rotation,
-                ~0,
-                QueryTriggerInteraction.Ignore);
+            if (!HasPotentialFixedObstacle(candidate, obstacleBounds, context))
+                return false;
 
-            foreach (Collider hit in hits)
+            int hitCount = OverlapBox(
+                obstacleBounds,
+                out Collider[] hits);
+
+            for (int i = 0; i < hitCount; i++)
             {
+                Collider hit = hits[i];
+
                 if (ShouldIgnoreFixedCollider(hit, candidate, context))
                     continue;
 
@@ -286,6 +309,39 @@ namespace Genix.Placement
             }
 
             return false;
+        }
+
+        private static int OverlapBox(
+            OrientedBounds bounds,
+            out Collider[] hits)
+        {
+            hits = GetOverlapBuffer();
+            int hitCount = Physics.OverlapBoxNonAlloc(
+                bounds.Center,
+                bounds.Extents,
+                hits,
+                bounds.Rotation,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+
+            if (hitCount < hits.Length)
+                return hitCount;
+
+            hits = Physics.OverlapBox(
+                bounds.Center,
+                bounds.Extents,
+                bounds.Rotation,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+            return hits.Length;
+        }
+
+        private static Collider[] GetOverlapBuffer()
+        {
+            if (_overlapBuffer == null || _overlapBuffer.Length == 0)
+                _overlapBuffer = new Collider[InitialOverlapBufferSize];
+
+            return _overlapBuffer;
         }
 
         private static OrientedBounds CreateObstacleBounds(
