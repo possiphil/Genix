@@ -371,42 +371,6 @@ namespace Genix.Placement.Providers
             return true;
         }
 
-        private static bool TryGetWallAtDistance(
-            WallSegment[] walls,
-            float perimeterDistance,
-            float perimeterLength,
-            out WallSegment wall,
-            out float wallDistance)
-        {
-            float remainingDistance = WrapDistance(perimeterDistance, perimeterLength);
-
-            foreach (WallSegment currentWall in walls)
-            {
-                if (remainingDistance <= currentWall.Length)
-                {
-                    wall = currentWall;
-                    wallDistance = remainingDistance;
-                    return true;
-                }
-
-                remainingDistance -= currentWall.Length;
-            }
-
-            wall = default;
-            wallDistance = 0f;
-            return false;
-        }
-
-        private static float GetPerimeterLength(WallSegment[] walls)
-        {
-            float length = 0f;
-
-            foreach (WallSegment wall in walls)
-                length += wall.Length;
-
-            return length;
-        }
-
         private static float WrapDistance(float distance, float length)
         {
             if (length <= 0f)
