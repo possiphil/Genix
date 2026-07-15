@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Extensions;
 using Genix.Placement.Providers;
+using Genix.Profiling;
 using Genix.Sampling;
 using UnityEngine;
 
@@ -14,7 +16,8 @@ namespace Genix.Placement
         public static List<CandidateSeed> Create(
             GenerationContext context,
             IDiagnosticsSink diagnostics,
-            PlacementTarget? targets)
+            PlacementTarget? targets,
+            IGenerationProfiler profiler = null)
         {
             string cacheKey = CreateCacheKey(context, targets);
 
@@ -39,9 +42,40 @@ namespace Genix.Placement
             return seeds;
         }
 
+        private static Dictionary<PlacementType, CandidatePool> CreateEagerPoolsByPlacementType(
+            GenerationContext context,
+            IDiagnosticsSink diagnostics,
+            PlacementTarget? targets,
+            IGenerationProfiler profiler)
+        {
+            List<CandidateSeed> seeds = Create(context, diagnostics, targets, profiler);
+            Dictionary<PlacementType, List<CandidateSeed>> groupedSeeds = new();
+
+            foreach (CandidateSeed seed in seeds)
+            {
+                if (!groupedSeeds.TryGetValue(seed.PlacementType, out List<CandidateSeed> group))
+                {
+                    group = new List<CandidateSeed>();
+                    groupedSeeds[seed.PlacementType] = group;
+                }
+
+                group.Add(seed);
+            }
+
+            Dictionary<PlacementType, CandidatePool> pools = new();
+
+            foreach (KeyValuePair<PlacementType, List<CandidateSeed>> entry in groupedSeeds)
+                pools[entry.Key] = new CandidatePool(entry.Value);
+
+            return pools;
+        }
+
         private static IEnumerable<ICandidateProvider> CreateProviders(
             GenerationContext context,
-            PlacementTarget? targets)
+            PlacementTarget? targets,
+            int requestedCount = -1,
+            int minimumCandidateCount = -1,
+            int candidateCount = -1)
         {
             if (context.GenerationMode != GenerationMode.TargetPlacement)
                 throw new ArgumentOutOfRangeException(
@@ -49,9 +83,70 @@ namespace Genix.Placement
                     context.GenerationMode,
                     $"Unsupported generation mode: {context.GenerationMode.ToDisplayName()}.");
 
-            yield return new PlacementTargetCandidateProvider(targets ?? context.PlacementTargets);
+            yield return new PlacementTargetCandidateProvider(
+                targets ?? context.PlacementTargets,
+                requestedCount,
+                minimumCandidateCount,
+                candidateCount);
         }
 
+
+        private static List<PlacementType> GetPlacementTypes(PlacementTarget targets)
+        {
+            List<PlacementType> result = new();
+
+            if ((targets & PlacementTarget.Floor) != 0)
+                result.Add(PlacementType.Floor);
+
+            if ((targets & PlacementTarget.Wall) != 0)
+                result.Add(PlacementType.Wall);
+
+            if ((targets & PlacementTarget.Ceiling) != 0)
+                result.Add(PlacementType.Ceiling);
+
+            if ((targets & PlacementTarget.InsideSpace) != 0)
+                result.Add(PlacementType.InsideSpace);
+
+            return result;
+        }
+
+        private static int GetRequestedObjectCount(
+            GenerationContext context,
+            PlacementType placementType,
+            IReadOnlyList<PlacementType> placementTypes)
+        {
+            if (placementTypes == null || placementTypes.Count <= 1)
+                return Mathf.Max(1, context.Count);
+
+            if (context.TargetDistributionMode != TargetDistributionMode.Weighted)
+                return Mathf.CeilToInt(context.Count / (float)placementTypes.Count);
+
+            int targetWeight = GetWeight(context, placementType);
+            int totalWeight = 0;
+
+            foreach (PlacementType type in placementTypes)
+                totalWeight += GetWeight(context, type);
+
+            if (targetWeight <= 0 || totalWeight <= 0)
+                return Mathf.CeilToInt(context.Count / (float)placementTypes.Count);
+
+            return Mathf.CeilToInt(context.Count * (targetWeight / (float)totalWeight));
+        }
+
+        private static int GetWeight(GenerationContext context, PlacementType placementType) =>
+            context.TargetDistributionMode == TargetDistributionMode.Weighted
+                ? context.TargetDistributionWeights.GetWeight(ToPlacementTarget(placementType))
+                : 1;
+
+        private static PlacementTarget ToPlacementTarget(PlacementType placementType) =>
+            placementType switch
+            {
+                PlacementType.Floor => PlacementTarget.Floor,
+                PlacementType.Wall => PlacementTarget.Wall,
+                PlacementType.Ceiling => PlacementTarget.Ceiling,
+                PlacementType.InsideSpace => PlacementTarget.InsideSpace,
+                _ => PlacementTarget.None
+            };
         private static string CreateCacheKey(GenerationContext context, PlacementTarget? targets)
         {
             if (context == null || !context.UseRandomSeed)
