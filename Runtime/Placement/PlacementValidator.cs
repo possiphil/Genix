@@ -249,7 +249,9 @@ namespace Genix.Placement
         {
             relatedObjectName = string.Empty;
 
-            foreach (PlannedObject plannedObject in context.Plan.Objects)
+            Bounds axisAlignedBounds = candidateBounds.ToAxisAlignedBounds();
+
+            foreach (PlannedObject plannedObject in context.Plan.Query(axisAlignedBounds))
             {
                 if (!candidateBounds.Intersects(plannedObject.Bounds))
                     continue;
@@ -258,15 +260,17 @@ namespace Genix.Placement
                 return true;
             }
 
-            foreach (Transform child in context.GeneratedParent)
+            SceneObjectIndex generatedSceneObjects = context.GeneratedSceneObjects;
+
+            if (generatedSceneObjects == null || generatedSceneObjects.Count == 0)
+                return false;
+
+            foreach (SceneObjectIndex.Entry sceneObject in generatedSceneObjects.Query(axisAlignedBounds))
             {
-                if (!BoundsUtility.TryGetRendererBounds(child, out Bounds objectBounds))
+                if (!BoundsOverlap(candidateBounds, sceneObject.Bounds))
                     continue;
 
-                if (!BoundsOverlap(candidateBounds, objectBounds))
-                    continue;
-
-                relatedObjectName = child.name;
+                relatedObjectName = sceneObject.ObjectName;
                 return true;
             }
 
@@ -288,11 +292,11 @@ namespace Genix.Placement
             if (minDistance <= 0f)
                 return false;
 
-            foreach (PlannedObject plannedObject in context.Plan.Objects)
+            foreach (PlannedObject plannedObject in context.Plan.QueryHorizontalSpacing(candidateBounds, minDistance))
             {
                 if (!IsCloserThanMinDistance(
-                        candidateBounds,
-                        plannedObject.Bounds.ToAxisAlignedBounds(),
+                        candidateBounds.center,
+                        plannedObject.Bounds.Center,
                         minDistance))
                 {
                     continue;
@@ -302,27 +306,85 @@ namespace Genix.Placement
                 return true;
             }
 
-            foreach (Transform child in context.GeneratedParent)
+            return false;
+        }
+
+        private static bool TryFindTooCloseGeneratedSceneObject(
+            Bounds candidateBounds,
+            GenerationContext context,
+            out string relatedObjectName)
+        {
+            relatedObjectName = string.Empty;
+
+            if (context.StyleSettings.algorithm != SamplingAlgorithm.BridsonPoissonDisk)
+                return false;
+
+            float minDistance = context.StyleSettings.poisson.minDistance;
+
+            if (minDistance <= 0f)
+                return false;
+
+            SceneObjectIndex generatedSceneObjects = context.GeneratedSceneObjects;
+
+            if (generatedSceneObjects == null || generatedSceneObjects.Count == 0)
+                return false;
+
+            Bounds verticalBounds = generatedSceneObjects.HasBounds
+                ? generatedSceneObjects.Bounds
+                : context.TargetBounds;
+            Bounds queryBounds = CreateHorizontalSpacingQueryBounds(
+                candidateBounds,
+                minDistance,
+                verticalBounds);
+
+            foreach (SceneObjectIndex.Entry sceneObject in generatedSceneObjects.Query(queryBounds))
             {
-                if (!BoundsUtility.TryGetRendererBounds(child, out Bounds objectBounds))
+                if (!IsCloserThanMinDistance(candidateBounds, sceneObject.Bounds, minDistance))
                     continue;
 
-                if (!IsCloserThanMinDistance(candidateBounds, objectBounds, minDistance))
-                    continue;
-
-                relatedObjectName = child.name;
+                relatedObjectName = sceneObject.ObjectName;
                 return true;
             }
 
             return false;
         }
 
+        private static Bounds CreateHorizontalSpacingQueryBounds(
+            Bounds candidateBounds,
+            float minDistance,
+            Bounds verticalBounds)
+        {
+            float expansion = minDistance * 2f;
+            Vector3 min = candidateBounds.min;
+            Vector3 max = candidateBounds.max;
+
+            min.x -= expansion;
+            min.z -= expansion;
+            max.x += expansion;
+            max.z += expansion;
+
+            if (verticalBounds.size.y > 0f)
+            {
+                min.y = Mathf.Min(min.y, verticalBounds.min.y);
+                max.y = Mathf.Max(max.y, verticalBounds.max.y);
+            }
+
+            Bounds queryBounds = default;
+            queryBounds.SetMinMax(min, max);
+            return queryBounds;
+        }
+
         private static bool IsCloserThanMinDistance(Bounds a, Bounds b, float minDistance)
+        {
+            return IsCloserThanMinDistance(a.center, b.center, minDistance);
+        }
+
+        private static bool IsCloserThanMinDistance(Vector3 a, Vector3 b, float minDistance)
         {
             float minDistanceSquared = minDistance * minDistance;
 
-            float dx = a.center.x - b.center.x;
-            float dz = a.center.z - b.center.z;
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
 
             return dx * dx + dz * dz < minDistanceSquared;
         }
