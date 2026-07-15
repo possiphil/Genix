@@ -165,6 +165,21 @@ namespace Genix.Placement
         }
 
 
+        internal static bool TryRejectByGeneratedSceneSpacing(
+            CandidateSeed seed,
+            AssetDefinition asset,
+            GenerationContext context,
+            out string relatedObjectName)
+        {
+            relatedObjectName = string.Empty;
+
+            if (!asset || seed.PlacementType == PlacementType.Wall)
+                return false;
+
+            Bounds seedBounds = new(seed.Position, AssetAttemptPlanner.Dimensions(asset));
+            return TryFindTooCloseGeneratedSceneObject(seedBounds, context, out relatedObjectName);
+        }
+
         private static long StartValidationStep(IGenerationProfiler profiler) =>
             profiler is { IsEnabled: true } ? Stopwatch.GetTimestamp() : 0L;
 
@@ -244,6 +259,30 @@ namespace Genix.Placement
 
                 relatedObjectName = hit.name;
                 return true;
+            }
+
+            return false;
+        }
+
+        private static bool HasPotentialFixedObstacle(
+            PlacementCandidate candidate,
+            OrientedBounds obstacleBounds,
+            GenerationContext context)
+        {
+            SceneObjectIndex fixedObjects = context.FixedSceneObjects;
+
+            if (fixedObjects == null || fixedObjects.Count == 0)
+                return false;
+
+            Bounds queryBounds = obstacleBounds.ToAxisAlignedBounds();
+
+            foreach (SceneObjectIndex.Entry entry in fixedObjects.Query(queryBounds))
+            {
+                if (!entry.Collider || entry.Collider == candidate.SurfaceCollider)
+                    continue;
+
+                if (entry.Bounds.Intersects(queryBounds))
+                    return true;
             }
 
             return false;
