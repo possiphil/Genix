@@ -18,6 +18,90 @@ namespace Genix.Placement
         private const int LazyMinimumBatchCandidateCount = 64;
         private const int LazyMaxBatchCount = 64;
 
+        public static CandidatePool CreatePool(
+            GenerationContext context,
+            IDiagnosticsSink diagnostics,
+            PlacementTarget? targets,
+            IGenerationProfiler profiler = null)
+        {
+            diagnostics ??= NullDiagnosticsSink.Instance;
+            profiler ??= NullGenerationProfiler.Instance;
+
+            if (!ShouldUseLazy(context))
+                return new CandidatePool(Create(context, diagnostics, targets, profiler));
+
+            string cacheKey = CreateCacheKey(context, targets);
+
+            if (CandidateSeedCache.TryGet(cacheKey, out _))
+                return new CandidatePool(Create(context, diagnostics, targets, profiler));
+
+            profiler.RecordCandidateCacheHit(false);
+            int requestedCount = Mathf.Max(1, context.Count);
+            int minimumCandidateCount = GetMinimumCandidateCount(context, requestedCount);
+            int batchCandidateCount = GetLazyBatchCandidateCount(requestedCount);
+            int maxBatchCount = GetLazyMaxBatchCount(context, requestedCount, batchCandidateCount);
+            IReadOnlyList<ICandidateProvider> providers = CreateProviderList(
+                context,
+                targets,
+                requestedCount,
+                minimumCandidateCount,
+                batchCandidateCount);
+
+            return new CandidatePool(
+                () => CreateLazyBatch(
+                    context,
+                    diagnostics,
+                    providers,
+                    profiler,
+                    requestedCount),
+                maxBatchCount);
+        }
+
+        public static Dictionary<PlacementType, CandidatePool> CreatePoolsByPlacementType(
+            GenerationContext context,
+            IDiagnosticsSink diagnostics,
+            PlacementTarget? targets,
+            IGenerationProfiler profiler = null)
+        {
+            diagnostics ??= NullDiagnosticsSink.Instance;
+            profiler ??= NullGenerationProfiler.Instance;
+
+            if (!ShouldUseLazy(context))
+                return CreateEagerPoolsByPlacementType(context, diagnostics, targets, profiler);
+
+            PlacementTarget selectedTargets = (targets ?? context.PlacementTargets) & PlacementTarget.All;
+            List<PlacementType> placementTypes = GetPlacementTypes(selectedTargets);
+            Dictionary<PlacementType, CandidatePool> pools = new();
+
+            profiler.RecordCandidateCacheHit(false);
+
+            foreach (PlacementType placementType in placementTypes)
+            {
+                PlacementTarget target = ToPlacementTarget(placementType);
+                int requestedCount = GetRequestedObjectCount(context, placementType, placementTypes);
+                int minimumCandidateCount = GetMinimumCandidateCount(context, requestedCount);
+                int batchCandidateCount = GetLazyBatchCandidateCount(requestedCount);
+                int maxBatchCount = GetLazyMaxBatchCount(context, requestedCount, batchCandidateCount);
+                IReadOnlyList<ICandidateProvider> providers = CreateProviderList(
+                    context,
+                    target,
+                    requestedCount,
+                    minimumCandidateCount,
+                    batchCandidateCount);
+
+                pools[placementType] = new CandidatePool(
+                    () => CreateLazyBatch(
+                        context,
+                        diagnostics,
+                        providers,
+                        profiler,
+                        requestedCount),
+                    maxBatchCount);
+            }
+
+            return pools;
+        }
+
         public static List<CandidateSeed> Create(
             GenerationContext context,
             IDiagnosticsSink diagnostics,
@@ -80,6 +164,27 @@ namespace Genix.Placement
                 pools[entry.Key] = new CandidatePool(entry.Value);
 
             return pools;
+        }
+
+        private static List<CandidateSeed> CreateLazyBatch(
+            GenerationContext context,
+            IDiagnosticsSink diagnostics,
+            IReadOnlyList<ICandidateProvider> providers,
+            IGenerationProfiler profiler,
+            int requestedCount)
+        {
+            Stopwatch stopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
+            List<CandidateSeed> seeds = new();
+
+            foreach (ICandidateProvider provider in providers)
+                seeds.AddRange(provider.CreateCandidateSeeds(context, diagnostics, profiler));
+
+            if (context.StyleSettings.algorithm is SamplingAlgorithm.Grid or SamplingAlgorithm.JitteredGrid)
+                context.Random.Shuffle(seeds);
+
+            diagnostics.RecordCandidatePool(requestedCount, seeds);
+            profiler.AddPhaseTime(GenerationProfilePhase.CandidateGeneration, StopAndReadMilliseconds(stopwatch));
+            return seeds;
         }
 
         private static IReadOnlyList<ICandidateProvider> CreateProviderList(
@@ -152,6 +257,36 @@ namespace Genix.Placement
                 candidateCount);
         }
 
+        private static bool ShouldUseLazy(GenerationContext context) =>
+            context != null &&
+            context.StyleSettings.algorithm is SamplingAlgorithm.Random or SamplingAlgorithm.BridsonPoissonDisk;
+
+        private static int GetLazyBatchCandidateCount(int requestedCount) =>
+            Mathf.Max(
+                LazyMinimumBatchCandidateCount,
+                Mathf.Max(1, requestedCount) * LazyBatchCandidateMultiplier);
+
+        private static int GetLazyMaxBatchCount(
+            GenerationContext context,
+            int requestedCount,
+            int batchCandidateCount)
+        {
+            int fullCandidateCount = Mathf.Max(
+                Mathf.Max(1, requestedCount),
+                Mathf.Max(1, requestedCount) * context.StyleSettings.candidates.multiplier,
+                GetMinimumCandidateCount(context, requestedCount));
+
+            return Mathf.Clamp(
+                Mathf.CeilToInt(fullCandidateCount / (float)Mathf.Max(1, batchCandidateCount)),
+                1,
+                LazyMaxBatchCount);
+        }
+
+        private static int GetMinimumCandidateCount(GenerationContext context, int requestedCount)
+        {
+            int rootCount = Mathf.Max(1, context.Count);
+            return Mathf.CeilToInt(context.StyleSettings.candidates.minimumCount * (requestedCount / (float)rootCount));
+        }
 
         private static List<PlacementType> GetPlacementTypes(PlacementTarget targets)
         {
@@ -209,6 +344,7 @@ namespace Genix.Placement
                 PlacementType.InsideSpace => PlacementTarget.InsideSpace,
                 _ => PlacementTarget.None
             };
+
         private static string CreateCacheKey(GenerationContext context, PlacementTarget? targets)
         {
             if (context == null || !context.UseRandomSeed)
