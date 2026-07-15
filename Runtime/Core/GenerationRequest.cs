@@ -23,6 +23,7 @@ namespace Genix.Core
         public bool UseRandomSeed { get; }
         public int RandomSeed { get; }
         public bool BestEffort { get; }
+        public bool DetailedDiagnostics { get; }
 
         public GenerationRequest(
             IAreaSource areaSource,
