@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Editor.Generation;
 using Genix.Editor.Windows;
 using Genix.Core;
 using Genix.Diagnostics;
@@ -54,10 +55,10 @@ namespace Genix.Editor.Diagnostics
             DrawStat("Run ID", ShortenRunId(diagnostics.RunId));
             DrawStat("Target", diagnostics.TargetName);
             DrawStat("Mode", diagnostics.GenerationMode.ToDisplayName());
+            DrawStat("Performance", diagnostics.PerformanceMode.ToDisplayName());
             DrawStat("Best Effort", diagnostics.BestEffort ? "Enabled" : "Disabled");
-
-            if (diagnostics.UseRandomSeed)
-                DrawStat("Seed", diagnostics.RandomSeed.ToString());
+            DrawStat("Run Type", diagnostics.DryRun ? "Preview Run" : "Generation");
+            DrawStat("Seed", diagnostics.RandomSeed.ToString());
 
             if (diagnostics.RelativePlacement.IsEnabled)
             {
@@ -83,12 +84,15 @@ namespace Genix.Editor.Diagnostics
 
             DrawStat("Requested Objects", diagnostics.RequestedObjectCount.ToString());
 
-            _showPlacedObjects = DrawFoldoutStat(_showPlacedObjects, "Placed Objects", diagnostics.PlacedObjectCount.ToString());
+            string placementLabel = diagnostics.DryRun ? "Planned Objects" : "Placed Objects";
+            _showPlacedObjects = DrawFoldoutStat(_showPlacedObjects, placementLabel, diagnostics.PlacedObjectCount.ToString());
 
             if (_showPlacedObjects)
                 DrawPlacedObjectSummary(diagnostics);
 
-            int rejectedAttemptCount = diagnostics.Candidates.Count(candidate => !candidate.Accepted);
+            int rejectedAttemptCount = diagnostics.HasCandidateOutcomeCounts
+                ? diagnostics.RejectedCandidateCount
+                : diagnostics.Candidates.Count(candidate => !candidate.Accepted);
 
             _showRejectedObjects = DrawFoldoutStat(_showRejectedObjects, "Rejected Attempts", rejectedAttemptCount.ToString());
 
@@ -407,11 +411,17 @@ namespace Genix.Editor.Diagnostics
                 if (GUILayout.Button("Save Summary"))
                     DiagnosticsReportSaver.SaveSummary(DiagnosticsStore.LastDiagnostics);
 
-                if (GUILayout.Button("Save Detailed"))
-                    DiagnosticsReportSaver.SaveDetailed(DiagnosticsStore.LastDiagnostics);
+                using (new EditorGUI.DisabledScope(DiagnosticsStore.LastDiagnostics?.CaptureMode != DiagnosticsMode.Detailed))
+                {
+                    if (GUILayout.Button("Save Detailed"))
+                        DiagnosticsReportSaver.SaveDetailed(DiagnosticsStore.LastDiagnostics);
+                }
 
                 if (GUILayout.Button("Clear"))
+                {
+                    GenerationWorkflow.ClearPreviewPlan();
                     DiagnosticsStore.Clear();
+                }
 
                 EditorGUI.EndDisabledGroup();
 
