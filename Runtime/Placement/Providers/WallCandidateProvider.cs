@@ -312,8 +312,10 @@ namespace Genix.Placement.Providers
 
             for (int i = 0; i < targetCount; i++)
             {
-                float distance = context.Random.Range(0f, perimeterLength);
-                TryAddPoissonDistance(distances, distance, minDistance, perimeterLength);
+                float jitter = jitterRadius > 0f
+                    ? context.Random.Range(-jitterRadius, jitterRadius)
+                    : 0f;
+                distances.Add(WrapDistance(offset + step * i + jitter, perimeterLength));
             }
 
             context.Random.Shuffle(distances);
@@ -332,43 +334,6 @@ namespace Genix.Placement.Providers
 
             for (int i = 0; i < targetCount && distances.Count < targetCount; i++)
                 distances.Add(WrapDistance(step * i + step / 2f, perimeterLength));
-        }
-
-        private static void AddPoissonFallbackDistances(
-            List<float> distances,
-            int targetCount,
-            float minDistance,
-            float perimeterLength)
-        {
-            if (distances.Count >= targetCount)
-                return;
-
-            float step = perimeterLength / targetCount;
-
-            for (int i = 0; i < targetCount && distances.Count < targetCount; i++)
-            {
-                float distance = WrapDistance(step * i, perimeterLength);
-                TryAddPoissonDistance(distances, distance, minDistance, perimeterLength);
-            }
-        }
-
-        private static bool TryAddPoissonDistance(
-            List<float> distances,
-            float distance,
-            float minDistance,
-            float perimeterLength)
-        {
-            foreach (float existingDistance in distances)
-            {
-                float delta = Mathf.Abs(distance - existingDistance);
-                float circularDelta = Mathf.Min(delta, perimeterLength - delta);
-
-                if (circularDelta < minDistance)
-                    return false;
-            }
-
-            distances.Add(WrapDistance(distance, perimeterLength));
-            return true;
         }
 
         private static float WrapDistance(float distance, float length)
