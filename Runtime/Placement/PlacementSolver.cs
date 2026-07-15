@@ -274,6 +274,60 @@ namespace Genix.Placement
             return false;
         }
 
+        private static bool TryRejectInsideSpaceBeforeRotation(
+            GenerationContext context,
+            AssetDefinition asset,
+            CandidateSeed seed,
+            out RejectionReason rejection,
+            out OrientedBounds bounds,
+            out float validationMilliseconds,
+            IGenerationProfiler profiler)
+        {
+            rejection = RejectionReason.None;
+            validationMilliseconds = 0f;
+            Vector3 dimensions = AssetAttemptPlanner.Dimensions(asset);
+            bounds = new OrientedBounds(seed.Position, dimensions, seed.Rotation);
+
+            if (seed.PlacementType != PlacementType.InsideSpace ||
+                asset.RandomPitchRotation ||
+                asset.RandomRollRotation)
+            {
+                return false;
+            }
+
+            long stepStart = StartValidationStep(profiler);
+            Bounds axisAlignedBounds = new(seed.Position, dimensions);
+
+            if (!FitsTargetHeight(axisAlignedBounds, context.TargetBounds))
+            {
+                validationMilliseconds = StopAndRecordValidationStep(
+                    profiler,
+                    seed.PlacementType,
+                    ValidationProfileStep.Height,
+                    stepStart);
+                rejection = RejectionReason.ExceedsTargetHeight;
+                return true;
+            }
+
+            if (asset.RandomYawRotation)
+                return false;
+
+            stepStart = StartValidationStep(profiler);
+
+            if (!context.Area.ContainsPlacementVolume(bounds))
+            {
+                validationMilliseconds = StopAndRecordValidationStep(
+                    profiler,
+                    seed.PlacementType,
+                    ValidationProfileStep.Volume,
+                    stepStart);
+                rejection = RejectionReason.OutsideTargetVolume;
+                return true;
+            }
+
+            return false;
+        }
+
         private static long StartValidationStep(IGenerationProfiler profiler) =>
             profiler is { IsEnabled: true } ? Stopwatch.GetTimestamp() : 0L;
 
@@ -304,6 +358,12 @@ namespace Genix.Placement
 
             float milliseconds = (float)((Stopwatch.GetTimestamp() - startTimestamp) * 1000.0 / Stopwatch.Frequency);
             profiler.RecordPlanningStep(step, milliseconds);
+        }
+
+        private static bool FitsTargetHeight(Bounds candidateBounds, Bounds targetBounds)
+        {
+            return candidateBounds.min.y >= targetBounds.min.y &&
+                   candidateBounds.max.y <= targetBounds.max.y;
         }
     }
 }
