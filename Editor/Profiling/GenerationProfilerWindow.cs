@@ -224,6 +224,29 @@ namespace Genix.Editor.Profiling
             }
         }
 
+        private static void DrawPlanningBreakdown(IEnumerable<PlanningStepView> steps)
+        {
+            List<PlanningStepView> entries = (steps ?? Enumerable.Empty<PlanningStepView>())
+                .Where(entry => entry.Calls > 0 || entry.Milliseconds > 0f)
+                .OrderByDescending(entry => entry.Milliseconds)
+                .ToList();
+
+            if (entries.Count == 0)
+                return;
+
+            EditorGUILayout.Space(2f);
+            EditorGUILayout.LabelField("Planning Breakdown", EditorStyles.boldLabel);
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                foreach (PlanningStepView entry in entries)
+                {
+                    string value = $"{FormatMilliseconds(entry.Milliseconds)} ({entry.Calls} calls, avg {FormatAverageMilliseconds(entry.Milliseconds, entry.Calls)})";
+                    DrawStat(entry.Step, value);
+                }
+            }
+        }
+
         private static string GetReportListTitle(GenerationProfileReport report)
         {
             string createdAt = string.IsNullOrWhiteSpace(report.CreatedAt) ? "Unknown Time" : report.CreatedAt;
@@ -335,12 +358,52 @@ namespace Genix.Editor.Profiling
             return profile.CandidateCacheHit ? "Cache" : "Generated";
         }
 
+        private static string FormatPlanningStep(PlanningProfileStep step) =>
+            step switch
+            {
+                PlanningProfileStep.UsableTargetSelection => "Usable Target Selection",
+                PlanningProfileStep.TargetSelection => "Target Selection",
+                PlanningProfileStep.AssetCatalog => "Asset Catalog",
+                PlanningProfileStep.AssetOrder => "Asset Order",
+                PlanningProfileStep.AssetPruning => "Asset Pruning",
+                PlanningProfileStep.CandidateIteration => "Candidate Iteration",
+                PlanningProfileStep.CandidateBuild => "Candidate Build",
+                PlanningProfileStep.CandidateValidation => "Candidate Validation",
+                PlanningProfileStep.DiagnosticsRecording => "Diagnostics Recording",
+                PlanningProfileStep.ObjectNaming => "Object Naming",
+                PlanningProfileStep.PlanRecording => "Plan Recording",
+                PlanningProfileStep.TargetBudgetRecording => "Target Budget Recording",
+                _ => step.ToString()
+            };
+
+        private static string FormatPlanningStep(string step)
+        {
+            if (System.Enum.TryParse(step, out PlanningProfileStep parsed))
+                return FormatPlanningStep(parsed);
+
+            return string.IsNullOrWhiteSpace(step) ? "Unknown" : step;
+        }
+
         private static string ShortenRunId(string runId)
         {
             if (string.IsNullOrEmpty(runId))
                 return "-";
 
             return runId.Length <= 8 ? runId : runId.Substring(0, 8);
+        }
+
+        private readonly struct PlanningStepView
+        {
+            public string Step { get; }
+            public float Milliseconds { get; }
+            public int Calls { get; }
+
+            public PlanningStepView(string step, float milliseconds, int calls)
+            {
+                Step = step;
+                Milliseconds = milliseconds;
+                Calls = calls;
+            }
         }
 
         private readonly struct ProfileRuntimeView
