@@ -59,6 +59,53 @@ namespace Genix.Editor.Generation
             PreviewInternal(request);
         }
 
+        public static bool ApplyPreview()
+        {
+            if (!HasPreviewPlan)
+            {
+                Debug.LogWarning("No Genix preview run is available to apply. Run Preview Run first.");
+                return false;
+            }
+
+            PreviewPlan preview = _lastPreviewPlan;
+
+            if (preview.AreaSource == null || !preview.AreaSource.ParentTransform)
+            {
+                ClearPreviewPlan();
+                Debug.LogWarning("The last Genix preview can no longer be applied because its target area is no longer available.");
+                return false;
+            }
+
+            bool applied = false;
+            string applyError = string.Empty;
+
+            UndoStep.ExecuteAsSingleStep(ApplyPreviewUndoName, () =>
+            {
+                bool parentExisted = GeneratedHierarchy.TryGet(preview.AreaSource, out _);
+                Transform generatedParent = GeneratedHierarchy.GetOrCreate(preview.AreaSource);
+
+                if (!SceneGenerationService.Apply(preview.Plan, generatedParent, out applyError))
+                {
+                    SceneGenerationService.RemoveEmptyParent(generatedParent, parentExisted);
+                    return;
+                }
+
+                applied = true;
+            });
+
+            if (!applied)
+            {
+                if (!string.IsNullOrWhiteSpace(applyError))
+                    Debug.LogWarning(applyError);
+
+                return false;
+            }
+
+            ClearPreviewPlan();
+            Debug.Log($"Applied Genix preview run: generated {preview.Count} objects for '{preview.TargetName}'.");
+            return true;
+        }
+
         public static void Clear(IAreaSource areaSource)
         {
             if (areaSource == null || !areaSource.ParentTransform)
