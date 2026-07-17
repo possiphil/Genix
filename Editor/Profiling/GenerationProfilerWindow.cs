@@ -1,0 +1,376 @@
+using System.Collections.Generic;
+using System.Linq;
+using Genix.Placement;
+using Genix.Profiling;
+using UnityEditor;
+using UnityEngine;
+
+namespace Genix.Editor.Profiling
+{
+    public sealed class GenerationProfilerWindow : EditorWindow
+    {
+        private const float SavedListHeight = 180f;
+
+        private GenerationProfileReport _selectedReport;
+        private Vector2 _currentScroll;
+        private Vector2 _savedListScroll;
+        private Vector2 _savedDetailsScroll;
+
+        [MenuItem("Tools/Genix/Performance Profiler", false, 30)]
+        public static void Open()
+        {
+            GenerationProfilerWindow window = GetWindow<GenerationProfilerWindow>("Genix Profiler");
+            window.Show();
+            window.Focus();
+        }
+
+        private void OnEnable()
+        {
+            GenerationProfilerService.Changed += Repaint;
+            GenerationProfileCatalogService.Refresh();
+        }
+
+        private void OnDisable()
+        {
+            GenerationProfilerService.Changed -= Repaint;
+        }
+
+        private void DrawSavedProfileListItem(GenerationProfileReport report)
+        {
+            bool selected = report == _selectedReport;
+            GUIStyle style = selected ? EditorStyles.helpBox : GUIStyle.none;
+
+            using (new EditorGUILayout.VerticalScope(style))
+            {
+                if (GUILayout.Button(GetReportListTitle(report), EditorStyles.boldLabel))
+                    SelectReport(report);
+
+                EditorGUILayout.LabelField(GetReportListInfo(report), EditorStyles.miniLabel);
+            }
+        }
+
+        private void SelectReport(GenerationProfileReport report)
+        {
+            _selectedReport = report;
+            Selection.activeObject = report;
+        }
+
+        private void DeleteSelectedReport()
+        {
+            if (!_selectedReport)
+                return;
+
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Delete Profile",
+                "Delete the selected profile report?\n\nThis cannot be undone.",
+                "Delete",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            GenerationProfileReport report = _selectedReport;
+            _selectedReport = null;
+            GenerationProfileCatalogService.DeleteReport(report);
+            Repaint();
+        }
+
+        private void ClearSavedProfiles()
+        {
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Clear Saved Profiles",
+                "Delete all saved profile reports?\n\nThis cannot be undone.",
+                "Clear",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            _selectedReport = null;
+            GenerationProfileCatalogService.Clear();
+            Repaint();
+        }
+
+        private static void DrawRunSummary(GenerationProfile profile)
+        {
+            DrawRunSummary(
+                profile.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
+                profile.RunId,
+                profile.TargetName,
+                profile.RunType,
+                profile.GenerationMode,
+                profile.PerformanceMode,
+                profile.PlacementTargets,
+                profile.DistributionMode,
+                profile.StyleName,
+                profile.SamplingAlgorithm,
+                profile.RequestedObjectCount,
+                profile.PlacedObjectCount,
+                profile.RandomSeed,
+                GetCandidateSource(profile),
+                profile.StopReason);
+        }
+
+        private static void DrawRunSummary(GenerationProfileReport report)
+        {
+            DrawRunSummary(
+                report.CreatedAt,
+                report.RunId,
+                report.TargetName,
+                report.RunType,
+                report.GenerationMode,
+                report.PerformanceMode,
+                report.PlacementTargets,
+                report.DistributionMode,
+                report.StyleName,
+                report.SamplingAlgorithm,
+                report.RequestedObjectCount,
+                report.PlacedObjectCount,
+                report.RandomSeed,
+                report.CandidateSource,
+                report.StopReason);
+        }
+
+        private static void DrawRunSummary(
+            string createdAt,
+            string runId,
+            string targetName,
+            string runType,
+            string generationMode,
+            string performanceMode,
+            string placementTargets,
+            string distributionMode,
+            string styleName,
+            string samplingAlgorithm,
+            int requestedObjectCount,
+            int placedObjectCount,
+            int randomSeed,
+            string candidateSource,
+            string stopReason)
+        {
+            EditorGUILayout.Space(4f);
+            EditorGUILayout.LabelField("Run", EditorStyles.boldLabel);
+            DrawStat("Created", createdAt);
+            DrawStat("Run ID", ShortenRunId(runId));
+            DrawStat("Target", targetName);
+            DrawStat("Run Type", runType);
+            DrawStat("Mode", generationMode);
+            DrawStat("Performance", performanceMode);
+            DrawStat("Targets", placementTargets);
+            DrawStat("Distribution", distributionMode);
+            DrawStat("Style", styleName);
+            DrawStat("Sampling", samplingAlgorithm);
+            DrawStat("Requested", requestedObjectCount.ToString());
+            DrawStat("Placed/Planned", placedObjectCount.ToString());
+            DrawStat("Seed", randomSeed.ToString());
+            DrawStat("Candidate Source", candidateSource);
+
+            if (!string.IsNullOrWhiteSpace(stopReason))
+                EditorGUILayout.HelpBox(stopReason, MessageType.Warning);
+        }
+
+        private static void DrawPhaseSummary(System.Func<GenerationProfilePhase, float> getPhaseTime, ProfileRuntimeView runtime)
+        {
+            EditorGUILayout.Space(8f);
+            EditorGUILayout.LabelField("Pipeline", EditorStyles.boldLabel);
+            DrawPhase(getPhaseTime, GenerationProfilePhase.Total, "Total");
+            DrawPhase(getPhaseTime, GenerationProfilePhase.AssetFilter, "Asset Filter");
+            DrawPhase(getPhaseTime, GenerationProfilePhase.AreaBuild, "Area Build");
+            DrawPhase(getPhaseTime, GenerationProfilePhase.CandidateGeneration, "Candidate Generation");
+            DrawPhase(getPhaseTime, GenerationProfilePhase.Planning, "Planning Solver");
+            DrawPlanningUnattributed(runtime);
+            DrawPhase(getPhaseTime, GenerationProfilePhase.Apply, "Apply");
+            DrawPhase(getPhaseTime, GenerationProfilePhase.ContextSetup, "Context Setup");
+            DrawPhase(getPhaseTime, GenerationProfilePhase.PreviewPlanCopy, "Preview Plan Handoff");
+            DrawPhase(getPhaseTime, GenerationProfilePhase.PreviewDiagnosticsHandoff, "Preview Diagnostics Handoff");
+            DrawPhase(getPhaseTime, GenerationProfilePhase.PreviewCleanup, "Preview Cleanup");
+            DrawPhase(getPhaseTime, GenerationProfilePhase.PreviewLog, "Preview Log");
+        }
+
+        private static void DrawPhase(System.Func<GenerationProfilePhase, float> getPhaseTime, GenerationProfilePhase phase, string label)
+        {
+            float milliseconds = getPhaseTime(phase);
+
+            if (milliseconds <= 0f && phase != GenerationProfilePhase.Apply)
+                return;
+
+            DrawStat(label, FormatMilliseconds(milliseconds));
+        }
+
+        private static void DrawPlanningUnattributed(ProfileRuntimeView runtime)
+        {
+            if (runtime.PlanningUnattributedMilliseconds <= 0f)
+                return;
+
+            DrawStat("Planning Unattributed", FormatMilliseconds(runtime.PlanningUnattributedMilliseconds));
+        }
+
+        private static void DrawRuntimeSummary(ProfileRuntimeView runtime)
+        {
+            if (!runtime.HasManagedRuntimeStats)
+                return;
+
+            EditorGUILayout.Space(2f);
+            EditorGUILayout.LabelField("Managed Runtime", EditorStyles.boldLabel);
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                DrawStat(
+                    "GC Collections",
+                    $"Gen0 {runtime.GarbageCollectionsGen0}, Gen1 {runtime.GarbageCollectionsGen1}, Gen2 {runtime.GarbageCollectionsGen2}");
+                DrawStat(
+                    "Memory Delta",
+                    $"{FormatByteDelta(runtime.ManagedMemoryDeltaBytes)} ({FormatBytes(runtime.ManagedMemoryBeforeBytes)} -> {FormatBytes(runtime.ManagedMemoryAfterBytes)})");
+            }
+        }
+
+        private static string GetReportListTitle(GenerationProfileReport report)
+        {
+            string createdAt = string.IsNullOrWhiteSpace(report.CreatedAt) ? "Unknown Time" : report.CreatedAt;
+            string target = string.IsNullOrWhiteSpace(report.TargetName) ? "Unknown Target" : report.TargetName;
+            return $"{createdAt} - {target}";
+        }
+
+        private static string GetReportListInfo(GenerationProfileReport report)
+        {
+            string planning = FormatMilliseconds(report.GetPhaseTime(GenerationProfilePhase.Planning));
+            string unattributed = report.PlanningUnattributedMilliseconds > 0f
+                ? $"    Unattributed: {FormatMilliseconds(report.PlanningUnattributedMilliseconds)}"
+                : string.Empty;
+
+            return $"Total: {FormatMilliseconds(report.GetPhaseTime(GenerationProfilePhase.Total))}    Candidates: {FormatMilliseconds(report.GetPhaseTime(GenerationProfilePhase.CandidateGeneration))}    Planning: {planning}{unattributed}    Placed: {report.PlacedObjectCount}/{report.RequestedObjectCount}    Seed: {report.RandomSeed}    Source: {report.CandidateSource}";
+        }
+
+        private static ProfileRuntimeView GetRuntimeProfile(GenerationProfile profile)
+        {
+            return new ProfileRuntimeView(
+                profile.PlanningUnattributedMilliseconds,
+                profile.HasManagedRuntimeStats,
+                profile.GarbageCollectionsGen0,
+                profile.GarbageCollectionsGen1,
+                profile.GarbageCollectionsGen2,
+                profile.ManagedMemoryBeforeBytes,
+                profile.ManagedMemoryAfterBytes);
+        }
+
+        private static string Escape(string value) =>
+            string.IsNullOrEmpty(value)
+                ? string.Empty
+                : "\"" + value.Replace("\"", "\"\"") + "\"";
+
+        private static string SanitizeMetricName(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return "unknown";
+
+            List<char> chars = new();
+            bool previousWasSeparator = false;
+
+            foreach (char character in value.ToLowerInvariant())
+            {
+                if (char.IsLetterOrDigit(character))
+                {
+                    chars.Add(character);
+                    previousWasSeparator = false;
+                    continue;
+                }
+
+                if (previousWasSeparator || chars.Count == 0)
+                    continue;
+
+                chars.Add('_');
+                previousWasSeparator = true;
+            }
+
+            if (chars.Count > 0 && chars[^1] == '_')
+                chars.RemoveAt(chars.Count - 1);
+
+            return chars.Count > 0 ? new string(chars.ToArray()) : "unknown";
+        }
+
+        private static void DrawStat(string label, string value)
+        {
+            EditorGUILayout.LabelField(label, value);
+        }
+
+        private static string FormatMilliseconds(float milliseconds)
+        {
+            return milliseconds >= 1000f
+                ? $"{milliseconds / 1000f:0.###} s"
+                : $"{milliseconds:0.###} ms";
+        }
+
+        private static string FormatAverageMilliseconds(float milliseconds, int count) =>
+            count > 0 ? FormatMilliseconds(milliseconds / count) : "-";
+
+        private static string FormatBytes(long bytes) =>
+            $"{BytesToMegabytes(bytes):0.###} MB";
+
+        private static string FormatByteDelta(long bytes)
+        {
+            string sign = bytes > 0L ? "+" : string.Empty;
+            return $"{sign}{BytesToMegabytes(bytes):0.###} MB";
+        }
+
+        private static double BytesToMegabytes(long bytes) =>
+            bytes / (1024d * 1024d);
+
+        private static string FormatRatio(int value, int total)
+        {
+            if (total <= 0)
+                return "-";
+
+            return $"{value}/{total} ({value / (float)total:P1})";
+        }
+
+        private static string GetCandidateSource(GenerationProfile profile)
+        {
+            bool hasCandidateData =
+                profile.GetPhaseTime(GenerationProfilePhase.CandidateGeneration) > 0f ||
+                profile.Targets.Count > 0;
+
+            if (!hasCandidateData)
+                return "Not reached";
+
+            return profile.CandidateCacheHit ? "Cache" : "Generated";
+        }
+
+        private static string ShortenRunId(string runId)
+        {
+            if (string.IsNullOrEmpty(runId))
+                return "-";
+
+            return runId.Length <= 8 ? runId : runId.Substring(0, 8);
+        }
+
+        private readonly struct ProfileRuntimeView
+        {
+            public float PlanningUnattributedMilliseconds { get; }
+            public bool HasManagedRuntimeStats { get; }
+            public int GarbageCollectionsGen0 { get; }
+            public int GarbageCollectionsGen1 { get; }
+            public int GarbageCollectionsGen2 { get; }
+            public long ManagedMemoryBeforeBytes { get; }
+            public long ManagedMemoryAfterBytes { get; }
+            public long ManagedMemoryDeltaBytes => ManagedMemoryAfterBytes - ManagedMemoryBeforeBytes;
+
+            public ProfileRuntimeView(
+                float planningUnattributedMilliseconds,
+                bool hasManagedRuntimeStats,
+                int garbageCollectionsGen0,
+                int garbageCollectionsGen1,
+                int garbageCollectionsGen2,
+                long managedMemoryBeforeBytes,
+                long managedMemoryAfterBytes)
+            {
+                PlanningUnattributedMilliseconds = Mathf.Max(0f, planningUnattributedMilliseconds);
+                HasManagedRuntimeStats = hasManagedRuntimeStats;
+                GarbageCollectionsGen0 = Mathf.Max(0, garbageCollectionsGen0);
+                GarbageCollectionsGen1 = Mathf.Max(0, garbageCollectionsGen1);
+                GarbageCollectionsGen2 = Mathf.Max(0, garbageCollectionsGen2);
+                ManagedMemoryBeforeBytes = managedMemoryBeforeBytes;
+                ManagedMemoryAfterBytes = managedMemoryAfterBytes;
+            }
+        }
+    }
+}
