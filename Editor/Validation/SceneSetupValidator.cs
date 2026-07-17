@@ -1,7 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Areas;
+using Genix.Assets;
 using Genix.Core;
+using Genix.Editor.Generation;
+using Genix.Editor.Genix.Editor.Assets;
 using Genix.Placement;
 using UnityEngine;
 
@@ -43,6 +46,28 @@ namespace Genix.Editor.Validation
                 area.WorldBounds.size == Vector3.zero)
             {
                 report.AddWarning("The selected target area bounds are empty.");
+            }
+        }
+
+        private static void ValidateAssets(GenerationRequest request, SceneSetupReport report)
+        {
+            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
+
+            if (!GenerationAssetFilter.TryResolve(request, catalog, out List<AssetDefinition> assets, out string assetError))
+            {
+                report.AddError(assetError);
+                return;
+            }
+
+            foreach (string warning in GenerationAssetFilter.GetUnavailableTargetWarnings(request, assets))
+                report.AddWarning(warning);
+
+            PlacementTarget usableTargets = TargetDistributionPolicy.GetUsableTargetsForValidation(request, assets);
+
+            if (usableTargets == PlacementTarget.None)
+            {
+                report.AddError("No selected placement target has usable assets after prefab and semantic tag filtering.");
+                return;
             }
         }
     }
