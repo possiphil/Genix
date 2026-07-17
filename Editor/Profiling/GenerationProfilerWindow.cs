@@ -294,6 +294,25 @@ namespace Genix.Editor.Profiling
             }
         }
 
+        private static void DrawRejectionCounts(IEnumerable<RejectionView> rejections)
+        {
+            List<RejectionView> entries = (rejections ?? Enumerable.Empty<RejectionView>())
+                .Where(entry => entry.Count > 0)
+                .ToList();
+
+            if (entries.Count == 0)
+                return;
+
+            EditorGUILayout.Space(2f);
+            EditorGUILayout.LabelField("Rejections", EditorStyles.boldLabel);
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                foreach (RejectionView entry in entries)
+                    DrawStat(entry.Reason, entry.Count.ToString());
+            }
+        }
+
         private static string GetReportListTitle(GenerationProfileReport report)
         {
             string createdAt = string.IsNullOrWhiteSpace(report.CreatedAt) ? "Unknown Time" : report.CreatedAt;
@@ -321,6 +340,18 @@ namespace Genix.Editor.Profiling
                 profile.GarbageCollectionsGen2,
                 profile.ManagedMemoryBeforeBytes,
                 profile.ManagedMemoryAfterBytes);
+        }
+
+        private static ProfileRuntimeView GetRuntimeProfile(GenerationProfileReport report)
+        {
+            return new ProfileRuntimeView(
+                report.PlanningUnattributedMilliseconds,
+                report.HasManagedRuntimeStats,
+                report.GarbageCollectionsGen0,
+                report.GarbageCollectionsGen1,
+                report.GarbageCollectionsGen2,
+                report.ManagedMemoryBeforeBytes,
+                report.ManagedMemoryAfterBytes);
         }
 
         private static string Escape(string value) =>
@@ -487,6 +518,18 @@ namespace Genix.Editor.Profiling
                 return "-";
 
             return runId.Length <= 8 ? runId : runId.Substring(0, 8);
+        }
+
+        private readonly struct RejectionView
+        {
+            public string Reason { get; }
+            public int Count { get; }
+
+            public RejectionView(string reason, int count)
+            {
+                Reason = reason;
+                Count = count;
+            }
         }
 
         private readonly struct ValidationStepView
