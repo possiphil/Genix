@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Areas;
+using Genix.Extensions;
 using Genix.Placement;
 using Genix.Profiling;
 using UnityEditor;
@@ -268,6 +269,139 @@ namespace Genix.Editor.Profiling
                     string value = $"{FormatMilliseconds(entry.Milliseconds)} ({entry.Calls} calls, avg {FormatAverageMilliseconds(entry.Milliseconds, entry.Calls)})";
                     DrawStat(entry.Step, value);
                 }
+            }
+        }
+
+        private static void DrawTargetProfiles(GenerationProfile profile)
+        {
+            EditorGUILayout.Space(8f);
+            EditorGUILayout.LabelField("Targets", EditorStyles.boldLabel);
+
+            if (profile.Targets.Count == 0)
+            {
+                EditorGUILayout.LabelField("No target-level profile data captured.");
+                return;
+            }
+
+            foreach (GenerationTargetProfile target in profile.GetSortedTargets())
+                DrawTargetProfile(target);
+        }
+
+        private static void DrawTargetProfiles(GenerationProfileReport report)
+        {
+            EditorGUILayout.Space(8f);
+            EditorGUILayout.LabelField("Targets", EditorStyles.boldLabel);
+
+            if (report.Targets.Count == 0)
+            {
+                EditorGUILayout.LabelField("No target-level profile data captured.");
+                return;
+            }
+
+            foreach (GenerationProfileReport.TargetEntry target in report.Targets)
+                DrawTargetProfile(target);
+        }
+
+        private static void DrawTargetProfile(GenerationTargetProfile target)
+        {
+            DrawTargetProfile(
+                target.PlacementType.ToDisplayName(),
+                target.SeedGenerationMilliseconds,
+                target.SamplingMilliseconds,
+                target.ProjectionMilliseconds,
+                target.RaycastMilliseconds,
+                target.ValidationMilliseconds,
+                target.RawSamples,
+                target.CandidateSeeds,
+                target.TestedSeeds,
+                target.ProjectionHits,
+                target.ProjectionAttempts,
+                target.RaycastCalls,
+                target.RaycastHits,
+                target.AssetAttempts,
+                target.AcceptedAttempts,
+                target.RejectedAttempts,
+                target.ValidationSteps
+                    .OrderBy(entry => entry.Step)
+                    .Select(entry => new ValidationStepView(
+                        FormatValidationStep(entry.Step),
+                        entry.Milliseconds,
+                        entry.Calls)),
+                target.RejectionCounts
+                    .OrderByDescending(entry => entry.Value)
+                    .Select(entry => new RejectionView(entry.Key.ToDisplayName(), entry.Value)));
+        }
+
+        private static void DrawTargetProfile(GenerationProfileReport.TargetEntry target)
+        {
+            DrawTargetProfile(
+                target.PlacementType,
+                target.SeedGenerationMilliseconds,
+                target.SamplingMilliseconds,
+                target.ProjectionMilliseconds,
+                target.RaycastMilliseconds,
+                target.ValidationMilliseconds,
+                target.RawSamples,
+                target.CandidateSeeds,
+                target.TestedSeeds,
+                target.ProjectionHits,
+                target.ProjectionAttempts,
+                target.RaycastCalls,
+                target.RaycastHits,
+                target.AssetAttempts,
+                target.AcceptedAttempts,
+                target.RejectedAttempts,
+                target.ValidationSteps.Select(entry => new ValidationStepView(
+                    FormatValidationStep(entry.Step),
+                    entry.Milliseconds,
+                    entry.Calls)),
+                target.Rejections.Select(entry => new RejectionView(entry.Reason, entry.Count)));
+        }
+
+        private static void DrawTargetProfile(
+            string placementType,
+            float seedGenerationMilliseconds,
+            float samplingMilliseconds,
+            float projectionMilliseconds,
+            float raycastMilliseconds,
+            float validationMilliseconds,
+            int rawSamples,
+            int candidateSeeds,
+            int testedSeeds,
+            int projectionHits,
+            int projectionAttempts,
+            int raycastCalls,
+            int raycastHits,
+            int assetAttempts,
+            int acceptedAttempts,
+            int rejectedAttempts,
+            IEnumerable<ValidationStepView> validationSteps,
+            IEnumerable<RejectionView> rejections)
+        {
+            EditorGUILayout.Space(4f);
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                EditorGUILayout.LabelField(placementType, EditorStyles.boldLabel);
+                DrawStat("Seed Generation", FormatMilliseconds(seedGenerationMilliseconds));
+                DrawStat("Sampling", FormatMilliseconds(samplingMilliseconds));
+                DrawStat("Projection", FormatMilliseconds(projectionMilliseconds));
+                DrawStat("Raycast", $"{FormatMilliseconds(raycastMilliseconds)} ({raycastCalls} calls, {raycastHits} hits)");
+                DrawStat("Validation", FormatMilliseconds(validationMilliseconds));
+                DrawValidationSteps(validationSteps);
+                DrawStat("Raw Samples", rawSamples.ToString());
+                DrawStat("Candidate Seeds", candidateSeeds.ToString());
+                DrawStat("Tested Seeds", testedSeeds.ToString());
+                DrawStat("Projection Hits", FormatRatio(projectionHits, projectionAttempts));
+                DrawStat("Accepted Ratio", FormatRatio(acceptedAttempts, assetAttempts));
+                DrawStat("Avg Projection", FormatAverageMilliseconds(projectionMilliseconds, projectionAttempts));
+                DrawStat("Avg Raycast", FormatAverageMilliseconds(raycastMilliseconds, raycastCalls));
+                DrawStat("Avg Validation", FormatAverageMilliseconds(validationMilliseconds, assetAttempts));
+                DrawStat("Asset Attempts", assetAttempts.ToString());
+                DrawStat("Accepted Attempts", acceptedAttempts.ToString());
+                DrawStat("Rejected Attempts", rejectedAttempts.ToString());
+
+                DrawRejectionCounts(rejections);
             }
         }
 
