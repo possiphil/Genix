@@ -37,6 +37,117 @@ namespace Genix.Editor.Profiling
             GenerationProfilerService.Changed -= Repaint;
         }
 
+        private void OnGUI()
+        {
+            DrawToolbar();
+
+            EditorGUILayout.Space(6f);
+            DrawCurrentProfile();
+
+            EditorGUILayout.Space(8f);
+            DrawSavedProfiles();
+        }
+
+        private void DrawToolbar()
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                using (new EditorGUI.DisabledScope(GenerationProfilerService.LastProfile == null))
+                {
+                    if (GUILayout.Button("Save Profile", EditorStyles.toolbarButton, GUILayout.Width(90f)))
+                    {
+                        _selectedReport = GenerationProfileReportSaver.Save(GenerationProfilerService.LastProfile);
+                        GenerationProfileCatalogService.Refresh();
+                    }
+
+                    if (GUILayout.Button("Copy CSV", EditorStyles.toolbarButton, GUILayout.Width(80f)))
+                        CopyCsv(GenerationProfilerService.LastProfile);
+
+                    if (GUILayout.Button("Clear Current", EditorStyles.toolbarButton, GUILayout.Width(90f)))
+                        GenerationProfilerService.ClearLastProfile();
+                }
+
+                GUILayout.FlexibleSpace();
+
+                if (GUILayout.Button("Refresh", EditorStyles.toolbarButton, GUILayout.Width(70f)))
+                    GenerationProfileCatalogService.Refresh();
+
+                if (GUILayout.Button("Clear Saved", EditorStyles.toolbarButton, GUILayout.Width(90f)))
+                    ClearSavedProfiles();
+            }
+        }
+
+        private void DrawCurrentProfile()
+        {
+            EditorGUILayout.LabelField("Current Profile", EditorStyles.boldLabel);
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                GenerationProfile profile = GenerationProfilerService.LastProfile;
+
+                if (profile == null)
+                {
+                    EditorGUILayout.HelpBox("No profile captured yet. Enable Profile Run in the Genix Generator, then run Generate, Re-Generate, or Preview Run.", MessageType.Info);
+                    return;
+                }
+
+                _currentScroll = EditorGUILayout.BeginScrollView(_currentScroll, GUILayout.MaxHeight(280f));
+                DrawRunSummary(profile);
+                DrawPhaseSummary(profile);
+                DrawTargetProfiles(profile);
+                EditorGUILayout.EndScrollView();
+            }
+        }
+
+        private void DrawSavedProfiles()
+        {
+            GenerationProfileCatalog catalog = GenerationProfileCatalogService.GetOrCreate();
+            List<GenerationProfileReport> reports = catalog.Reports
+                .Where(report => report)
+                .OrderByDescending(report => report.CreatedAt)
+                .ToList();
+
+            DrawSavedHeader(reports);
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.Height(SavedListHeight)))
+            {
+                _savedListScroll = EditorGUILayout.BeginScrollView(_savedListScroll);
+
+                if (reports.Count == 0)
+                {
+                    EditorGUILayout.HelpBox("No saved profiles found.", MessageType.Info);
+                }
+                else
+                {
+                    foreach (GenerationProfileReport report in reports)
+                        DrawSavedProfileListItem(report);
+                }
+
+                EditorGUILayout.EndScrollView();
+            }
+
+            EditorGUILayout.Space(6f);
+            DrawSelectedSavedProfile();
+        }
+
+        private void DrawSavedHeader(IReadOnlyList<GenerationProfileReport> reports)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField($"Saved Profiles ({reports.Count})", EditorStyles.boldLabel);
+                GUILayout.FlexibleSpace();
+
+                using (new EditorGUI.DisabledScope(!_selectedReport))
+                {
+                    if (GUILayout.Button("Copy CSV", GUILayout.Width(80f)))
+                        CopyCsv(_selectedReport);
+
+                    if (GUILayout.Button("Delete", GUILayout.Width(60f)))
+                        DeleteSelectedReport();
+                }
+            }
+        }
+
         private void DrawSavedProfileListItem(GenerationProfileReport report)
         {
             bool selected = report == _selectedReport;
@@ -48,6 +159,21 @@ namespace Genix.Editor.Profiling
                     SelectReport(report);
 
                 EditorGUILayout.LabelField(GetReportListInfo(report), EditorStyles.miniLabel);
+            }
+        }
+
+        private void DrawSelectedSavedProfile()
+        {
+            if (!_selectedReport)
+                return;
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                _savedDetailsScroll = EditorGUILayout.BeginScrollView(_savedDetailsScroll, GUILayout.MaxHeight(360f));
+                DrawRunSummary(_selectedReport);
+                DrawPhaseSummary(_selectedReport);
+                DrawTargetProfiles(_selectedReport);
+                EditorGUILayout.EndScrollView();
             }
         }
 
@@ -169,6 +295,38 @@ namespace Genix.Editor.Profiling
 
             if (!string.IsNullOrWhiteSpace(stopReason))
                 EditorGUILayout.HelpBox(stopReason, MessageType.Warning);
+        }
+
+        private static void DrawPhaseSummary(GenerationProfile profile)
+        {
+            ProfileRuntimeView runtime = GetRuntimeProfile(profile);
+            DrawPhaseSummary(phase => profile.GetPhaseTime(phase), runtime);
+            DrawRuntimeSummary(runtime);
+            DrawPlanningBreakdown(profile.GetSortedPlanningSteps()
+                .Select(step => new PlanningStepView(
+                    FormatPlanningStep(step.Step),
+                    step.Milliseconds,
+                    step.Calls)));
+            DrawAreaBuildBreakdown(profile.GetSortedAreaBuildSteps()
+                .Select(step => new AreaBuildStepView(
+                    FormatAreaBuildStep(step.Step),
+                    step.Milliseconds,
+                    step.Calls)));
+        }
+
+        private static void DrawPhaseSummary(GenerationProfileReport report)
+        {
+            ProfileRuntimeView runtime = GetRuntimeProfile(report);
+            DrawPhaseSummary(report.GetPhaseTime, runtime);
+            DrawRuntimeSummary(runtime);
+            DrawPlanningBreakdown(report.PlanningSteps.Select(step => new PlanningStepView(
+                FormatPlanningStep(step.Step),
+                step.Milliseconds,
+                step.Calls)));
+            DrawAreaBuildBreakdown(report.AreaBuildSteps.Select(step => new AreaBuildStepView(
+                FormatAreaBuildStep(step.Step),
+                step.Milliseconds,
+                step.Calls)));
         }
 
         private static void DrawPhaseSummary(System.Func<GenerationProfilePhase, float> getPhaseTime, ProfileRuntimeView runtime)
