@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Areas;
 using Genix.Placement;
 using Genix.Profiling;
 using UnityEditor;
@@ -247,6 +248,29 @@ namespace Genix.Editor.Profiling
             }
         }
 
+        private static void DrawAreaBuildBreakdown(IEnumerable<AreaBuildStepView> steps)
+        {
+            List<AreaBuildStepView> entries = (steps ?? Enumerable.Empty<AreaBuildStepView>())
+                .Where(entry => entry.Calls > 0 || entry.Milliseconds > 0f)
+                .OrderByDescending(entry => entry.Milliseconds)
+                .ToList();
+
+            if (entries.Count == 0)
+                return;
+
+            EditorGUILayout.Space(2f);
+            EditorGUILayout.LabelField("Area Build Breakdown", EditorStyles.boldLabel);
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                foreach (AreaBuildStepView entry in entries)
+                {
+                    string value = $"{FormatMilliseconds(entry.Milliseconds)} ({entry.Calls} calls, avg {FormatAverageMilliseconds(entry.Milliseconds, entry.Calls)})";
+                    DrawStat(entry.Step, value);
+                }
+            }
+        }
+
         private static string GetReportListTitle(GenerationProfileReport report)
         {
             string createdAt = string.IsNullOrWhiteSpace(report.CreatedAt) ? "Unknown Time" : report.CreatedAt;
@@ -376,6 +400,32 @@ namespace Genix.Editor.Profiling
                 _ => step.ToString()
             };
 
+        private static string FormatAreaBuildStep(AreaBuildProfileStep step) =>
+            step switch
+            {
+                AreaBuildProfileStep.SubspaceResolve => "Subspace Resolve",
+                AreaBuildProfileStep.LiveCacheStore => "Live Cache Store",
+                AreaBuildProfileStep.VoxelMaskBuild => "Voxel Mask Build",
+                AreaBuildProfileStep.VoxelScan => "Voxel Scan",
+                AreaBuildProfileStep.SurfaceExtraction => "Surface Extraction",
+                AreaBuildProfileStep.SurfaceRegionBuild => "Surface Region Build",
+                AreaBuildProfileStep.WallExtraction => "Wall Extraction",
+                AreaBuildProfileStep.WallRegionBuild => "Wall Region Build",
+                AreaBuildProfileStep.OccupancyBuild => "Occupancy Build",
+                AreaBuildProfileStep.SceneIndex => "Scene Index",
+                AreaBuildProfileStep.AreaCacheLookup => "Area Cache Lookup",
+                AreaBuildProfileStep.AreaCacheStore => "Area Cache Store",
+                _ => step.ToString()
+            };
+
+        private static string FormatAreaBuildStep(string step)
+        {
+            if (System.Enum.TryParse(step, out AreaBuildProfileStep parsed))
+                return FormatAreaBuildStep(parsed);
+
+            return string.IsNullOrWhiteSpace(step) ? "Unknown" : step;
+        }
+
         private static string FormatPlanningStep(string step)
         {
             if (System.Enum.TryParse(step, out PlanningProfileStep parsed))
@@ -390,6 +440,20 @@ namespace Genix.Editor.Profiling
                 return "-";
 
             return runId.Length <= 8 ? runId : runId.Substring(0, 8);
+        }
+
+        private readonly struct AreaBuildStepView
+        {
+            public string Step { get; }
+            public float Milliseconds { get; }
+            public int Calls { get; }
+
+            public AreaBuildStepView(string step, float milliseconds, int calls)
+            {
+                Step = step;
+                Milliseconds = milliseconds;
+                Calls = calls;
+            }
         }
 
         private readonly struct PlanningStepView
