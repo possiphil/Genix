@@ -271,6 +271,29 @@ namespace Genix.Editor.Profiling
             }
         }
 
+        private static void DrawValidationSteps(IEnumerable<ValidationStepView> validationSteps)
+        {
+            List<ValidationStepView> entries = (validationSteps ?? Enumerable.Empty<ValidationStepView>())
+                .Where(entry => entry.Calls > 0 || entry.Milliseconds > 0f)
+                .OrderByDescending(entry => entry.Milliseconds)
+                .ToList();
+
+            if (entries.Count == 0)
+                return;
+
+            EditorGUILayout.Space(2f);
+            EditorGUILayout.LabelField("Validation Breakdown", EditorStyles.boldLabel);
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                foreach (ValidationStepView entry in entries)
+                {
+                    string value = $"{FormatMilliseconds(entry.Milliseconds)} ({entry.Calls} calls, avg {FormatAverageMilliseconds(entry.Milliseconds, entry.Calls)})";
+                    DrawStat(entry.Step, value);
+                }
+            }
+        }
+
         private static string GetReportListTitle(GenerationProfileReport report)
         {
             string createdAt = string.IsNullOrWhiteSpace(report.CreatedAt) ? "Unknown Time" : report.CreatedAt;
@@ -382,6 +405,22 @@ namespace Genix.Editor.Profiling
             return profile.CandidateCacheHit ? "Cache" : "Generated";
         }
 
+        private static string FormatValidationStep(ValidationProfileStep step) =>
+            step switch
+            {
+                ValidationProfileStep.Height => "Height",
+                ValidationProfileStep.PlannedSpacing => "Planned Spacing",
+                ValidationProfileStep.SurfaceFit => "Surface Fit",
+                ValidationProfileStep.Footprint => "Footprint",
+                ValidationProfileStep.Volume => "Volume",
+                ValidationProfileStep.GeneratedOverlap => "Generated Overlap",
+                ValidationProfileStep.FixedOverlap => "Fixed Overlap",
+                ValidationProfileStep.FixedSpacing => "Fixed Spacing",
+                ValidationProfileStep.GeneratedSceneSpacing => "Generated Scene Spacing",
+                ValidationProfileStep.Relative => "Relative",
+                _ => step.ToString()
+            };
+
         private static string FormatPlanningStep(PlanningProfileStep step) =>
             step switch
             {
@@ -434,12 +473,34 @@ namespace Genix.Editor.Profiling
             return string.IsNullOrWhiteSpace(step) ? "Unknown" : step;
         }
 
+        private static string FormatValidationStep(string step)
+        {
+            if (System.Enum.TryParse(step, out ValidationProfileStep parsed))
+                return FormatValidationStep(parsed);
+
+            return string.IsNullOrWhiteSpace(step) ? "Unknown" : step;
+        }
+
         private static string ShortenRunId(string runId)
         {
             if (string.IsNullOrEmpty(runId))
                 return "-";
 
             return runId.Length <= 8 ? runId : runId.Substring(0, 8);
+        }
+
+        private readonly struct ValidationStepView
+        {
+            public string Step { get; }
+            public float Milliseconds { get; }
+            public int Calls { get; }
+
+            public ValidationStepView(string step, float milliseconds, int calls)
+            {
+                Step = step;
+                Milliseconds = milliseconds;
+                Calls = calls;
+            }
         }
 
         private readonly struct AreaBuildStepView
