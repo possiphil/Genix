@@ -12,8 +12,14 @@ namespace Genix.Editor.Layouts
         public static SavedLayout[] LoadLayoutsForArea(IAreaSource areaSource) =>
             LayoutRepository.LoadForArea(areaSource);
 
+        public static SavedLayout[] LoadLayoutsForCurrentScene() =>
+            LayoutRepository.LoadForCurrentScene();
+
         public static bool MatchesArea(SavedLayout layout, IAreaSource areaSource) =>
             LayoutRepository.MatchesArea(layout, areaSource);
+
+        public static bool MatchesCurrentScene(SavedLayout layout) =>
+            LayoutRepository.MatchesCurrentScene(layout);
 
         public static bool SaveCurrentLayout(
             IAreaSource areaSource,

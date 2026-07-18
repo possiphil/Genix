@@ -5,6 +5,7 @@ using Genix.Areas;
 using Genix.Editor.Infrastructure;
 using Genix.Layouts;
 using UnityEditor;
+using UnityEngine.SceneManagement;
 
 namespace Genix.Editor.Layouts
 {
@@ -33,9 +34,17 @@ namespace Genix.Editor.Layouts
                 : LoadAll().Where(layout => MatchesArea(layout, areaSource)).ToArray();
         }
 
+        public static SavedLayout[] LoadForCurrentScene()
+        {
+            return LoadAll().Where(MatchesCurrentScene).ToArray();
+        }
+
         public static bool MatchesArea(SavedLayout layout, IAreaSource areaSource)
         {
             if (!layout || areaSource == null)
+                return false;
+
+            if (!MatchesCurrentScene(layout))
                 return false;
 
             string sourceId = areaSource.SourceInfo.SourceId;
@@ -45,6 +54,20 @@ namespace Genix.Editor.Layouts
                     layout.TargetAreaName,
                     areaSource.SourceInfo.SourceName,
                     StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool MatchesCurrentScene(SavedLayout layout)
+        {
+            if (!layout)
+                return false;
+
+            string activeScenePath = SceneManager.GetActiveScene().path ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(activeScenePath))
+                return string.IsNullOrWhiteSpace(layout.ScenePath);
+
+            return !string.IsNullOrWhiteSpace(layout.ScenePath) &&
+                   string.Equals(layout.ScenePath, activeScenePath, StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool Delete(SavedLayout layout, out string error)
