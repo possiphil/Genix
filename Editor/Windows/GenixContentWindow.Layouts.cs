@@ -12,6 +12,24 @@ namespace Genix.Editor.Windows
     public sealed partial class GenixContentWindow
     {
 
+        private void DrawLayoutFilters()
+        {
+            DrawSectionHeader("Filters", () =>
+            {
+                if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                    ClearLayoutFilters();
+            });
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                _layoutSearch = EditorGUILayout.TextField("Search", _layoutSearch);
+                _layoutScopeFilter = DrawLayoutScopePopup(_layoutScopeFilter);
+
+                if (_layoutScopeFilter == LayoutScopeFilter.CurrentTargetArea)
+                    _layoutTargetAreaSelector.Draw("Target Area");
+            }
+        }
+
         private void DrawLayoutActionButtons(SavedLayout layout)
         {
             IAreaSource areaSource = CreateLayoutAreaSource();
@@ -158,6 +176,28 @@ namespace Genix.Editor.Windows
 
             selectedIndex = EditorGUILayout.Popup("Scope", selectedIndex, labels);
             return modes[Mathf.Clamp(selectedIndex, 0, modes.Length - 1)];
+        }
+
+        private void ClearLayoutFilters()
+        {
+            _layoutSearch = string.Empty;
+            _layoutScopeFilter = LayoutScopeFilter.CurrentScene;
+            _layoutSortMode = LayoutSortMode.NewestFirst;
+        }
+
+        private bool MatchesLayoutSearch(SavedLayout layout)
+        {
+            if (string.IsNullOrWhiteSpace(_layoutSearch))
+                return true;
+
+            string search = _layoutSearch.Trim();
+
+            return layout.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                   (layout.TargetAreaName ?? string.Empty).Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                   (layout.SceneName ?? string.Empty).Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                   (layout.StyleName ?? string.Empty).Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                   layout.AssetPool && layout.AssetPool.name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                   layout.AssetSummaries.Any(summary => (summary.AssetName ?? string.Empty).Contains(search, StringComparison.OrdinalIgnoreCase));
         }
 
         private List<SavedLayout> SortLayouts(IEnumerable<SavedLayout> layouts)
