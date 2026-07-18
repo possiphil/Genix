@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Editor.Drawers;
+using Genix.Editor.Layouts;
 using Genix.Editor.Utilities;
 using Genix.Assets;
 using Genix.Editor.Genix.Editor.Assets;
@@ -67,6 +68,24 @@ namespace Genix.Editor.Windows
             All,
             HasAssets,
             Empty
+        }
+
+        private enum LayoutSortMode
+        {
+            NewestFirst,
+            OldestFirst,
+            NameAscending,
+            NameDescending,
+            TargetArea,
+            ObjectCountDescending,
+            ObjectCountAscending
+        }
+
+        private enum LayoutScopeFilter
+        {
+            CurrentScene,
+            CurrentTargetArea,
+            AllScenes
         }
 
         private int _prefabCreationSlotPickerControlId = -1;
