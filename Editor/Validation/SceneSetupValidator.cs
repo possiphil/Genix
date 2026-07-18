@@ -5,6 +5,7 @@ using Genix.Assets;
 using Genix.Core;
 using Genix.Editor.Generation;
 using Genix.Editor.Genix.Editor.Assets;
+using Genix.Extensions;
 using Genix.Placement;
 using UnityEngine;
 
@@ -12,6 +13,61 @@ namespace Genix.Editor.Validation
 {
     internal static class SceneSetupValidator
     {
+        public static SceneSetupReport Validate(GenerationRequest request)
+        {
+            SceneSetupReport report = new();
+
+            if (!GenerationPreflight.IsValid(request, out string preflightError))
+            {
+                report.AddError(preflightError);
+                return report;
+            }
+
+            ValidateSurfaceLayers(request, report);
+            ValidateArea(request, report);
+            ValidateAssets(request, report);
+
+            if (!report.HasIssues)
+                report.AddInfo("Scene setup is valid for the current Genix settings.");
+
+            return report;
+        }
+
+        private static void ValidateSurfaceLayers(GenerationRequest request, SceneSetupReport report)
+        {
+            if (!request.AreaBuildSettings.UsesPhysicsSurfaceProjection)
+            {
+                report.AddWarning("Surface source is set to SFS Boundaries. Genix will use SFS surface voxels and will ignore scene colliders as placement surfaces.");
+                return;
+            }
+
+            ValidateSurfaceLayer(request, report, PlacementTarget.Floor, PlacementType.Floor);
+            ValidateSurfaceLayer(request, report, PlacementTarget.Wall, PlacementType.Wall);
+            ValidateSurfaceLayer(request, report, PlacementTarget.Ceiling, PlacementType.Ceiling);
+        }
+
+        private static void ValidateSurfaceLayer(
+            GenerationRequest request,
+            SceneSetupReport report,
+            PlacementTarget target,
+            PlacementType placementType)
+        {
+            if ((request.PlacementTargets & target) == 0)
+                return;
+
+            LayerMask mask = request.AreaBuildSettings.GetSurfaceLayers(placementType);
+
+            if (mask.value == 0)
+            {
+                report.AddError($"{target.ToDisplayName()} is selected, but its surface layer mask is empty.");
+                return;
+            }
+
+            int colliderCount = CountSceneColliders(mask);
+
+            if (colliderCount == 0)
+                report.AddWarning($"{target.ToDisplayName()} is selected, but no active scene colliders exist on its surface layers.");
+        }
 
         private static void ValidateArea(GenerationRequest request, SceneSetupReport report)
         {
@@ -69,6 +125,26 @@ namespace Genix.Editor.Validation
                 report.AddError("No selected placement target has usable assets after prefab and semantic tag filtering.");
                 return;
             }
+        }
+
+        private static int CountSceneColliders(LayerMask mask)
+        {
+            int count = 0;
+
+            foreach (Collider collider in Resources.FindObjectsOfTypeAll<Collider>())
+            {
+                if (!collider ||
+                    !collider.gameObject.scene.IsValid() ||
+                    !collider.gameObject.activeInHierarchy ||
+                    (mask.value & (1 << collider.gameObject.layer)) == 0)
+                {
+                    continue;
+                }
+
+                count++;
+            }
+
+            return count;
         }
     }
 
