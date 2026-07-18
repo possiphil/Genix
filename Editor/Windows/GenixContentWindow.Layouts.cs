@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Areas;
+using Genix.Editor.Layouts;
+using Genix.Layouts;
 using UnityEditor;
 using UnityEngine;
 
@@ -8,6 +11,102 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixContentWindow
     {
+
+        private void DrawLayoutActionButtons(SavedLayout layout)
+        {
+            IAreaSource areaSource = CreateLayoutAreaSource();
+            bool canApply = areaSource != null && LayoutWorkflow.MatchesArea(layout, areaSource);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Preview A"))
+                    PreviewContentLayout(layout, LayoutPreviewSlot.A);
+
+                if (GUILayout.Button("Preview B"))
+                    PreviewContentLayout(layout, LayoutPreviewSlot.B);
+
+                if (GUILayout.Button("Clear Preview"))
+                    LayoutWorkflow.ClearPreview();
+
+                using (new EditorGUI.DisabledScope(!canApply))
+                {
+                    if (GUILayout.Button("Apply"))
+                        ApplyContentLayout(layout, areaSource);
+                }
+
+                using (new EditorGUI.DisabledScope(layout.Locked))
+                {
+                    if (GUILayout.Button(layout.Locked ? "Locked" : "Delete"))
+                        DeleteSelectedLayout();
+                }
+            }
+
+            if (areaSource != null && !canApply)
+            {
+                EditorGUILayout.HelpBox(
+                    "This layout belongs to a different scene or target area than the selected apply target.",
+                    MessageType.Info);
+            }
+        }
+
+        private void DrawLayoutApplyTargetSelector()
+        {
+            EditorGUILayout.LabelField("Apply Target", EditorStyles.boldLabel);
+            _layoutTargetAreaSelector.Draw("Target Area");
+        }
+
+        private void PreviewContentLayout(SavedLayout layout, LayoutPreviewSlot slot)
+        {
+            if (!LayoutWorkflow.PreviewLayout(layout, slot, out string error))
+                Debug.LogWarning(error);
+        }
+
+        private void ApplyContentLayout(SavedLayout layout, IAreaSource areaSource)
+        {
+            if (areaSource == null)
+                return;
+
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Apply Layout",
+                $"Replace the currently generated objects for '{areaSource.SourceInfo.SourceName}' with layout '{layout.DisplayName}'?",
+                "Apply",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            if (!LayoutWorkflow.ApplyLayout(layout, areaSource, out string error))
+            {
+                Debug.LogWarning(error);
+                return;
+            }
+
+            Debug.Log($"Applied Genix layout '{layout.DisplayName}' to '{areaSource.SourceInfo.SourceName}'.");
+        }
+
+        private void DeleteSelectedLayout()
+        {
+            if (!_selectedLayout)
+                return;
+
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Delete Layout",
+                $"Delete layout '{_selectedLayout.DisplayName}' and its saved prefab?",
+                "Delete",
+                "Cancel");
+
+            if (!confirmed)
+                return;
+
+            SavedLayout layout = _selectedLayout;
+            _selectedLayout = null;
+            DestroySelectedObjectEditor();
+
+            if (!LayoutWorkflow.DeleteLayout(layout, out string error))
+                Debug.LogWarning(error);
+
+            Repaint();
+        }
 
         private static LayoutScopeFilter DrawLayoutScopePopup(LayoutScopeFilter current)
         {
@@ -32,6 +131,11 @@ namespace Genix.Editor.Windows
 
             selectedIndex = EditorGUILayout.Popup("Scope", selectedIndex, labels);
             return modes[Mathf.Clamp(selectedIndex, 0, modes.Length - 1)];
+        }
+
+        private IAreaSource CreateLayoutAreaSource()
+        {
+            return _layoutTargetAreaSelector.CreateAreaSource();
         }
     }
 }
