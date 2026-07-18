@@ -57,5 +57,8 @@ namespace Genix.Editor.Layouts
 
         public static bool ClearLayouts(out int deletedCount, out string error) =>
             LayoutRepository.ClearUnlocked(out deletedCount, out error);
+
+        public static bool ClearLayoutsForArea(IAreaSource areaSource, out int deletedCount, out string error) =>
+            LayoutRepository.ClearUnlockedForArea(areaSource, out deletedCount, out error);
     }
 }

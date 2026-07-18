@@ -105,6 +105,29 @@ namespace Genix.Editor.Layouts
             deletedCount = 0;
             error = string.Empty;
             SavedLayout[] layouts = LoadAll();
+            DeleteUnlocked(layouts, out deletedCount);
+            return true;
+        }
+
+        public static bool ClearUnlockedForArea(IAreaSource areaSource, out int deletedCount, out string error)
+        {
+            deletedCount = 0;
+
+            if (areaSource == null)
+            {
+                error = "No Target Area is selected.";
+                return false;
+            }
+
+            error = string.Empty;
+            SavedLayout[] layouts = LoadForArea(areaSource);
+            DeleteUnlocked(layouts, out deletedCount);
+            return true;
+        }
+
+        private static void DeleteUnlocked(IEnumerable<SavedLayout> layouts, out int deletedCount)
+        {
+            deletedCount = 0;
             HashSet<string> prefabPaths = new(StringComparer.OrdinalIgnoreCase);
             List<string> layoutPaths = new();
 
@@ -131,7 +154,6 @@ namespace Genix.Editor.Layouts
             }
 
             FinishChanges();
-            return true;
         }
 
         private static void DeleteOwnedPrefab(SavedLayout layout)
