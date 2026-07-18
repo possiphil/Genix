@@ -108,6 +108,33 @@ namespace Genix.Editor.Windows
             Repaint();
         }
 
+        private void DrawLayoutSortDropdown()
+        {
+            LayoutSortMode[] modes =
+            {
+                LayoutSortMode.NewestFirst,
+                LayoutSortMode.OldestFirst,
+                LayoutSortMode.NameAscending,
+                LayoutSortMode.NameDescending,
+                LayoutSortMode.TargetArea,
+                LayoutSortMode.ObjectCountDescending,
+                LayoutSortMode.ObjectCountAscending
+            };
+
+            string[] labels =
+            {
+                "Newest First",
+                "Oldest First",
+                "Name Ascending",
+                "Name Descending",
+                "Target Area",
+                "Object Count Descending",
+                "Object Count Ascending"
+            };
+
+            _layoutSortMode = DrawSortDropdown(_layoutSortMode, modes, labels);
+        }
+
         private static LayoutScopeFilter DrawLayoutScopePopup(LayoutScopeFilter current)
         {
             LayoutScopeFilter[] modes =
@@ -131,6 +158,45 @@ namespace Genix.Editor.Windows
 
             selectedIndex = EditorGUILayout.Popup("Scope", selectedIndex, labels);
             return modes[Mathf.Clamp(selectedIndex, 0, modes.Length - 1)];
+        }
+
+        private List<SavedLayout> SortLayouts(IEnumerable<SavedLayout> layouts)
+        {
+            return _layoutSortMode switch
+            {
+                LayoutSortMode.OldestFirst => layouts
+                    .OrderBy(layout => layout.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                LayoutSortMode.NameAscending => layouts
+                    .OrderBy(layout => layout.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                LayoutSortMode.NameDescending => layouts
+                    .OrderByDescending(layout => layout.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                LayoutSortMode.TargetArea => layouts
+                    .OrderBy(layout => layout.TargetAreaName, StringComparer.OrdinalIgnoreCase)
+                    .ThenByDescending(layout => layout.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                LayoutSortMode.ObjectCountDescending => layouts
+                    .OrderByDescending(layout => layout.ObjectCount)
+                    .ThenByDescending(layout => layout.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                LayoutSortMode.ObjectCountAscending => layouts
+                    .OrderBy(layout => layout.ObjectCount)
+                    .ThenByDescending(layout => layout.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+
+                _ => layouts
+                    .OrderByDescending(layout => layout.Favorite)
+                    .ThenByDescending(layout => layout.CreatedAt, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(layout => layout.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList()
+            };
         }
 
         private IAreaSource CreateLayoutAreaSource()
