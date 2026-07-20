@@ -8,6 +8,7 @@ using Genix.Editor.Layouts;
 using Genix.Editor.Infrastructure;
 using Genix.Editor.TargetAreas;
 using Genix.Editor.Utilities;
+using Genix.Editor.Validation;
 using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
@@ -89,6 +90,11 @@ namespace Genix.Editor.Windows
             "Selected Objects"
         };
 
+        private static readonly GenerationPerformanceMode[] PerformanceModes =
+        {
+            GenerationPerformanceMode.Accurate,
+            GenerationPerformanceMode.Fast
+        };
 
         private static readonly SurfaceDiscoveryMode[] SurfaceDiscoveryModes =
         {
@@ -103,7 +109,11 @@ namespace Genix.Editor.Windows
             "Near SFS Boundaries",
             "SFS Boundaries"
         };
+
+        private const GenerationPerformanceMode DefaultPerformanceMode = GenerationPerformanceMode.Accurate;
+
         private GenerationMode _generationMode = GenerationMode.TargetPlacement;
+        private GenerationPerformanceMode _performanceMode = DefaultPerformanceMode;
         private PlacementTarget _placementTargets = PlacementTarget.All;
         private TargetDistributionMode _targetDistributionMode = TargetDistributionMode.Random;
         private TargetDistributionWeights _targetDistributionWeights = TargetDistributionWeights.Default;
@@ -116,6 +126,7 @@ namespace Genix.Editor.Windows
         private bool _useGenerationSeed;
         private int _generationSeed = 12345;
         private bool _bestEffort = true;
+        private bool _detailedDiagnostics;
         private float _relativeRadius = 2f;
 
         private readonly StylePreview _stylePreviewDrawer = new();
@@ -130,6 +141,7 @@ namespace Genix.Editor.Windows
         private string[] _assetPoolOptions = Array.Empty<string>();
 
         private readonly DiagnosticsPanel _diagnosticsPanelDrawer = new();
+        private SceneSetupReport _lastSceneSetupReport;
         private SavedLayout[] _generatedLayouts = Array.Empty<SavedLayout>();
         private bool _showGeneratedLayouts = true;
         private static Texture2D _lockedLayoutIcon;
@@ -395,7 +407,9 @@ namespace Genix.Editor.Windows
                 _selectedStylePreset.name,
                 _useGenerationSeed,
                 _generationSeed,
-                _bestEffort);
+                _bestEffort,
+                _performanceMode,
+                _detailedDiagnostics);
 
             return true;
         }
