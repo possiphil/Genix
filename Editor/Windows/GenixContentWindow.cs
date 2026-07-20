@@ -24,7 +24,8 @@ namespace Genix.Editor.Windows
             Assets,
             Tags,
             Locations,
-            AssetPools
+            AssetPools,
+            Layouts
         }
 
         private enum AssetSortMode
@@ -191,9 +192,9 @@ namespace Genix.Editor.Windows
         {
             AssetCatalog catalog = AssetCatalogService.GetOrCreate();
 
-            _windowScroll = EditorGUILayout.BeginScrollView(_windowScroll);
-
             DrawToolbar();
+
+            _windowScroll = EditorGUILayout.BeginScrollView(_windowScroll);
 
             EditorGUILayout.Space(6f);
 
@@ -214,6 +215,10 @@ namespace Genix.Editor.Windows
                 case ContentTab.AssetPools:
                     DrawAssetPoolsTab(catalog);
                     break;
+
+                case ContentTab.Layouts:
+                    DrawLayoutsTab();
+                    break;
             }
 
             EditorGUILayout.Space(8f);
@@ -231,13 +236,14 @@ namespace Genix.Editor.Windows
 
                 _tab = (ContentTab)DrawToolbarTabsWithRightBorder(
                     (int)_tab,
-                    new[] { "Assets", "Tags", "Locations", "Asset Pools" },
-                    320f);
+                    new[] { "Assets", "Tags", "Locations", "Asset Pools", "Layouts" },
+                    390f);
 
                 if (_tab != previousTab)
                 {
                     GUI.FocusControl(null);
                     DestroySelectedObjectEditor();
+                    _windowScroll = Vector2.zero;
                 }
 
                 GUILayout.FlexibleSpace();

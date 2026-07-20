@@ -11,6 +11,16 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixContentWindow
     {
+        private void DrawLayoutsTab()
+        {
+            DrawLayoutFilters();
+
+            EditorGUILayout.Space(4f);
+
+            List<SavedLayout> layouts = GetFilteredLayouts();
+
+            DrawLayoutList(layouts);
+        }
 
         private void DrawLayoutFilters()
         {
@@ -28,6 +38,75 @@ namespace Genix.Editor.Windows
                 if (_layoutScopeFilter == LayoutScopeFilter.CurrentTargetArea)
                     _layoutTargetAreaSelector.Draw("Target Area");
             }
+        }
+
+        private List<SavedLayout> GetFilteredLayouts()
+        {
+            IEnumerable<SavedLayout> layouts = _layoutScopeFilter switch
+            {
+                LayoutScopeFilter.CurrentTargetArea => LayoutWorkflow.LoadLayoutsForArea(CreateLayoutAreaSource()),
+                LayoutScopeFilter.AllScenes => LayoutWorkflow.LoadLayouts(),
+                _ => LayoutWorkflow.LoadLayoutsForCurrentScene()
+            };
+
+            layouts = layouts
+                .Where(layout => layout)
+                .Where(MatchesLayoutSearch);
+
+            return SortLayouts(layouts);
+        }
+
+        private void DrawLayoutList(IReadOnlyList<SavedLayout> layouts)
+        {
+            DrawSectionHeader($"Layouts ({layouts.Count})", () =>
+            {
+                DrawLayoutSortDropdown();
+
+                using (new EditorGUI.DisabledScope(!_selectedLayout || _selectedLayout.Locked))
+                {
+                    if (GUILayout.Button("Delete", GUILayout.Width(60f)))
+                        DeleteSelectedLayout();
+                }
+            });
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.Height(ListHeight)))
+            {
+                _layoutListScroll = EditorGUILayout.BeginScrollView(_layoutListScroll);
+
+                if (layouts.Count == 0)
+                {
+                    EditorGUILayout.HelpBox("No layouts match the current filters.", MessageType.Info);
+                }
+                else
+                {
+                    foreach (SavedLayout layout in layouts)
+                        DrawLayoutListItem(layout);
+                }
+
+                EditorGUILayout.EndScrollView();
+            }
+        }
+
+        private void DrawLayoutListItem(SavedLayout layout)
+        {
+            bool selected = GetSelectedObject() == layout;
+            GUIStyle style = selected ? EditorStyles.helpBox : GUIStyle.none;
+
+            using (new EditorGUILayout.VerticalScope(style))
+            {
+                Rect rowRect = EditorGUILayout.GetControlRect(false, 40f);
+
+                if (GUI.Button(rowRect, GUIContent.none, GUIStyle.none))
+                    SelectObject(layout);
+
+                Rect titleRect = new(rowRect.x, rowRect.y, rowRect.width, 18f);
+                Rect infoRect = new(rowRect.x, rowRect.y + 18f, rowRect.width, 18f);
+
+                EditorGUI.LabelField(titleRect, layout.DisplayName, EditorStyles.boldLabel);
+                EditorGUI.LabelField(infoRect, GetLayoutListInfo(layout));
+            }
+
+            EditorGUILayout.Space(2f);
         }
 
         private void DrawLayoutActionButtons(SavedLayout layout)
@@ -242,6 +321,21 @@ namespace Genix.Editor.Windows
         private IAreaSource CreateLayoutAreaSource()
         {
             return _layoutTargetAreaSelector.CreateAreaSource();
+        }
+
+        private static string GetLayoutListInfo(SavedLayout layout)
+        {
+            return $"{GetLayoutSceneLabel(layout)}    {GetLayoutTargetLabel(layout)}    {layout.ObjectCount} objects    {layout.CreatedAt}";
+        }
+
+        private static string GetLayoutSceneLabel(SavedLayout layout)
+        {
+            return string.IsNullOrWhiteSpace(layout.SceneName) ? "Unknown Scene" : layout.SceneName;
+        }
+
+        private static string GetLayoutTargetLabel(SavedLayout layout)
+        {
+            return string.IsNullOrWhiteSpace(layout.TargetAreaName) ? "Unknown Target Area" : layout.TargetAreaName;
         }
     }
 }
