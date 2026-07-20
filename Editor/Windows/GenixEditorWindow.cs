@@ -192,6 +192,7 @@ namespace Genix.Editor.Windows
         private void OnProjectChange()
         {
             PlacementSolver.ClearCandidateCache();
+            PlacementSolver.ClearSceneObjectCache();
             RefreshSelectableAssets();
             RefreshGeneratedLayouts();
             AssignDefaultReferencesIfMissing();
@@ -201,6 +202,7 @@ namespace Genix.Editor.Windows
         private void OnHierarchyChange()
         {
             PlacementSolver.ClearCandidateCache();
+            PlacementSolver.ClearSceneObjectCache();
             RefreshSelectableAssets();
             RefreshGeneratedLayouts();
             AssignDefaultReferencesIfMissing();
