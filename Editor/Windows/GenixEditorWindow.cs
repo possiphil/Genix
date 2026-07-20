@@ -44,6 +44,12 @@ namespace Genix.Editor.Windows
         private const string DetailedDiagnosticsKey = "Genix.Diagnostics.DetailedCapture";
         private const float DefaultSurfaceAngleDegrees = 60f;
         private const SurfaceDiscoveryMode DefaultSurfaceDiscoveryMode = SurfaceDiscoveryMode.AllMatchingSurfacesInVolume;
+        private static readonly GUIContent PreviewRunButtonContent = new(
+            "Preview Run",
+            "Plan placements and diagnostics without writing generated objects into the scene.");
+        private static readonly GUIContent ApplyPreviewButtonContent = new(
+            "Apply Preview",
+            "Generate the accepted placements from the last preview run.");
 
         private readonly TargetAreaSelectorHost _targetAreaSelector = new();
 
@@ -407,10 +413,42 @@ namespace Genix.Editor.Windows
 
                 if (GUILayout.Button("Re-Generate") && CreateRequest(out GenerationRequest regenerateRequest))
                     GenerationWorkflow.Regenerate(regenerateRequest);
+            }
+
+            EditorGUILayout.Space(2f);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button(PreviewRunButtonContent))
+                {
+                    GenerationWorkflow.ClearPreviewPlan();
+
+                    if (CreateRequest(out GenerationRequest previewRequest))
+                        GenerationWorkflow.Preview(previewRequest);
+                }
+
+                using (new EditorGUI.DisabledScope(!GenerationWorkflow.HasPreviewPlan))
+                {
+                    if (GUILayout.Button(ApplyPreviewButtonContent))
+                        GenerationWorkflow.ApplyPreview();
+                }
+            }
+
+            EditorGUILayout.Space(2f);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Validate Setup"))
+                    ValidateSceneSetup();
 
                 if (GUILayout.Button("Save Layout"))
                     SaveCurrentLayout();
             }
+
+            if (GenerationProfilerService.ProfilingEnabled)
+                EditorGUILayout.HelpBox("Generate, Re-Generate, and Preview Run will capture performance profiles until Profile is disabled.", MessageType.Info);
+
+            DrawSceneSetupReport();
         }
 
         private bool CreateRequest(out GenerationRequest request)
