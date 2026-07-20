@@ -62,6 +62,7 @@ namespace Genix.Editor.Windows
                     DrawAssetPreviewStat("Placement", asset.PlacementType.ToDisplayName());
                     DrawAssetPreviewStat("Bounds", FormatVector(asset.BoundsSize));
                     DrawAssetPreviewStat("Center Offset", FormatVector(asset.BoundsCenterOffset));
+                    DrawAssetPreviewStat("Surface Fit", asset.SurfaceFitMode.ToDisplayName());
                     DrawAssetPreviewStat("Random Yaw", asset.RandomYawRotation ? "On" : "Off");
 
                     if (asset.PlacementType == PlacementType.InsideSpace)
