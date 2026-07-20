@@ -1,6 +1,7 @@
 using System;
 using Genix.Areas;
 using Genix.Assets;
+using Genix.Core;
 using Genix.Editor.Drawers;
 using Genix.Editor.Infrastructure;
 using Genix.Editor.Layouts;
@@ -169,7 +170,20 @@ namespace Genix.Editor.Windows
             _useGenerationSeed = EditorPrefs.GetBool(UseGenerationSeedKey, false);
             _generationSeed = EditorPrefs.GetInt(GenerationSeedKey, _generationSeed);
             _bestEffort = EditorPrefs.GetBool(BestEffortKey, true);
+            _performanceMode = LoadPerformanceMode();
+            _detailedDiagnostics = EditorPrefs.GetBool(DetailedDiagnosticsKey, false);
             _relativeSceneLayers = EditorPrefs.GetInt(RelativeSceneLayersKey, _relativeSceneLayers);
+        }
+
+        private static GenerationPerformanceMode LoadPerformanceMode()
+        {
+            int value = EditorPrefs.GetInt(
+                GenerationPerformanceModeKey,
+                (int)DefaultPerformanceMode);
+
+            return Enum.IsDefined(typeof(GenerationPerformanceMode), value)
+                ? (GenerationPerformanceMode)value
+                : DefaultPerformanceMode;
         }
 
         private static float AngleToPositiveNormalYThreshold(float angleDegrees)

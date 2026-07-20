@@ -96,6 +96,12 @@ namespace Genix.Editor.Windows
             GenerationPerformanceMode.Fast
         };
 
+        private static readonly string[] PerformanceModeOptions =
+        {
+            "Accurate",
+            "Fast"
+        };
+
         private static readonly SurfaceDiscoveryMode[] SurfaceDiscoveryModes =
         {
             SurfaceDiscoveryMode.AllMatchingSurfacesInVolume,
@@ -304,6 +310,22 @@ namespace Genix.Editor.Windows
             }
         }
 
+        private void DrawPerformanceModeField()
+        {
+            int selectedIndex = Array.IndexOf(PerformanceModes, _performanceMode);
+
+            if (selectedIndex < 0)
+                selectedIndex = 0;
+
+            EditorGUI.BeginChangeCheck();
+            selectedIndex = EditorGUILayout.Popup("Performance Mode", selectedIndex, PerformanceModeOptions);
+
+            if (!EditorGUI.EndChangeCheck())
+                return;
+
+            _performanceMode = PerformanceModes[Mathf.Clamp(selectedIndex, 0, PerformanceModes.Length - 1)];
+            EditorPrefs.SetInt(GenerationPerformanceModeKey, (int)_performanceMode);
+        }
 
         private void DrawSurfaceDiscoveryModeField()
         {
@@ -322,6 +344,7 @@ namespace Genix.Editor.Windows
             EditorPrefs.SetInt(SurfaceDiscoveryModeKey, (int)_surfaceDiscoveryMode);
             PlacementSolver.ClearCandidateCache();
         }
+
         private void DrawSurfaceClassificationSettings()
         {
             EditorGUI.BeginChangeCheck();
