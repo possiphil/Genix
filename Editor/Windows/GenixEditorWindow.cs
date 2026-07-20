@@ -5,6 +5,7 @@ using Genix.Editor.Diagnostics;
 using Genix.Editor.Drawers;
 using Genix.Editor.Generation;
 using Genix.Editor.Layouts;
+using Genix.Editor.Profiling;
 using Genix.Editor.Infrastructure;
 using Genix.Editor.TargetAreas;
 using Genix.Editor.Utilities;
@@ -269,6 +270,10 @@ namespace Genix.Editor.Windows
 
         private void DrawGenerationWorkflowSettings()
         {
+            DrawPerformanceModeField();
+            DrawProfileRunField();
+            DrawDetailedDiagnosticsField();
+
             EditorGUI.BeginChangeCheck();
             bool bestEffort = EditorGUILayout.Toggle("Best Effort", _bestEffort);
 
@@ -343,6 +348,27 @@ namespace Genix.Editor.Windows
             _surfaceDiscoveryMode = SurfaceDiscoveryModes[Mathf.Clamp(selectedIndex, 0, SurfaceDiscoveryModes.Length - 1)];
             EditorPrefs.SetInt(SurfaceDiscoveryModeKey, (int)_surfaceDiscoveryMode);
             PlacementSolver.ClearCandidateCache();
+        }
+
+        private static void DrawProfileRunField()
+        {
+            EditorGUI.BeginChangeCheck();
+            bool profileRun = EditorGUILayout.Toggle("Profile Run", GenerationProfilerService.ProfilingEnabled);
+
+            if (EditorGUI.EndChangeCheck())
+                GenerationProfilerService.SetProfilingEnabled(profileRun);
+        }
+
+        private void DrawDetailedDiagnosticsField()
+        {
+            EditorGUI.BeginChangeCheck();
+            bool detailedDiagnostics = EditorGUILayout.Toggle("Detailed Diagnostics", _detailedDiagnostics);
+
+            if (!EditorGUI.EndChangeCheck())
+                return;
+
+            _detailedDiagnostics = detailedDiagnostics;
+            EditorPrefs.SetBool(DetailedDiagnosticsKey, _detailedDiagnostics);
         }
 
         private void DrawSurfaceClassificationSettings()
