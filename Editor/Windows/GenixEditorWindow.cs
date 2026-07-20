@@ -468,6 +468,52 @@ namespace Genix.Editor.Windows
             return _targetAreaSelector.CreateAreaSource();
         }
 
+        private void ValidateSceneSetup()
+        {
+            _lastSceneSetupReport = null;
+
+            if (!CreateRequest(out GenerationRequest request))
+                return;
+
+            _lastSceneSetupReport = SceneSetupValidator.Validate(request);
+
+            foreach (SceneSetupIssue issue in _lastSceneSetupReport.Issues)
+            {
+                string message = $"Genix setup validation: {issue.Message}";
+
+                switch (issue.Severity)
+                {
+                    case SceneSetupIssueSeverity.Error:
+                        Debug.LogWarning(message);
+                        break;
+                    case SceneSetupIssueSeverity.Warning:
+                        Debug.LogWarning(message);
+                        break;
+                    default:
+                        Debug.Log(message);
+                        break;
+                }
+            }
+        }
+
+        private void DrawSceneSetupReport()
+        {
+            if (_lastSceneSetupReport == null || _lastSceneSetupReport.Issues.Count == 0)
+                return;
+
+            EditorGUILayout.Space(4f);
+
+            foreach (SceneSetupIssue issue in _lastSceneSetupReport.Issues)
+            {
+                MessageType type = issue.Severity switch
+                {
+                    SceneSetupIssueSeverity.Error => MessageType.Error,
+                    SceneSetupIssueSeverity.Warning => MessageType.Warning,
+                    _ => MessageType.Info
+                };
+                EditorGUILayout.HelpBox(issue.Message, type);
+            }
+        }
 
         private void DrawSurfaceLayerField(string label, ref LayerMask currentMask, string editorPrefsKey)
         {
@@ -489,5 +535,6 @@ namespace Genix.Editor.Windows
                          _ceilingSurfaceLayers.value;
             return mask;
         }
+
     }
 }
