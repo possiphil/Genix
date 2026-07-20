@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Areas;
+using Genix.Core;
 using Genix.Editor.Layouts;
+using Genix.Extensions;
 using Genix.Layouts;
 using UnityEditor;
 using UnityEngine;
@@ -107,6 +109,50 @@ namespace Genix.Editor.Windows
             }
 
             EditorGUILayout.Space(2f);
+        }
+
+        private void DrawLayoutDetails(SavedLayout layout)
+        {
+            if (!layout)
+                return;
+
+            EditorGUILayout.LabelField("Layout Preview", EditorStyles.boldLabel);
+
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            {
+                DrawLayoutThumbnail(layout);
+
+                using (new EditorGUILayout.VerticalScope())
+                {
+                    DrawLayoutPreviewStat("Scene", GetLayoutSceneLabel(layout));
+                    DrawLayoutPreviewStat("Target Area", GetLayoutTargetLabel(layout));
+                    DrawLayoutPreviewStat("Objects", layout.ObjectCount.ToString());
+                    DrawLayoutPreviewStat("Targets", GetLayoutPlacementTargetLabel(layout));
+                    DrawLayoutPreviewStat("Style", string.IsNullOrWhiteSpace(layout.StyleName) ? "No Style" : layout.StyleName);
+                    DrawLayoutPreviewStat("Bounds", FormatVector(layout.Bounds.size));
+                }
+            }
+
+            string assetSummary = GetLayoutAssetSummary(layout);
+
+            if (!string.IsNullOrWhiteSpace(assetSummary))
+                EditorGUILayout.LabelField(assetSummary, EditorStyles.miniLabel);
+
+            EditorGUILayout.Space(4f);
+
+            if (_layoutScopeFilter == LayoutScopeFilter.CurrentTargetArea)
+            {
+                IAreaSource areaSource = CreateLayoutAreaSource();
+                DrawLayoutPreviewStat(
+                    "Apply Target",
+                    areaSource?.SourceInfo.SourceName ?? "No Target Area");
+            }
+            else
+            {
+                DrawLayoutApplyTargetSelector();
+            }
+
+            DrawLayoutActionButtons(layout);
         }
 
         private void DrawLayoutActionButtons(SavedLayout layout)
@@ -323,6 +369,30 @@ namespace Genix.Editor.Windows
             return _layoutTargetAreaSelector.CreateAreaSource();
         }
 
+        private static void DrawLayoutThumbnail(SavedLayout layout)
+        {
+            Rect rect = GUILayoutUtility.GetRect(88f, 88f, GUILayout.Width(88f), GUILayout.Height(88f));
+            GUI.Box(rect, GUIContent.none);
+
+            if (!layout.Prefab)
+            {
+                EditorGUI.LabelField(rect, "No Prefab", EditorStyles.centeredGreyMiniLabel);
+                return;
+            }
+
+            Texture2D preview = AssetPreview.GetAssetPreview(layout.Prefab);
+            if (!preview)
+                preview = AssetPreview.GetMiniThumbnail(layout.Prefab);
+
+            if (preview)
+                GUI.DrawTexture(rect, preview, ScaleMode.ScaleToFit);
+        }
+
+        private static void DrawLayoutPreviewStat(string label, string value)
+        {
+            EditorGUILayout.LabelField(label, value);
+        }
+
         private static string GetLayoutListInfo(SavedLayout layout)
         {
             return $"{GetLayoutSceneLabel(layout)}    {GetLayoutTargetLabel(layout)}    {layout.ObjectCount} objects    {layout.CreatedAt}";
@@ -336,6 +406,60 @@ namespace Genix.Editor.Windows
         private static string GetLayoutTargetLabel(SavedLayout layout)
         {
             return string.IsNullOrWhiteSpace(layout.TargetAreaName) ? "Unknown Target Area" : layout.TargetAreaName;
+        }
+
+        private static string GetLayoutPlacementTargetLabel(SavedLayout layout)
+        {
+            if (layout.GenerationMode != GenerationMode.TargetPlacement)
+                return layout.GenerationMode.ToDisplayName();
+
+            return FormatPlacementTargets(layout.PlacementTargets);
+        }
+
+        private static string FormatPlacementTargets(PlacementTarget targets)
+        {
+            targets &= PlacementTarget.All;
+
+            if (targets == PlacementTarget.All)
+                return "Any";
+
+            if (targets == PlacementTarget.None)
+                return "None";
+
+            List<string> labels = new();
+
+            if ((targets & PlacementTarget.Floor) != 0)
+                labels.Add("Floor");
+
+            if ((targets & PlacementTarget.Wall) != 0)
+                labels.Add("Wall");
+
+            if ((targets & PlacementTarget.Ceiling) != 0)
+                labels.Add("Ceiling");
+
+            if ((targets & PlacementTarget.InsideSpace) != 0)
+                labels.Add("Inside Space");
+
+            return string.Join(", ", labels);
+        }
+
+        private static string GetLayoutAssetSummary(SavedLayout layout)
+        {
+            if (layout.AssetSummaries == null || layout.AssetSummaries.Count == 0)
+                return string.Empty;
+
+            const int maxShown = 6;
+
+            string[] labels = layout.AssetSummaries
+                .Take(maxShown)
+                .Select(summary => $"{summary.AssetName} x{summary.Count}")
+                .ToArray();
+
+            int remaining = layout.AssetSummaries.Count - labels.Length;
+
+            return remaining > 0
+                ? $"{string.Join(", ", labels)} +{remaining} more"
+                : string.Join(", ", labels);
         }
     }
 }
