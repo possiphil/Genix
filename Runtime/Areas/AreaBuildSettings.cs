@@ -16,7 +16,7 @@ namespace Genix.Areas
     public struct AreaBuildSettings
     {
         public AreaDecompositionMode decompositionMode;
-        public bool usePlacementSurfaceCheck;
+        /// <summary>Stores surface discovery mode.</summary>
         public SurfaceDiscoveryMode surfaceDiscoveryMode;
         public LayerMask placementSurfaceLayers;
         public LayerMask floorSurfaceLayers;
@@ -24,7 +24,7 @@ namespace Genix.Areas
         public LayerMask ceilingSurfaceLayers;
         public float surfaceRaycastHeight;
         public float surfaceRaycastDistance;
-        public float minSurfaceNormalY;
+        /// <summary>Stores floor normal y threshold.</summary>
         public float floorNormalYThreshold;
         public float ceilingNormalYThreshold;
         [NonSerialized] public PlacementTarget placementTargets;
@@ -47,10 +47,7 @@ namespace Genix.Areas
             SurfaceDiscoveryMode surfaceDiscoveryMode = SurfaceDiscoveryMode.AllMatchingSurfacesInVolume)
         {
             this.decompositionMode = decompositionMode;
-            this.surfaceDiscoveryMode = usePlacementSurfaceCheck
-                ? NormalizeSurfaceDiscoveryMode(surfaceDiscoveryMode)
-                : SurfaceDiscoveryMode.SfsBoundaries;
-            this.usePlacementSurfaceCheck = this.surfaceDiscoveryMode != SurfaceDiscoveryMode.SfsBoundaries;
+            this.surfaceDiscoveryMode = NormalizeSurfaceDiscoveryMode(surfaceDiscoveryMode);
             this.placementSurfaceLayers = placementSurfaceLayers;
 
             bool hasSpecificSurfaceLayers =
@@ -63,7 +60,6 @@ namespace Genix.Areas
             this.ceilingSurfaceLayers = hasSpecificSurfaceLayers ? ceilingSurfaceLayers : placementSurfaceLayers;
             this.surfaceRaycastHeight = surfaceRaycastHeight;
             this.surfaceRaycastDistance = surfaceRaycastDistance;
-            this.minSurfaceNormalY = minSurfaceNormalY;
             this.floorNormalYThreshold = Mathf.Clamp(floorNormalYThreshold, -1f, 1f);
             this.ceilingNormalYThreshold = Mathf.Clamp(ceilingNormalYThreshold, -1f, 1f);
             this.placementTargets = placementTargets == PlacementTarget.None
@@ -73,9 +69,7 @@ namespace Genix.Areas
         }
 
         public readonly SurfaceDiscoveryMode EffectiveSurfaceDiscoveryMode =>
-            usePlacementSurfaceCheck
-                ? NormalizeEnabledSurfaceDiscoveryMode(surfaceDiscoveryMode)
-                : SurfaceDiscoveryMode.SfsBoundaries;
+            NormalizeSurfaceDiscoveryMode(surfaceDiscoveryMode);
 
         public readonly bool UsesPhysicsSurfaceProjection =>
             EffectiveSurfaceDiscoveryMode != SurfaceDiscoveryMode.SfsBoundaries;
@@ -119,12 +113,5 @@ namespace Genix.Areas
                 : SurfaceDiscoveryMode.AllMatchingSurfacesInVolume;
         }
 
-        private static SurfaceDiscoveryMode NormalizeEnabledSurfaceDiscoveryMode(SurfaceDiscoveryMode mode)
-        {
-            mode = NormalizeSurfaceDiscoveryMode(mode);
-            return mode == SurfaceDiscoveryMode.SfsBoundaries
-                ? SurfaceDiscoveryMode.AllMatchingSurfacesInVolume
-                : mode;
-        }
     }
 }
