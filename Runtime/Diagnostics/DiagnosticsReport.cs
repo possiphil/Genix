@@ -19,8 +19,6 @@ namespace Genix.Diagnostics
 
         [SerializeField, HideInInspector] private string _runId;
         [SerializeField, HideInInspector] private string _targetName;
-        [SerializeField, HideInInspector] private string _generationMode;
-        [SerializeField, HideInInspector] private string _performanceMode;
         [SerializeField, HideInInspector] private string _placementTargets;
         [SerializeField, HideInInspector] private string _targetDistributionMode;
         [SerializeField, HideInInspector] private string _targetDistributionWeights;
@@ -64,8 +62,7 @@ namespace Genix.Diagnostics
 
         public string RunId => _runId;
         public string TargetName => _targetName;
-        public string GenerationMode => _generationMode;
-        public string PerformanceMode => _performanceMode;
+        /// <summary>Gets placement targets.</summary>
         public string PlacementTargets => _placementTargets;
         public string TargetDistributionMode => _targetDistributionMode;
         public string TargetDistributionWeights => _targetDistributionWeights;

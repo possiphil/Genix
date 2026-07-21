@@ -417,10 +417,6 @@ namespace Genix.Editor.Windows
 
         private static string GetReportListInfo(DiagnosticsReport report)
         {
-            string mode = string.IsNullOrWhiteSpace(report.GenerationMode)
-                ? "Unknown Mode"
-                : report.GenerationMode;
-
             string style = string.IsNullOrWhiteSpace(report.StyleName)
                 ? "Unknown Style"
                 : report.StyleName;
