@@ -30,7 +30,6 @@ namespace Genix.Tests
                 "North Room",
                 "area-42",
                 "Test Source",
-                GenerationMode.TargetPlacement,
                 PlacementTarget.Floor,
                 TargetDistributionMode.Random,
                 TargetDistributionWeights.Default,

@@ -10,7 +10,6 @@ namespace Genix.Editor.Windows
     {
         private void DrawGenerationModeSection()
         {
-            _generationMode = GenerationMode.TargetPlacement;
             DrawPlacementTargetDropdown();
 
             if (_placementTargets == PlacementTarget.None)

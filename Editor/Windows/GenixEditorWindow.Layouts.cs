@@ -266,7 +266,6 @@ namespace Genix.Editor.Windows
 
             if (!LayoutWorkflow.SaveCurrentLayout(
                     areaSource,
-                    _generationMode,
                     GetEffectivePlacementTargets(),
                     GetEffectiveTargetDistributionMode(),
                     GetEffectiveTargetDistributionWeights(),
@@ -384,13 +383,11 @@ namespace Genix.Editor.Windows
         {
             string poolName = layout.AssetPool ? layout.AssetPool.name : "No Asset Pool";
             string styleName = string.IsNullOrWhiteSpace(layout.StyleName) ? "No Style" : layout.StyleName;
-            string targets = layout.GenerationMode == GenerationMode.TargetPlacement
-                ? $" | {GetPlacementTargetLabel(layout.PlacementTargets)} | {layout.TargetDistributionMode.ToDisplayName()}{GetLayoutWeightLabel(layout)}"
-                : string.Empty;
+            string targets = $" | {GetPlacementTargetLabel(layout.PlacementTargets)} | {layout.TargetDistributionMode.ToDisplayName()}{GetLayoutWeightLabel(layout)}";
             Vector3 size = layout.Bounds.size;
             string boundsSize = $" | Bounds {size.x:0.##} x {size.y:0.##} x {size.z:0.##}";
 
-            return $"{layout.ObjectCount} objects | {layout.GenerationMode.ToDisplayName()}{targets}{boundsSize} | {poolName} | {styleName} | {layout.CreatedAt}";
+            return $"{layout.ObjectCount} objects{targets}{boundsSize} | {poolName} | {styleName} | {layout.CreatedAt}";
         }
 
         private static string GetLayoutWeightLabel(SavedLayout layout)

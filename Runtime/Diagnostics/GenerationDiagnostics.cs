@@ -16,8 +16,7 @@ namespace Genix.Diagnostics
         public string TargetName { get; }
         public string StyleName { get; }
         public StyleSettings StyleSettings { get; }
-        public GenerationMode GenerationMode { get; }
-        public GenerationPerformanceMode PerformanceMode { get; }
+        /// <summary>Gets placement targets.</summary>
         public PlacementTarget PlacementTargets { get; }
         public TargetDistributionMode TargetDistributionMode { get; }
         public TargetDistributionWeights TargetDistributionWeights { get; }
@@ -58,8 +57,6 @@ namespace Genix.Diagnostics
             TargetName = targetName;
             StyleName = styleName;
             StyleSettings = styleSettings;
-            GenerationMode = generationMode;
-            PerformanceMode = performanceMode;
             PlacementTargets = placementTargets;
             TargetDistributionMode = targetDistributionMode;
             TargetDistributionWeights = targetDistributionWeights;

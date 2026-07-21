@@ -12,8 +12,7 @@ namespace Genix.Core
         public AssetPool AssetPool { get; }
         public int ObjectCount { get; }
 
-        public GenerationMode GenerationMode { get; }
-        public GenerationPerformanceMode PerformanceMode { get; }
+        /// <summary>Gets placement targets.</summary>
         public PlacementTarget PlacementTargets { get; }
         public TargetDistributionMode TargetDistributionMode { get; }
         public TargetDistributionWeights TargetDistributionWeights { get; }
@@ -47,8 +46,6 @@ namespace Genix.Core
             AreaBuildSettings = areaBuildSettings;
             AssetPool = assetPool;
             ObjectCount = objectCount;
-            GenerationMode = generationMode;
-            PerformanceMode = performanceMode;
             PlacementTargets = placementTargets;
             TargetDistributionMode = targetDistributionMode;
             TargetDistributionWeights = targetDistributionWeights;

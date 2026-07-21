@@ -19,7 +19,6 @@ namespace Genix.Layouts
         [SerializeField] private string targetAreaName;
         [SerializeField] private string targetAreaId;
         [SerializeField] private string sourceType;
-        [SerializeField] private GenerationMode generationMode;
         [SerializeField] private PlacementTarget placementTargets = PlacementTarget.Floor;
         [SerializeField] private TargetDistributionMode targetDistributionMode = TargetDistributionMode.Random;
         [SerializeField] private TargetDistributionWeights targetDistributionWeights = TargetDistributionWeights.Default;
@@ -40,7 +39,7 @@ namespace Genix.Layouts
         public string TargetAreaName => targetAreaName;
         public string TargetAreaId => targetAreaId;
         public string SourceType => sourceType;
-        public GenerationMode GenerationMode => generationMode;
+        /// <summary>Gets placement targets.</summary>
         public PlacementTarget PlacementTargets => placementTargets;
         public TargetDistributionMode TargetDistributionMode => targetDistributionMode;
         public TargetDistributionWeights TargetDistributionWeights => targetDistributionWeights;
@@ -61,7 +60,6 @@ namespace Genix.Layouts
             string newTargetAreaName,
             string newTargetAreaId,
             string newSourceType,
-            GenerationMode newGenerationMode,
             PlacementTarget newPlacementTargets,
             TargetDistributionMode newTargetDistributionMode,
             TargetDistributionWeights newTargetDistributionWeights,
@@ -82,7 +80,6 @@ namespace Genix.Layouts
             targetAreaName = newTargetAreaName;
             targetAreaId = newTargetAreaId;
             sourceType = newSourceType;
-            generationMode = newGenerationMode;
             placementTargets = newPlacementTargets;
             targetDistributionMode = newTargetDistributionMode;
             targetDistributionWeights = newTargetDistributionWeights;

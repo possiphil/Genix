@@ -23,7 +23,6 @@ namespace Genix.Editor.Layouts
 
         public static bool SaveCurrentLayout(
             IAreaSource areaSource,
-            GenerationMode generationMode,
             PlacementTarget placementTargets,
             TargetDistributionMode distributionMode,
             TargetDistributionWeights distributionWeights,
@@ -33,7 +32,6 @@ namespace Genix.Editor.Layouts
             out string error) =>
             LayoutCaptureService.Save(
                 areaSource,
-                generationMode,
                 placementTargets,
                 distributionMode,
                 distributionWeights,

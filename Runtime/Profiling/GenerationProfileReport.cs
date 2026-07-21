@@ -17,8 +17,6 @@ namespace Genix.Profiling
         [SerializeField, HideInInspector] private string _targetName;
         [SerializeField, HideInInspector] private string _styleName;
         [SerializeField, HideInInspector] private string _runType;
-        [SerializeField, HideInInspector] private string _generationMode;
-        [SerializeField, HideInInspector] private string _performanceMode;
         [SerializeField, HideInInspector] private string _placementTargets;
         [SerializeField, HideInInspector] private string _distributionMode;
         [SerializeField, HideInInspector] private string _samplingAlgorithm;
@@ -46,8 +44,7 @@ namespace Genix.Profiling
         public string TargetName => _targetName;
         public string StyleName => _styleName;
         public string RunType => _runType;
-        public string GenerationMode => _generationMode;
-        public string PerformanceMode => _performanceMode;
+        /// <summary>Gets placement targets.</summary>
         public string PlacementTargets => _placementTargets;
         public string DistributionMode => _distributionMode;
         public string SamplingAlgorithm => _samplingAlgorithm;
@@ -85,8 +82,6 @@ namespace Genix.Profiling
             _targetName = profile.TargetName;
             _styleName = profile.StyleName;
             _runType = profile.RunType;
-            _generationMode = profile.GenerationMode;
-            _performanceMode = profile.PerformanceMode;
             _placementTargets = profile.PlacementTargets;
             _distributionMode = profile.DistributionMode;
             _samplingAlgorithm = profile.SamplingAlgorithm;

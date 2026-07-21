@@ -20,7 +20,6 @@ namespace Genix.Editor.Layouts
     {
         public static bool Save(
             IAreaSource areaSource,
-            GenerationMode generationMode,
             PlacementTarget placementTargets,
             TargetDistributionMode distributionMode,
             TargetDistributionWeights distributionWeights,
@@ -100,7 +99,6 @@ namespace Genix.Editor.Layouts
                     areaName,
                     areaSource.SourceInfo.SourceId,
                     areaSource.SourceInfo.SourceType,
-                    generationMode,
                     ResolvePlacementTargets(generatedObjects, placementTargets),
                     distributionMode,
                     distributionWeights,

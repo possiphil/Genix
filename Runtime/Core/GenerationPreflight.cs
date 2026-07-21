@@ -36,27 +36,13 @@ namespace Genix.Core
                 return false;
             }
 
-            if (!IsValidGenerationMode(request.GenerationMode))
-            {
-                error = $"Unsupported generation mode: {request.GenerationMode}.";
-                return false;
-            }
-
-            if (!IsValidPerformanceMode(request.PerformanceMode))
-            {
-                error = $"Unsupported performance mode: {request.PerformanceMode}.";
-                return false;
-            }
-
-            if (request.GenerationMode == GenerationMode.TargetPlacement &&
-                (request.PlacementTargets & PlacementTarget.All) == PlacementTarget.None)
+            if ((request.PlacementTargets & PlacementTarget.All) == PlacementTarget.None)
             {
                 error = "Target Placement could not start because no placement targets are selected. Choose at least Floor, Wall, Ceiling, or Inside Space.";
                 return false;
             }
 
-            if (request.GenerationMode == GenerationMode.TargetPlacement &&
-                request.TargetDistributionMode == TargetDistributionMode.Weighted &&
+            if (request.TargetDistributionMode == TargetDistributionMode.Weighted &&
                 GetActiveTargetWeightSum(request.PlacementTargets, request.TargetDistributionWeights) <= 0)
             {
                 error = "Weighted Target Distribution could not start because all selected target weights are zero. Increase at least one selected target weight.";
@@ -89,16 +75,11 @@ namespace Genix.Core
             return true;
         }
 
-        private static bool IsValidGenerationMode(GenerationMode generationMode)
-        {
-            return Enum.IsDefined(typeof(GenerationMode), generationMode);
-        }
 
         private static bool IsValidPerformanceMode(GenerationPerformanceMode performanceMode)
         {
             return Enum.IsDefined(typeof(GenerationPerformanceMode), performanceMode);
         }
-
         private static int GetActiveTargetWeightSum(
             PlacementTarget placementTargets,
             TargetDistributionWeights weights)

@@ -410,9 +410,6 @@ namespace Genix.Editor.Windows
 
         private static string GetLayoutPlacementTargetLabel(SavedLayout layout)
         {
-            if (layout.GenerationMode != GenerationMode.TargetPlacement)
-                return layout.GenerationMode.ToDisplayName();
-
             return FormatPlacementTargets(layout.PlacementTargets);
         }
 

@@ -69,8 +69,6 @@ namespace Genix.Core
             AssetPool = request.AssetPool;
             Count = request.ObjectCount;
 
-            GenerationMode = request.GenerationMode;
-            PerformanceMode = request.PerformanceMode;
             PlacementTargets = request.PlacementTargets;
             TargetDistributionMode = request.TargetDistributionMode;
             TargetDistributionWeights = request.TargetDistributionWeights;

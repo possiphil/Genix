@@ -54,8 +54,6 @@ namespace Genix.Editor.Diagnostics
 
             DrawStat("Run ID", ShortenRunId(diagnostics.RunId));
             DrawStat("Target", diagnostics.TargetName);
-            DrawStat("Mode", diagnostics.GenerationMode.ToDisplayName());
-            DrawStat("Performance", diagnostics.PerformanceMode.ToDisplayName());
             DrawStat("Best Effort", diagnostics.BestEffort ? "Enabled" : "Disabled");
             DrawStat("Run Type", diagnostics.DryRun ? "Preview Run" : "Generation");
             DrawStat("Seed", diagnostics.RandomSeed.ToString());
@@ -66,16 +64,13 @@ namespace Genix.Editor.Diagnostics
                 DrawStat("Relative Radius", diagnostics.RelativePlacement.Radius.ToString("0.##"));
             }
 
-            if (diagnostics.GenerationMode == GenerationMode.TargetPlacement)
-            {
-                DrawStat("Targets", FormatPlacementTargets(diagnostics.PlacementTargets));
-                DrawStat("Distribution", diagnostics.TargetDistributionMode.ToDisplayName());
+            DrawStat("Targets", FormatPlacementTargets(diagnostics.PlacementTargets));
+            DrawStat("Distribution", diagnostics.TargetDistributionMode.ToDisplayName());
 
                 if (diagnostics.TargetDistributionMode == TargetDistributionMode.Weighted)
                     DrawStat("Weights", FormatTargetWeights(diagnostics.TargetDistributionWeights));
 
-                DrawTargetBudgetSummary(diagnostics);
-            }
+            DrawTargetBudgetSummary(diagnostics);
 
             _showStyleSettings = DrawFoldoutStat(_showStyleSettings, "Style", GetStyleDisplayName(diagnostics));
 

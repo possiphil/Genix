@@ -69,8 +69,7 @@ namespace Genix.Profiling
         public string TargetName { get; private set; } = string.Empty;
         public string StyleName { get; private set; } = string.Empty;
         public string RunType { get; private set; } = string.Empty;
-        public string GenerationMode { get; private set; } = string.Empty;
-        public string PerformanceMode { get; private set; } = string.Empty;
+        /// <summary>Gets placement targets.</summary>
         public string PlacementTargets { get; private set; } = string.Empty;
         public string DistributionMode { get; private set; } = string.Empty;
         public string SamplingAlgorithm { get; private set; } = string.Empty;
@@ -104,8 +103,6 @@ namespace Genix.Profiling
                 ? context.StyleSettings.algorithm.ToAlgorithmName()
                 : styleName;
             RunType = dryRun ? "Preview Run" : "Generation";
-            GenerationMode = context.GenerationMode.ToDisplayName();
-            PerformanceMode = context.PerformanceMode.ToDisplayName();
             PlacementTargets = FormatPlacementTargets(context.PlacementTargets);
             DistributionMode = context.TargetDistributionMode.ToDisplayName();
             SamplingAlgorithm = context.StyleSettings.algorithm.ToAlgorithmName();

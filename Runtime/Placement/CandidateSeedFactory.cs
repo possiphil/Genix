@@ -244,12 +244,6 @@ namespace Genix.Placement
             int minimumCandidateCount = -1,
             int candidateCount = -1)
         {
-            if (context.GenerationMode != GenerationMode.TargetPlacement)
-                throw new ArgumentOutOfRangeException(
-                    nameof(context.GenerationMode),
-                    context.GenerationMode,
-                    $"Unsupported generation mode: {context.GenerationMode.ToDisplayName()}.");
-
             yield return new PlacementTargetCandidateProvider(
                 targets ?? context.PlacementTargets,
                 requestedCount,
@@ -356,8 +350,6 @@ namespace Genix.Placement
             return string.Join("|",
                 context.Area.SourceInfo.SourceId,
                 context.Area.SourceInfo.SourceName,
-                context.GenerationMode,
-                context.PerformanceMode,
                 targets ?? context.PlacementTargets,
                 context.Count,
                 context.RandomSeed,

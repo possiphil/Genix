@@ -136,8 +136,6 @@ namespace Genix.Diagnostics
 
             _runId = diagnostics.RunId;
             _targetName = diagnostics.TargetName;
-            _generationMode = diagnostics.GenerationMode.ToDisplayName();
-            _performanceMode = diagnostics.PerformanceMode.ToDisplayName();
             _placementTargets = FormatPlacementTargets(diagnostics.PlacementTargets);
             _targetDistributionMode = diagnostics.TargetDistributionMode.ToDisplayName();
             _targetDistributionWeights = FormatTargetWeights(diagnostics.TargetDistributionWeights);

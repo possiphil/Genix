@@ -57,8 +57,6 @@ namespace Genix.Editor.Inspectors
             DrawStat("Created At", report.CreatedAt);
             DrawStat("Run ID", ShortenRunId(report.RunId));
             DrawStat("Target", report.TargetName);
-            DrawStat("Mode", report.GenerationMode);
-            DrawStat("Performance", GetPerformanceModeLabel(report));
             DrawStat("Best Effort", report.BestEffort ? "Enabled" : "Disabled");
             DrawStat("Run Type", report.DryRun ? "Preview Run" : "Generation");
             DrawStat("Seed", report.RandomSeed.ToString());
