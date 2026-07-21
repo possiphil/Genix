@@ -341,7 +341,7 @@ namespace Genix.Placement
 
         private static string CreateCacheKey(GenerationContext context, PlacementTarget? targets)
         {
-            if (context == null || !context.UseRandomSeed)
+            if (context == null || !context.UseFixedSeed)
                 return string.Empty;
 
             Bounds bounds = context.TargetBounds;

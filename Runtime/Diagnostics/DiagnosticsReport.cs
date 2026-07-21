@@ -73,7 +73,9 @@ namespace Genix.Diagnostics
 
         public int RequestedObjectCount => _requestedObjectCount;
         public int PlacedObjectCount => _placedObjectCount;
-        public bool UseRandomSeed => _useRandomSeed;
+        /// <summary>Indicates whether fixed seed.</summary>
+        public bool UseFixedSeed => _useRandomSeed;
+        /// <summary>Gets random seed.</summary>
         public int RandomSeed => _randomSeed;
         public bool BestEffort => _bestEffort;
         public bool DryRun => _dryRun;
@@ -145,7 +147,7 @@ namespace Genix.Diagnostics
 
             _requestedObjectCount = diagnostics.RequestedObjectCount;
             _placedObjectCount = diagnostics.PlacedObjectCount;
-            _useRandomSeed = diagnostics.UseRandomSeed;
+            _useRandomSeed = diagnostics.UseFixedSeed;
             _randomSeed = diagnostics.RandomSeed;
             _bestEffort = diagnostics.BestEffort;
             _dryRun = diagnostics.DryRun;

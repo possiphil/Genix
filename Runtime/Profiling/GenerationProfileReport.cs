@@ -53,7 +53,9 @@ namespace Genix.Profiling
         public int RequestedObjectCount => _requestedObjectCount;
         public int PlacedObjectCount => _placedObjectCount;
         public int RandomSeed => _randomSeed;
-        public bool UseRandomSeed => _useRandomSeed;
+        /// <summary>Indicates whether fixed seed.</summary>
+        public bool UseFixedSeed => _useRandomSeed;
+        /// <summary>Gets the measured planning unattributed time in milliseconds.</summary>
         public float PlanningUnattributedMilliseconds => _planningUnattributedMilliseconds;
         public bool HasManagedRuntimeStats => _hasManagedRuntimeStats;
         public int GarbageCollectionsGen0 => _garbageCollectionsGen0;
@@ -90,7 +92,7 @@ namespace Genix.Profiling
             _requestedObjectCount = profile.RequestedObjectCount;
             _placedObjectCount = profile.PlacedObjectCount;
             _randomSeed = profile.RandomSeed;
-            _useRandomSeed = profile.UseRandomSeed;
+            _useRandomSeed = profile.UseFixedSeed;
             _planningUnattributedMilliseconds = profile.PlanningUnattributedMilliseconds;
             _hasManagedRuntimeStats = profile.HasManagedRuntimeStats;
             _garbageCollectionsGen0 = profile.GarbageCollectionsGen0;

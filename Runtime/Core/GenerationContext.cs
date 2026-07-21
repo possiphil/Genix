@@ -14,13 +14,14 @@ namespace Genix.Core
         public AssetPool AssetPool { get; }
         public int Count { get; }
 
-        public GenerationMode GenerationMode { get; }
-        public GenerationPerformanceMode PerformanceMode { get; }
+        /// <summary>Gets placement targets.</summary>
         public PlacementTarget PlacementTargets { get; }
         public TargetDistributionMode TargetDistributionMode { get; }
         public TargetDistributionWeights TargetDistributionWeights { get; }
         public RelativePlacementSettings RelativePlacement { get; }
-        public bool UseRandomSeed { get; }
+        /// <summary>Indicates whether fixed seed.</summary>
+        public bool UseFixedSeed { get; }
+        /// <summary>Gets random seed.</summary>
         public int RandomSeed { get; }
         public bool BestEffort { get; }
         public float AreaBuildMilliseconds { get; }
@@ -73,11 +74,11 @@ namespace Genix.Core
             TargetDistributionMode = request.TargetDistributionMode;
             TargetDistributionWeights = request.TargetDistributionWeights;
             RelativePlacement = request.RelativePlacement ?? RelativePlacementSettings.Disabled;
-            UseRandomSeed = request.UseRandomSeed;
+            UseFixedSeed = request.UseFixedSeed;
             BestEffort = request.BestEffort;
             AreaBuildMilliseconds = Mathf.Max(0f, areaBuildMilliseconds);
             AreaBuildProfile = areaBuildProfile;
-            Random = GenerationRandom.Create(request.UseRandomSeed, request.RandomSeed);
+            Random = GenerationRandom.Create(request.UseFixedSeed, request.RandomSeed);
             RandomSeed = Random.Seed;
             Plan = new GenerationPlan(Count);
             SurfaceFitCache = new SurfaceFitCache(Count);

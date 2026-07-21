@@ -76,7 +76,9 @@ namespace Genix.Profiling
         public int RequestedObjectCount { get; private set; }
         public int PlacedObjectCount { get; set; }
         public int RandomSeed { get; private set; }
-        public bool UseRandomSeed { get; private set; }
+        /// <summary>Indicates whether fixed seed.</summary>
+        public bool UseFixedSeed { get; private set; }
+        /// <summary>Indicates whether candidate cache hit.</summary>
         public bool CandidateCacheHit { get; set; }
         public string StopReason { get; set; } = string.Empty;
         public float PlanningUnattributedMilliseconds { get; private set; }
@@ -108,7 +110,7 @@ namespace Genix.Profiling
             SamplingAlgorithm = context.StyleSettings.algorithm.ToAlgorithmName();
             RequestedObjectCount = context.Count;
             RandomSeed = context.RandomSeed;
-            UseRandomSeed = context.UseRandomSeed;
+            UseFixedSeed = context.UseFixedSeed;
         }
 
         public void AddPhaseTime(GenerationProfilePhase phase, float milliseconds)

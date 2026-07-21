@@ -4,17 +4,7 @@ using UnityEngine;
 
 namespace Genix.Core
 {
-    public enum GenerationMode
-    {
-        [InspectorName("Target Placement")] TargetPlacement
-    }
-
-    public enum GenerationPerformanceMode
-    {
-        [InspectorName("Accurate")] Accurate,
-        [InspectorName("Fast")] Fast
-    }
-
+    /// <summary>Bit mask of surface and volume targets allowed by a generation request.</summary>
     [Flags]
     public enum PlacementTarget
     {

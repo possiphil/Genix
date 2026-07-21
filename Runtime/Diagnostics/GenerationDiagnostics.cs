@@ -23,7 +23,9 @@ namespace Genix.Diagnostics
         public SamplingAlgorithm SamplingAlgorithm { get; }
         public Bounds TargetBounds { get; }
         public int RequestedObjectCount { get; }
-        public bool UseRandomSeed { get; }
+        /// <summary>Indicates whether fixed seed.</summary>
+        public bool UseFixedSeed { get; }
+        /// <summary>Gets random seed.</summary>
         public int RandomSeed { get; }
         public bool BestEffort { get; }
         public RelativePlacementSettings RelativePlacement { get; }
@@ -46,11 +48,11 @@ namespace Genix.Diagnostics
 
         private readonly Dictionary<RejectionReason, int> _candidateRejectionCounts = new();
 
-        public GenerationDiagnostics(string targetName, string styleName, StyleSettings styleSettings, GenerationMode generationMode, PlacementTarget placementTargets,
+        /// <summary>Initializes a new instance of generation diagnostics.</summary>
+        public GenerationDiagnostics(string targetName, string styleName, StyleSettings styleSettings, PlacementTarget placementTargets,
             TargetDistributionMode targetDistributionMode, TargetDistributionWeights targetDistributionWeights,
-            SamplingAlgorithm samplingAlgorithm, Bounds targetBounds, int requestedObjectCount, bool useRandomSeed, int randomSeed, bool bestEffort,
+            SamplingAlgorithm samplingAlgorithm, Bounds targetBounds, int requestedObjectCount, bool useFixedSeed, int randomSeed, bool bestEffort,
             RelativePlacementSettings relativePlacement,
-            GenerationPerformanceMode performanceMode = GenerationPerformanceMode.Accurate,
             DiagnosticsMode captureMode = DiagnosticsMode.Summary)
         {
             RunId = Guid.NewGuid().ToString();
@@ -63,7 +65,7 @@ namespace Genix.Diagnostics
             SamplingAlgorithm = samplingAlgorithm;
             TargetBounds = targetBounds;
             RequestedObjectCount = requestedObjectCount;
-            UseRandomSeed = useRandomSeed;
+            UseFixedSeed = useFixedSeed;
             RandomSeed = randomSeed;
             BestEffort = bestEffort;
             RelativePlacement = relativePlacement ?? RelativePlacementSettings.Disabled;
