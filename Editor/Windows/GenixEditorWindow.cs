@@ -23,6 +23,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Windows
 {
+    /// <summary>Provides the main designer workflow for configuring, previewing, applying, and diagnosing Genix generation.</summary>
     public sealed partial class GenixEditorWindow : EditorWindow
     {
         private const string DefaultPlacementSurfaceLayerName = "Placement Surface";
@@ -110,10 +111,12 @@ namespace Genix.Editor.Windows
             "SFS Boundaries"
         };
 
-        private const GenerationPerformanceMode DefaultPerformanceMode = GenerationPerformanceMode.Accurate;
+        private static readonly AreaDecompositionMode[] AreaDecompositionModes =
+        {
+            AreaDecompositionMode.Fast,
+            AreaDecompositionMode.Precise
+        };
 
-        private GenerationMode _generationMode = GenerationMode.TargetPlacement;
-        private GenerationPerformanceMode _performanceMode = DefaultPerformanceMode;
         private PlacementTarget _placementTargets = PlacementTarget.All;
         private TargetDistributionMode _targetDistributionMode = TargetDistributionMode.Random;
         private TargetDistributionWeights _targetDistributionWeights = TargetDistributionWeights.Default;
@@ -149,6 +152,7 @@ namespace Genix.Editor.Windows
 
         private Vector2 _scrollPosition;
 
+        /// <summary>Opens or focuses the corresponding Genix editor window.</summary>
         [MenuItem("Tools/Genix/Generator")]
         public static void Open()
         {
@@ -442,7 +446,6 @@ namespace Genix.Editor.Windows
 
             AreaBuildSettings areaSettings = new(
                 _areaDecompositionMode,
-                _surfaceDiscoveryMode != SurfaceDiscoveryMode.SfsBoundaries,
                 GetCombinedSurfaceLayers(),
                 floorSurfaceLayers: _floorSurfaceLayers,
                 wallSurfaceLayers: _wallSurfaceLayers,
@@ -455,7 +458,6 @@ namespace Genix.Editor.Windows
                 areaSource,
                 _assetPool,
                 _objectCount,
-                _generationMode,
                 GetEffectivePlacementTargets(),
                 GetEffectiveTargetDistributionMode(),
                 GetEffectiveTargetDistributionWeights(),
@@ -466,7 +468,6 @@ namespace Genix.Editor.Windows
                 _useGenerationSeed,
                 _generationSeed,
                 _bestEffort,
-                _performanceMode,
                 _detailedDiagnostics);
 
             return true;

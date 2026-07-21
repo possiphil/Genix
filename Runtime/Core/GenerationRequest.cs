@@ -28,7 +28,6 @@ namespace Genix.Core
             IAreaSource areaSource,
             AssetPool assetPool,
             int objectCount,
-            GenerationMode generationMode,
             PlacementTarget placementTargets,
             TargetDistributionMode targetDistributionMode,
             TargetDistributionWeights targetDistributionWeights,
@@ -39,7 +38,6 @@ namespace Genix.Core
             bool useRandomSeed = false,
             int randomSeed = 0,
             bool bestEffort = true,
-            GenerationPerformanceMode performanceMode = GenerationPerformanceMode.Accurate,
             bool detailedDiagnostics = false)
         {
             AreaSource = areaSource;

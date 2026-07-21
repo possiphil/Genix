@@ -9,7 +9,6 @@ namespace Genix.Tests
     {
         private static readonly AreaBuildSettings Settings = new(
             AreaDecompositionMode.Fast,
-            false,
             0,
             floorNormalYThreshold: 0.5f,
             ceilingNormalYThreshold: -0.5f);
