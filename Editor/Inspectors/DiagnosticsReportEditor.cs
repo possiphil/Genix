@@ -124,13 +124,6 @@ namespace Genix.Editor.Inspectors
                 EditorGUILayout.HelpBox(report.StopReason, MessageType.Warning);
         }
 
-        private static string GetPerformanceModeLabel(DiagnosticsReport report)
-        {
-            return string.IsNullOrWhiteSpace(report.PerformanceMode)
-                ? "Accurate"
-                : report.PerformanceMode;
-        }
-
         private static void DrawTargetBudgetEntries(
             IReadOnlyList<DiagnosticsReport.TargetBudgetEntry> entries)
         {

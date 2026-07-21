@@ -75,11 +75,6 @@ namespace Genix.Core
             return true;
         }
 
-
-        private static bool IsValidPerformanceMode(GenerationPerformanceMode performanceMode)
-        {
-            return Enum.IsDefined(typeof(GenerationPerformanceMode), performanceMode);
-        }
         private static int GetActiveTargetWeightSum(
             PlacementTarget placementTargets,
             TargetDistributionWeights weights)

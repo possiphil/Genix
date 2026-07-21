@@ -13,7 +13,6 @@ namespace Genix.Placement.Providers
     {
         private const int RandomOversampling = 4;
         private const int MaxGeneratedSeeds = 50_000;
-        private const int FastVolumeMaxGeneratedSeeds = 10_000;
 
         public InsideSpaceCandidateProvider(
             int requestedCount = -1,
@@ -81,9 +80,6 @@ namespace Genix.Placement.Providers
             GenerationContext context,
             SamplingContext samplingContext)
         {
-            if (context.PerformanceMode == GenerationPerformanceMode.Fast && context.Area.HasVolumeCells)
-                return CreateFastVolumePositions(context, samplingContext);
-
             return context.StyleSettings.algorithm switch
             {
                 SamplingAlgorithm.Grid => CreateGridPositions(context, samplingContext, false),
@@ -92,12 +88,12 @@ namespace Genix.Placement.Providers
             };
         }
 
-        private static IEnumerable<Vector3> CreateFastVolumePositions(
+        private static IEnumerable<Vector3> CreateVolumeCellPositions(
             GenerationContext context,
             SamplingContext samplingContext)
         {
             int count = Mathf.Min(
-                FastVolumeMaxGeneratedSeeds,
+                MaxGeneratedSeeds,
                 Mathf.Max(samplingContext.CandidateCount, context.Count * RandomOversampling));
 
             for (int i = 0; i < count; i++)

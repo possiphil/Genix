@@ -425,11 +425,7 @@ namespace Genix.Editor.Windows
                 ? "Unknown Style"
                 : report.StyleName;
 
-            string performance = string.IsNullOrWhiteSpace(report.PerformanceMode)
-                ? "Accurate"
-                : report.PerformanceMode;
-
-            return $"Mode: {mode}    Performance: {performance}    Placed: {report.PlacedObjectCount}/{report.RequestedObjectCount}    Seed: {report.RandomSeed}    Style: {style}";
+            return $"Placed: {report.PlacedObjectCount}/{report.RequestedObjectCount}    Seed: {report.RandomSeed}    Style: {style}";
         }
 
         private void DestroySelectedReportEditor()
