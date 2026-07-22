@@ -163,18 +163,30 @@ namespace Genix.Editor.Inspectors
         private void DrawSurfaceFitSection()
         {
             EditorGUILayout.Space(2f);
-            EditorGUILayout.PropertyField(_surfaceFitMode, new GUIContent("Surface Fit"));
+            EditorGUILayout.PropertyField(_surfaceFitMode, new GUIContent(
+                "Surface Fit",
+                "Strict requires the footprint to fit its sampled region. Adaptive probes the real surface and is recommended for uneven terrain."));
 
             if (!IsAdaptiveSurfaceFit())
                 return;
 
             using (new EditorGUI.IndentLevelScope())
             {
-                EditorGUILayout.PropertyField(_surfaceAlignmentMode, new GUIContent("Rotation"));
-                EditorGUILayout.PropertyField(_surfaceHeightMode, new GUIContent("Height"));
-                EditorGUILayout.PropertyField(_maxSurfaceHeightDifference, new GUIContent("Max Height Difference"));
-                EditorGUILayout.PropertyField(_minSurfaceSupport, new GUIContent("Min Support"));
-                EditorGUILayout.PropertyField(_surfaceSinkOffset, new GUIContent("Sink Offset"));
+                EditorGUILayout.PropertyField(_surfaceAlignmentMode, new GUIContent(
+                    "Rotation",
+                    "Align To Surface follows the fitted normal. Keep Upright uses the fitted height without tilting."));
+                EditorGUILayout.PropertyField(_surfaceHeightMode, new GUIContent(
+                    "Height",
+                    "Choose the Average, Lowest, or Highest supported probe height as the placement height."));
+                EditorGUILayout.PropertyField(_maxSurfaceHeightDifference, new GUIContent(
+                    "Max Height Difference",
+                    "Reject the placement when supported footprint probes span a larger vertical range."));
+                EditorGUILayout.PropertyField(_minSurfaceSupport, new GUIContent(
+                    "Min Support",
+                    "Minimum fraction of footprint probes that must find a compatible surface."));
+                EditorGUILayout.PropertyField(_surfaceSinkOffset, new GUIContent(
+                    "Sink Offset",
+                    "Move the fitted asset into the support surface by this distance to avoid visible gaps."));
             }
         }
 
