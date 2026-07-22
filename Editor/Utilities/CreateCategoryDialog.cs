@@ -34,11 +34,15 @@ namespace Genix.Editor.Utilities
             EditorGUILayout.Space(8f);
 
             GUI.SetNextControlName(NameControlName);
-            _categoryName = EditorGUILayout.TextField("Category Name", _categoryName);
+            _categoryName = EditorGUILayout.TextField(
+                new GUIContent("Category Name", "Designer-facing name used to group related semantic tags."),
+                _categoryName);
 
             FocusInputOnce();
 
-            _allowMultipleTags = EditorGUILayout.Toggle("Allow Multiple Tags", _allowMultipleTags);
+            _allowMultipleTags = EditorGUILayout.Toggle(
+                new GUIContent("Allow Multiple Tags", "Enable for combinable labels; disable when exactly one value from this category should describe an object."),
+                _allowMultipleTags);
 
             EditorGUILayout.Space(8f);
 
