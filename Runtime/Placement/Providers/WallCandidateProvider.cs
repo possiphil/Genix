@@ -28,6 +28,7 @@ namespace Genix.Placement.Providers
             IDiagnosticsSink diagnostics = null,
             IGenerationProfiler profiler = null)
         {
+            diagnostics ??= NullDiagnosticsSink.Instance;
             profiler ??= NullGenerationProfiler.Instance;
             Stopwatch providerStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
             List<CandidateSeed> seeds = new();
