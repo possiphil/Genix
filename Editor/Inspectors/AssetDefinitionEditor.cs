@@ -200,13 +200,16 @@ namespace Genix.Editor.Inspectors
 
                 using (new EditorGUI.DisabledScope(!_prefab.objectReferenceValue))
                 {
-                    if (GUILayout.Button("Generate From Prefab", GUILayout.Width(140f)))
+                    if (GUILayout.Button(new GUIContent(
+                            "Generate From Prefab",
+                            "Recalculate placement size and center offset from the prefab renderers and colliders."),
+                        GUILayout.Width(140f)))
                         UpdateBoundsFromPrefab();
                 }
             }
 
-            EditorGUILayout.PropertyField(_boundsSize, GUIContent.none);
-            EditorGUILayout.PropertyField(_boundsCenterOffset, new GUIContent("Center Offset"));
+            EditorGUILayout.PropertyField(_boundsSize, BoundsSizeLabel);
+            EditorGUILayout.PropertyField(_boundsCenterOffset, BoundsCenterLabel);
         }
 
         private void DrawSemanticTagsSection()
