@@ -129,29 +129,35 @@ namespace Genix.Editor.Inspectors
         {
             EditorGUILayout.LabelField("Placement", EditorStyles.boldLabel);
 
-            EditorGUILayout.PropertyField(_placementType);
+            EditorGUILayout.PropertyField(_placementType, PlacementTypeLabel);
 
             if (IsWallPlacementType())
             {
-                EditorGUILayout.PropertyField(_placementHeight);
-                EditorGUILayout.PropertyField(_useHeightOffset);
+                EditorGUILayout.PropertyField(_placementHeight, new GUIContent(
+                    "Placement Height",
+                    "Height above the sampled wall position at which the asset pivot is placed."));
+                EditorGUILayout.PropertyField(_useHeightOffset, new GUIContent(
+                    "Random Height Offset",
+                    "Randomize the wall placement height within the configured maximum offset."));
 
                 if (_useHeightOffset.boolValue)
-                    EditorGUILayout.PropertyField(_maxHeightOffset);
+                    EditorGUILayout.PropertyField(_maxHeightOffset, new GUIContent(
+                        "Max Height Offset",
+                        "Maximum absolute random offset from Placement Height."));
             }
             else if (IsInsideSpacePlacementType())
             {
-                EditorGUILayout.PropertyField(_randomYawRotation, new GUIContent("Random Yaw"));
-                EditorGUILayout.PropertyField(_randomPitchRotation, new GUIContent("Random Pitch"));
-                EditorGUILayout.PropertyField(_randomRollRotation, new GUIContent("Random Roll"));
+                EditorGUILayout.PropertyField(_randomYawRotation, RotationLabel("Yaw", "vertical axis"));
+                EditorGUILayout.PropertyField(_randomPitchRotation, RotationLabel("Pitch", "side axis"));
+                EditorGUILayout.PropertyField(_randomRollRotation, RotationLabel("Roll", "forward axis"));
             }
             else
             {
-                EditorGUILayout.PropertyField(_randomYawRotation, new GUIContent("Random Yaw"));
+                EditorGUILayout.PropertyField(_randomYawRotation, RotationLabel("Yaw", "surface normal"));
                 DrawSurfaceFitSection();
             }
 
-            EditorGUILayout.PropertyField(_orientationMode);
+            EditorGUILayout.PropertyField(_orientationMode, OrientationModeLabel);
         }
 
         private void DrawSurfaceFitSection()
@@ -406,5 +412,8 @@ namespace Genix.Editor.Inspectors
 
             return _surfaceFitMode.enumNames[_surfaceFitMode.enumValueIndex] == nameof(SurfaceFitMode.Adaptive);
         }
+
+        private static GUIContent RotationLabel(string name, string axis) =>
+            new($"Random {name}", $"Apply a random rotation around the asset's {axis}.");
     }
 }
