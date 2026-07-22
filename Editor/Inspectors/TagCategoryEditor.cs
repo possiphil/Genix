@@ -26,7 +26,8 @@ namespace Genix.Editor.Inspectors
 
             EditorGUILayout.PropertyField(
                 _allowMultipleTags,
-                new GUIContent("Allow Multiple Tags"));
+                new GUIContent("Allow Multiple Tags",
+                    "Allow an object or filter to select several tags from this category. Disable for mutually exclusive choices such as biome or room type."));
 
             serializedObject.ApplyModifiedProperties();
         }
@@ -36,7 +37,7 @@ namespace Genix.Editor.Inspectors
             EditorGUI.BeginChangeCheck();
 
             string displayName = EditorGUILayout.DelayedTextField(
-                "Display Name",
+                new GUIContent("Display Name", "Designer-facing category name shown in tag selectors and filters."),
                 target.name);
 
             if (!EditorGUI.EndChangeCheck())
