@@ -42,7 +42,8 @@ namespace Genix.SpaceFoundation.Editor
                 : Mathf.Clamp(_selectedIndex, 0, Mathf.Max(0, _locations.Length - 1));
         }
 
-        public void Draw(string label)
+        /// <summary>Draws the control in the current editor layout.</summary>
+        public void Draw(GUIContent label)
         {
             if (_locations.Length == 0)
             {

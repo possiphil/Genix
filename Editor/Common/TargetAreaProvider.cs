@@ -1,8 +1,10 @@
 using Genix.Areas;
 using Genix.Assets;
+using UnityEngine;
 
 namespace Genix.Editor.TargetAreas
 {
+    /// <summary>Describes an editor integration that exposes target areas and location metadata to Genix.</summary>
     public interface ITargetAreaProvider
     {
         string Id { get; }
@@ -16,7 +18,9 @@ namespace Genix.Editor.TargetAreas
     public interface ITargetAreaSelector
     {
         void Refresh();
-        void Draw(string label);
+        /// <summary>Draws the provider-specific target field with the supplied label and tooltip.</summary>
+        void Draw(GUIContent label);
+        /// <summary>Creates an area source for the current selection, or returns null when none is valid.</summary>
         IAreaSource CreateAreaSource();
     }
 
