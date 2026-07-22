@@ -15,6 +15,7 @@ namespace Genix.Editor.TargetAreas
         private string _selectedProviderId;
         private int _selectedProviderIndex;
 
+        /// <summary>Rediscovers providers and preserves the selected provider by stable identifier.</summary>
         public void Refresh()
         {
             string selectedId = GetSelectedProvider()?.Id ?? _selectedProviderId;
@@ -26,6 +27,7 @@ namespace Genix.Editor.TargetAreas
                 .Select((provider, index) => new { provider, index })
                 .FirstOrDefault(item => item.provider.Id == selectedId)
                 ?.index ?? 0;
+
 
             _selectedProviderIndex = Mathf.Clamp(_selectedProviderIndex, 0, Mathf.Max(0, _providers.Count - 1));
             _selectedProviderId = GetSelectedProvider()?.Id;
@@ -55,7 +57,10 @@ namespace Genix.Editor.TargetAreas
                 .ToArray();
 
             EditorGUI.BeginChangeCheck();
-            int selectedIndex = EditorGUILayout.Popup("Location Provider", _selectedProviderIndex, options);
+            int selectedIndex = EditorGUILayout.Popup(
+                new GUIContent("Location Provider", "Spatial-system integration whose locations are managed in this panel."),
+                _selectedProviderIndex,
+                options);
 
             if (!EditorGUI.EndChangeCheck())
                 return;

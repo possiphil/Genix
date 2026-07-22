@@ -59,7 +59,9 @@ namespace Genix.SpaceFoundation.Editor
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                _search = EditorGUILayout.TextField("Search", _search);
+                _search = EditorGUILayout.TextField(
+                    new GUIContent("Search", "Filter Space Foundation locations by display name."),
+                    _search);
                 DrawCategoryFilters(catalog);
             }
         }
@@ -199,7 +201,7 @@ namespace Genix.SpaceFoundation.Editor
             if (selectedIndex < 0)
                 selectedIndex = 0;
 
-            GUILayout.Label("Sort by", EditorStyles.label, GUILayout.Width(42f));
+            GUILayout.Label(new GUIContent("Sort by", "Choose how matching locations are ordered."), EditorStyles.label, GUILayout.Width(42f));
 
             selectedIndex = EditorGUILayout.Popup(
                 selectedIndex,
