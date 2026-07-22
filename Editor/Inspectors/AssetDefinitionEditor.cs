@@ -14,6 +14,25 @@ namespace Genix.Editor.Inspectors
     [CustomEditor(typeof(AssetDefinition))]
     public sealed class AssetDefinitionEditor : UnityEditor.Editor
     {
+        private static readonly GUIContent AssetNameLabel = new(
+            "Asset Name",
+            "Designer-facing name used in pools, diagnostics, and generated object names.");
+        private static readonly GUIContent PrefabLabel = new(
+            "Prefab",
+            "Prefab instantiated for accepted placements. Assigning it refreshes the placement bounds.");
+        private static readonly GUIContent PlacementTypeLabel = new(
+            "Placement Type",
+            "Surface or volume target this asset can use: Floor, Wall, Ceiling, or Inside Space.");
+        private static readonly GUIContent OrientationModeLabel = new(
+            "Orientation",
+            "None keeps the sampled orientation. Face Target turns the asset toward the nearest active relative-placement anchor.");
+        private static readonly GUIContent BoundsSizeLabel = new(
+            "Size",
+            "World-space size used for containment, spacing, overlap, and surface-fit validation.");
+        private static readonly GUIContent BoundsCenterLabel = new(
+            "Center Offset",
+            "Offset from the prefab transform origin to the center of its placement bounds.");
+
         private SerializedProperty _prefab;
         private SerializedProperty _semanticTags;
         private SerializedProperty _anyTagCategories;
@@ -83,7 +102,7 @@ namespace Genix.Editor.Inspectors
         {
             EditorGUI.BeginChangeCheck();
 
-            string assetName = EditorGUILayout.DelayedTextField("Asset Name", target.name);
+            string assetName = EditorGUILayout.DelayedTextField(AssetNameLabel, target.name);
 
             if (!EditorGUI.EndChangeCheck())
                 return;
@@ -100,7 +119,7 @@ namespace Genix.Editor.Inspectors
         {
             EditorGUI.BeginChangeCheck();
 
-            EditorGUILayout.PropertyField(_prefab);
+            EditorGUILayout.PropertyField(_prefab, PrefabLabel);
 
             if (EditorGUI.EndChangeCheck())
                 UpdateBoundsFromPrefab();
