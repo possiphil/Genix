@@ -252,9 +252,10 @@ namespace Genix.SpaceFoundation.Editor
                 : null;
         }
 
+        /// <summary>Determines whether source collider.</summary>
         public bool IsSourceCollider(Collider collider)
         {
-            return collider && collider.GetComponentInParent<SfsSpace>() != null;
+            return collider && collider.GetComponentInParent<SfsSpace>() == _space;
         }
     }
 }
