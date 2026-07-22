@@ -37,7 +37,9 @@ namespace Genix.Editor.Inspectors
         {
             EditorGUI.BeginChangeCheck();
 
-            string displayName = EditorGUILayout.DelayedTextField("Display Name", target.name);
+            string displayName = EditorGUILayout.DelayedTextField(
+                new GUIContent("Display Name", "Designer-facing semantic label shown in asset, location, and pool selectors."),
+                target.name);
 
             if (!EditorGUI.EndChangeCheck())
                 return;
@@ -66,7 +68,10 @@ namespace Genix.Editor.Inspectors
             if (categories.Count == 0)
             {
                 using (new EditorGUI.DisabledScope(true))
-                    EditorGUILayout.Popup("Category", 0, new[] { "No categories available" });
+                    EditorGUILayout.Popup(
+                        new GUIContent("Category", "Category that defines how this tag combines with related tags."),
+                        0,
+                        new[] { "No categories available" });
 
                 return;
             }
@@ -86,7 +91,10 @@ namespace Genix.Editor.Inspectors
 
             EditorGUI.BeginChangeCheck();
 
-            int newIndex = EditorGUILayout.Popup("Category", selectedIndex, options);
+            int newIndex = EditorGUILayout.Popup(
+                new GUIContent("Category", "Category that groups this tag and controls whether multiple values may be selected."),
+                selectedIndex,
+                options);
 
             if (!EditorGUI.EndChangeCheck())
                 return;
