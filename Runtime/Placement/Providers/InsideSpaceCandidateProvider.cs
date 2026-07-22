@@ -84,7 +84,9 @@ namespace Genix.Placement.Providers
             {
                 SamplingAlgorithm.Grid => CreateGridPositions(context, samplingContext, false),
                 SamplingAlgorithm.JitteredGrid => CreateGridPositions(context, samplingContext, true),
-                _ => CreateRandomPositions(context, samplingContext)
+                _ => context.Area.HasVolumeCells
+                    ? CreateVolumeCellPositions(context, samplingContext)
+                    : CreateRandomPositions(context, samplingContext)
             };
         }
 
