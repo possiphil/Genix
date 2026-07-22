@@ -258,7 +258,6 @@ namespace Genix.Placement
                 RecordRejectedCandidate(
                     diagnostics,
                     asset,
-                    GetObjectName,
                     earlyAttempt,
                     earlyBounds,
                     RejectionReason.TooCloseToGenerated,
@@ -304,7 +303,6 @@ namespace Genix.Placement
                 RecordRejectedCandidate(
                     diagnostics,
                     asset,
-                    GetObjectName,
                     earlyAttempt,
                     earlyBounds,
                     RejectionReason.TooCloseToGenerated,
@@ -338,7 +336,6 @@ namespace Genix.Placement
                 RecordRejectedCandidate(
                     diagnostics,
                     asset,
-                    GetObjectName,
                     earlyAttempt,
                     earlyRejectedBounds,
                     earlyRejection,
@@ -404,7 +401,6 @@ namespace Genix.Placement
                 RecordRejectedCandidate(
                     diagnostics,
                     asset,
-                    GetObjectName,
                     attempt,
                     bounds,
                     rejection,
@@ -421,7 +417,6 @@ namespace Genix.Placement
         private static void RecordRejectedCandidate(
             IDiagnosticsSink diagnostics,
             AssetDefinition asset,
-            Func<string> objectName,
             PlacementCandidate attempt,
             OrientedBounds bounds,
             RejectionReason rejection,
@@ -434,11 +429,10 @@ namespace Genix.Placement
 
             if (recordDetails)
             {
-                string resolvedObjectName = objectName();
                 diagnosticsStart = StartPlanningStep(profiler);
                 diagnostics.RecordCandidate(
                     asset.AssetName,
-                    resolvedObjectName,
+                    asset.AssetName,
                     attempt,
                     bounds.ToLocalBounds(),
                     false,
