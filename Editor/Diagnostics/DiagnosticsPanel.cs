@@ -380,15 +380,27 @@ namespace Genix.Editor.Diagnostics
 
             using (new EditorGUI.IndentLevelScope())
             {
-                DiagnosticsStore.ShowTargetBounds = EditorGUILayout.Toggle("Show Bounds", DiagnosticsStore.ShowTargetBounds);
+                DiagnosticsStore.ShowTargetBounds = EditorGUILayout.Toggle(
+                    new GUIContent("Show Bounds", "Draw the selected target area's world bounds."),
+                    DiagnosticsStore.ShowTargetBounds);
 
-                DiagnosticsStore.ShowGrid = isGridBased && EditorGUILayout.Toggle("Show Grid", DiagnosticsStore.ShowGrid);
+                DiagnosticsStore.ShowGrid = isGridBased && EditorGUILayout.Toggle(
+                    new GUIContent("Show Grid", "Draw grid cells for Grid and Jittered Grid sampling."),
+                    DiagnosticsStore.ShowGrid);
 
-                DiagnosticsStore.ShowCandidateSeeds = EditorGUILayout.Toggle("Show Candidates", DiagnosticsStore.ShowCandidateSeeds);
-                DiagnosticsStore.ShowAcceptedCandidates = EditorGUILayout.Toggle("Show Accepted", DiagnosticsStore.ShowAcceptedCandidates);
-                DiagnosticsStore.ShowRejectedCandidates = EditorGUILayout.Toggle("Show Rejected", DiagnosticsStore.ShowRejectedCandidates);
+                DiagnosticsStore.ShowCandidateSeeds = EditorGUILayout.Toggle(
+                    new GUIContent("Show Candidates", "Draw raw sampled candidate positions."),
+                    DiagnosticsStore.ShowCandidateSeeds);
+                DiagnosticsStore.ShowAcceptedCandidates = EditorGUILayout.Toggle(
+                    new GUIContent("Show Accepted", "Draw placements accepted into the preview plan."),
+                    DiagnosticsStore.ShowAcceptedCandidates);
+                DiagnosticsStore.ShowRejectedCandidates = EditorGUILayout.Toggle(
+                    new GUIContent("Show Rejected", "Draw rejected attempts. Detailed Diagnostics provides the richest geometry."),
+                    DiagnosticsStore.ShowRejectedCandidates);
 
-                DiagnosticsStore.ShowClusters = isClustered && EditorGUILayout.Toggle("Show Clusters", DiagnosticsStore.ShowClusters);
+                DiagnosticsStore.ShowClusters = isClustered && EditorGUILayout.Toggle(
+                    new GUIContent("Show Clusters", "Draw cluster centers and radii for Cluster sampling."),
+                    DiagnosticsStore.ShowClusters);
             }
 
             if (EditorGUI.EndChangeCheck())
