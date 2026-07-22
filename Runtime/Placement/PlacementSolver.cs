@@ -94,6 +94,7 @@ namespace Genix.Placement
             return false;
         }
 
+        /// <summary>Finds the first valid asset and candidate combination from the remaining candidate pool.</summary>
         public static bool TryGetValidCandidateForAnyAsset(
             GenerationContext context,
             IReadOnlyList<AssetDefinition> assets,
@@ -174,11 +175,9 @@ namespace Genix.Placement
                     }
 
                     long pruningStart = StartPlanningStep(profiler);
-                    attemptCatalog.PruneDominated(
+                    AssetAttemptPlanner.PruneRemaining(
                         remaining,
                         remainingIndex,
-                        seed.PlacementType,
-                        asset,
                         rejection);
                     StopAndRecordPlanningStep(profiler, PlanningProfileStep.AssetPruning, pruningStart);
                 }

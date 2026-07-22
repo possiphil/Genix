@@ -45,9 +45,8 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void PruneDominatedPreservesAdaptiveSurfaceCandidateAfterStrictAreaFailure()
+        public void PruneRemainingPreservesAllValidAssetsAfterGeometryFailure()
         {
-            AssetDefinition failedStrict = CreateAsset("Strict Medium", new Vector3(2f, 1f, 2f), SurfaceFitMode.Strict);
             AssetDefinition adaptiveLarge = CreateAsset("Adaptive Large", new Vector3(4f, 1f, 4f), SurfaceFitMode.Adaptive);
             AssetDefinition strictLarge = CreateAsset("Strict Large", new Vector3(4f, 1f, 4f), SurfaceFitMode.Strict);
             AssetDefinition strictSmall = CreateAsset("Strict Small", new Vector3(1f, 1f, 1f), SurfaceFitMode.Strict);
@@ -58,21 +57,19 @@ namespace Genix.Tests
                 strictSmall
             };
 
-            AssetAttemptPlanner.PruneDominated(
+            AssetAttemptPlanner.PruneRemaining(
                 remaining,
-                PlacementType.Floor,
-                failedStrict,
+                0,
                 RejectionReason.OutsideTargetArea);
 
             Assert.That(remaining, Does.Contain(adaptiveLarge));
-            Assert.That(remaining, Does.Not.Contain(strictLarge));
+            Assert.That(remaining, Does.Contain(strictLarge));
             Assert.That(remaining, Does.Contain(strictSmall));
         }
 
         [Test]
-        public void PruneDominatedRemovesRemainingAssetsWhenSeedIsTooCloseToGenerated()
+        public void PruneRemainingRemovesRemainingAssetsWhenSeedIsTooCloseToGenerated()
         {
-            AssetDefinition failed = CreateAsset("Failed", new Vector3(2f, 1f, 2f), SurfaceFitMode.Strict);
             AssetDefinition small = CreateAsset("Small", new Vector3(1f, 1f, 1f), SurfaceFitMode.Strict);
             AssetDefinition adaptive = CreateAsset("Adaptive", new Vector3(4f, 1f, 4f), SurfaceFitMode.Adaptive);
             List<AssetDefinition> remaining = new()
@@ -81,10 +78,9 @@ namespace Genix.Tests
                 adaptive
             };
 
-            AssetAttemptPlanner.PruneDominated(
+            AssetAttemptPlanner.PruneRemaining(
                 remaining,
-                PlacementType.Floor,
-                failed,
+                0,
                 RejectionReason.TooCloseToGenerated);
 
             Assert.That(remaining, Is.Empty);
