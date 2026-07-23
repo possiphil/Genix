@@ -135,6 +135,12 @@ namespace Genix.Editor.Windows
             AreaDecompositionMode.Precise
         };
 
+        private static readonly GUIContent[] AreaDecompositionOptions =
+        {
+            new("Layer Bounds", "Merge each voxel layer into broad rectangular regions. Faster, but holes and irregular outlines may be approximated."),
+            new("Cell-Preserving", "Decompose occupied cells into tighter rectangles. Use for irregular SFS boundaries where preserving holes and outlines matters.")
+        };
+
         private PlacementTarget _placementTargets = PlacementTarget.All;
         private TargetDistributionMode _targetDistributionMode = TargetDistributionMode.Random;
         private TargetDistributionWeights _targetDistributionWeights = TargetDistributionWeights.Default;
@@ -347,6 +353,28 @@ namespace Genix.Editor.Windows
             _surfaceDiscoveryMode = SurfaceDiscoveryModes[Mathf.Clamp(selectedIndex, 0, SurfaceDiscoveryModes.Length - 1)];
             EditorPrefs.SetInt(SurfaceDiscoveryModeKey, (int)_surfaceDiscoveryMode);
             PlacementSolver.ClearCandidateCache();
+        }
+
+        private bool ShouldShowAreaDecomposition()
+        {
+            if (_surfaceDiscoveryMode == SurfaceDiscoveryMode.AllMatchingSurfacesInVolume)
+                return false;
+
+            return (_placementTargets & (PlacementTarget.Floor | PlacementTarget.Ceiling)) != 0;
+        }
+
+        private void DrawAreaDecompositionModeField()
+        {
+            int selectedIndex = Array.IndexOf(AreaDecompositionModes, _areaDecompositionMode);
+
+            if (selectedIndex < 0)
+                selectedIndex = 0;
+
+            selectedIndex = EditorGUILayout.Popup(
+                new GUIContent("Boundary Regions", "Controls how voxel floor and ceiling cells are converted into placement regions. It does not affect All Matching Surfaces or wall-only generation."),
+                selectedIndex,
+                AreaDecompositionOptions);
+            _areaDecompositionMode = AreaDecompositionModes[Mathf.Clamp(selectedIndex, 0, AreaDecompositionModes.Length - 1)];
         }
 
         private static void DrawProfileRunField()
