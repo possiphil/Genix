@@ -231,7 +231,7 @@ namespace Genix.Editor.Windows
             DrawInputSection();
             EditorGUILayout.Space(8);
 
-            DrawGenerationModeSection();
+            DrawPlacementSettingsSection();
 
             DrawStylePresetSection();
             EditorGUILayout.Space(8);

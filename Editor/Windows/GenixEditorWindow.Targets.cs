@@ -8,7 +8,7 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixEditorWindow
     {
-        private void DrawGenerationModeSection()
+        private void DrawPlacementSettingsSection()
         {
             DrawPlacementTargetDropdown();
 
