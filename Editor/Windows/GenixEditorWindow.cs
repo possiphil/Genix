@@ -50,6 +50,24 @@ namespace Genix.Editor.Windows
         private static readonly GUIContent ApplyPreviewButtonContent = new(
             "Apply Preview",
             "Generate the accepted placements from the last preview run.");
+        private static readonly GUIContent GenerateButtonContent = new(
+            "Generate",
+            "Plan placements and immediately instantiate the accepted objects in the scene.");
+        private static readonly GUIContent ClearGeneratedButtonContent = new(
+            "Clear",
+            "Remove Genix-generated objects belonging to the selected target area.");
+        private static readonly GUIContent RegenerateButtonContent = new(
+            "Re-Generate",
+            "Replace the current generated result with a newly planned result using the current settings.");
+        private static readonly GUIContent RandomizeSeedButtonContent = new(
+            "Randomize",
+            "Choose a new fixed seed. The value remains reproducible until randomized again.");
+        private static readonly GUIContent ValidateSetupButtonContent = new(
+            "Validate Setup",
+            "Check the selected target, assets, layers, and generation settings without generating objects.");
+        private static readonly GUIContent SaveLayoutButtonContent = new(
+            "Save Layout",
+            "Capture the current Genix-generated hierarchy as a reusable layout asset.");
 
         private readonly TargetAreaSelectorHost _targetAreaSelector = new();
 
@@ -373,10 +391,10 @@ namespace Genix.Editor.Windows
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Generate") && CreateRequest(out GenerationRequest generateRequest))
+                if (GUILayout.Button(GenerateButtonContent) && CreateRequest(out GenerationRequest generateRequest))
                     GenerationWorkflow.Generate(generateRequest);
 
-                if (GUILayout.Button("Clear"))
+                if (GUILayout.Button(ClearGeneratedButtonContent))
                 {
                     IAreaSource areaSource = CreateAreaSource();
 
@@ -386,7 +404,7 @@ namespace Genix.Editor.Windows
                         Debug.LogWarning("No target area selected. Choose a target area/location in the Genix window before clearing generated objects.");
                 }
 
-                if (GUILayout.Button("Re-Generate") && CreateRequest(out GenerationRequest regenerateRequest))
+                if (GUILayout.Button(RegenerateButtonContent) && CreateRequest(out GenerationRequest regenerateRequest))
                     GenerationWorkflow.Regenerate(regenerateRequest);
             }
 
@@ -413,10 +431,10 @@ namespace Genix.Editor.Windows
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Validate Setup"))
+                if (GUILayout.Button(ValidateSetupButtonContent))
                     ValidateSceneSetup();
 
-                if (GUILayout.Button("Save Layout"))
+                if (GUILayout.Button(SaveLayoutButtonContent))
                     SaveCurrentLayout();
             }
 
