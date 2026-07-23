@@ -213,7 +213,9 @@ namespace Genix.Editor.Windows
             _placementTargets = NormalizePlacementTargets(_placementTargets);
 
             Rect controlRect = EditorGUILayout.GetControlRect();
-            Rect dropdownRect = EditorGUI.PrefixLabel(controlRect, new GUIContent("Placement Targets"));
+            Rect dropdownRect = EditorGUI.PrefixLabel(
+                controlRect,
+                new GUIContent("Placement Targets", "Surface and volume types that Genix may use. Assets must have a matching placement type."));
 
             if (!EditorGUI.DropdownButton(dropdownRect, new GUIContent(GetPlacementTargetLabel(_placementTargets)), FocusType.Keyboard))
                 return;
@@ -288,15 +290,15 @@ namespace Genix.Editor.Windows
             {
                 GUILayout.Space(VerticalPadding);
 
-                DrawRow("None", _targets == PlacementTarget.None, SelectNone);
-                DrawRow("Any", _targets == PlacementTarget.All, SelectAny);
-                DrawTargetRow("Floor", PlacementTarget.Floor);
-                DrawTargetRow("Wall", PlacementTarget.Wall);
-                DrawTargetRow("Ceiling", PlacementTarget.Ceiling);
-                DrawTargetRow("Inside Space", PlacementTarget.InsideSpace);
+                DrawRow(new GUIContent("None", "Disable every placement target. Generation remains unavailable until at least one target is selected."), _targets == PlacementTarget.None, SelectNone);
+                DrawRow(new GUIContent("Any", "Allow Floor, Wall, Ceiling, and Inside Space assets in the same run."), _targets == PlacementTarget.All, SelectAny);
+                DrawTargetRow(new GUIContent("Floor", "Place floor-compatible assets on upward-facing matching surfaces."), PlacementTarget.Floor);
+                DrawTargetRow(new GUIContent("Wall", "Place wall-compatible assets on near-vertical matching surfaces."), PlacementTarget.Wall);
+                DrawTargetRow(new GUIContent("Ceiling", "Place ceiling-compatible assets on downward-facing matching surfaces."), PlacementTarget.Ceiling);
+                DrawTargetRow(new GUIContent("Inside Space", "Place volume-compatible assets at valid positions inside the target volume."), PlacementTarget.InsideSpace);
             }
 
-            private void DrawTargetRow(string label, PlacementTarget target)
+            private void DrawTargetRow(GUIContent label, PlacementTarget target)
             {
                 DrawRow(label, (_targets & target) != 0, () => ToggleTarget(target));
             }
@@ -327,7 +329,7 @@ namespace Genix.Editor.Windows
                 editorWindow.Repaint();
             }
 
-            private static void DrawRow(string label, bool selected, Action onClick)
+            private static void DrawRow(GUIContent label, bool selected, Action onClick)
             {
                 Rect rowRect = EditorGUILayout.GetControlRect(false, RowHeight);
 
