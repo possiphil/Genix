@@ -21,7 +21,13 @@ namespace Genix.Editor.Windows
         {
             AssignDefaultStylePresetIfMissing();
 
-            _selectedStylePreset = AssetDropdown.DrawStylePresetDropdownWithEditButton("Generation Style", _stylePresets, _stylePresetOptions, _selectedStylePreset);
+            _selectedStylePreset = AssetDropdown.DrawStylePresetDropdownWithEditButton(
+                new GUIContent(
+                    "Generation Style",
+                    "Preset that controls the sampling algorithm, candidate budget, spacing, and algorithm-specific distribution settings."),
+                _stylePresets,
+                _stylePresetOptions,
+                _selectedStylePreset);
             if (!_selectedStylePreset)
             {
                 EditorGUILayout.HelpBox("No generation style preset selected. Create or restore a preset named Natural to use it as the default.", MessageType.Warning);
@@ -218,7 +224,10 @@ namespace Genix.Editor.Windows
             return -1;
         }
 
-        private static LayerMask DrawLayerMaskField(string label, LayerMask selected)
+        private static LayerMask DrawLayerMaskField(string label, LayerMask selected) =>
+            DrawLayerMaskField(new GUIContent(label), selected);
+
+        private static LayerMask DrawLayerMaskField(GUIContent label, LayerMask selected)
         {
             string[] layers = InternalEditorUtility.layers;
             int editorMask = 0;

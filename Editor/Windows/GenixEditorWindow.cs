@@ -249,24 +249,35 @@ namespace Genix.Editor.Windows
         {
             AssignDefaultAssetPoolIfMissing();
 
-            _targetAreaSelector.Draw("Target Area");
+            _targetAreaSelector.Draw(new GUIContent(
+                "Target Area",
+                "Spatial area in which Genix may search for valid placement positions. The available entries come from the selected area-provider integration."));
             DrawAreaCacheControls();
-
-            _areaDecompositionMode = (AreaDecompositionMode)EditorGUILayout.EnumPopup("Division Method", _areaDecompositionMode);
 
             DrawSurfaceDiscoveryModeField();
 
+            if (ShouldShowAreaDecomposition())
+                DrawAreaDecompositionModeField();
+
             if (_surfaceDiscoveryMode != SurfaceDiscoveryMode.SfsBoundaries)
             {
-                DrawSurfaceLayerField("Floor Layers", ref _floorSurfaceLayers, FloorSurfaceMaskKey);
-                DrawSurfaceLayerField("Wall Layers", ref _wallSurfaceLayers, WallSurfaceMaskKey);
-                DrawSurfaceLayerField("Ceiling Layers", ref _ceilingSurfaceLayers, CeilingSurfaceMaskKey);
+                DrawSurfaceLayerField(new GUIContent("Floor Layers", "Layers that may provide upward-facing placement surfaces."), ref _floorSurfaceLayers, FloorSurfaceMaskKey);
+                DrawSurfaceLayerField(new GUIContent("Wall Layers", "Layers that may provide near-vertical placement surfaces."), ref _wallSurfaceLayers, WallSurfaceMaskKey);
+                DrawSurfaceLayerField(new GUIContent("Ceiling Layers", "Layers that may provide downward-facing placement surfaces."), ref _ceilingSurfaceLayers, CeilingSurfaceMaskKey);
 
                 DrawSurfaceClassificationSettings();
             }
 
-            _assetPool = AssetDropdown.DrawAssetPoolDropdownWithEditButton("Asset Pool", _assetPools, _assetPoolOptions, _assetPool);
-            _objectCount = EditorGUILayout.IntField("Object Count", _objectCount);
+            _assetPool = AssetDropdown.DrawAssetPoolDropdownWithEditButton(
+                new GUIContent(
+                    "Asset Pool",
+                    "Collection of prefabs eligible for this run. Static pools list assets explicitly; dynamic pools resolve assets from their filters."),
+                _assetPools,
+                _assetPoolOptions,
+                _assetPool);
+            _objectCount = Mathf.Max(1, EditorGUILayout.IntField(
+                new GUIContent("Object Count", "Number of objects to place. Best Effort may return fewer when no valid placements remain."),
+                _objectCount));
             DrawGenerationWorkflowSettings();
         }
 
@@ -571,7 +582,7 @@ namespace Genix.Editor.Windows
             }
         }
 
-        private void DrawSurfaceLayerField(string label, ref LayerMask currentMask, string editorPrefsKey)
+        private void DrawSurfaceLayerField(GUIContent label, ref LayerMask currentMask, string editorPrefsKey)
         {
             LayerMask newMask = DrawLayerMaskField(label, currentMask);
 
