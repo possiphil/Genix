@@ -70,7 +70,10 @@ namespace Genix.Editor.Windows
             if (selectedIndex < 0)
                 selectedIndex = 0;
 
-            selectedIndex = EditorGUILayout.Popup("Target Distribution", selectedIndex, TargetDistributionOptions);
+            selectedIndex = EditorGUILayout.Popup(
+                new GUIContent("Target Distribution", "Controls how the requested object count is shared across the selected placement targets."),
+                selectedIndex,
+                TargetDistributionOptions);
             _targetDistributionMode = TargetDistributionModes[Mathf.Clamp(selectedIndex, 0, TargetDistributionModes.Length - 1)];
 
             if (_targetDistributionMode != TargetDistributionMode.Weighted)
@@ -92,16 +95,16 @@ namespace Genix.Editor.Windows
             EditorGUI.indentLevel++;
 
             if ((_placementTargets & PlacementTarget.Floor) != 0)
-                floorWeight = Mathf.Max(0, EditorGUILayout.IntField("Floor Weight", floorWeight));
+                floorWeight = DrawTargetWeight("Floor Weight", floorWeight);
 
             if ((_placementTargets & PlacementTarget.Wall) != 0)
-                wallWeight = Mathf.Max(0, EditorGUILayout.IntField("Wall Weight", wallWeight));
+                wallWeight = DrawTargetWeight("Wall Weight", wallWeight);
 
             if ((_placementTargets & PlacementTarget.Ceiling) != 0)
-                ceilingWeight = Mathf.Max(0, EditorGUILayout.IntField("Ceiling Weight", ceilingWeight));
+                ceilingWeight = DrawTargetWeight("Ceiling Weight", ceilingWeight);
 
             if ((_placementTargets & PlacementTarget.InsideSpace) != 0)
-                insideSpaceWeight = Mathf.Max(0, EditorGUILayout.IntField("Inside Space Weight", insideSpaceWeight));
+                insideSpaceWeight = DrawTargetWeight("Inside Space Weight", insideSpaceWeight);
 
             EditorGUI.indentLevel--;
 
@@ -110,6 +113,13 @@ namespace Genix.Editor.Windows
                 wallWeight,
                 ceilingWeight,
                 insideSpaceWeight);
+        }
+
+        private static int DrawTargetWeight(string label, int value)
+        {
+            return Mathf.Max(0, EditorGUILayout.IntField(
+                new GUIContent(label, "Relative share for this target. A weight of zero disables the target while Weighted distribution is active."),
+                value));
         }
 
         private int GetActiveTargetWeightSum()
@@ -138,7 +148,10 @@ namespace Genix.Editor.Windows
             if (sourceIndex < 0)
                 sourceIndex = 0;
 
-            sourceIndex = EditorGUILayout.Popup("Relative To", sourceIndex, RelativeSourceOptions);
+            sourceIndex = EditorGUILayout.Popup(
+                new GUIContent("Relative To", "Optionally require each placement to be within a 3D radius of an anchor object's bounds."),
+                sourceIndex,
+                RelativeSourceOptions);
             _relativeSource = RelativeSources[Mathf.Clamp(sourceIndex, 0, RelativeSources.Length - 1)];
 
             if (_relativeSource == RelativePlacementSource.None)
@@ -146,11 +159,15 @@ namespace Genix.Editor.Windows
 
             EditorGUI.indentLevel++;
 
-            _relativeRadius = Mathf.Max(0.1f, EditorGUILayout.FloatField("Radius", _relativeRadius));
+            _relativeRadius = Mathf.Max(0.1f, EditorGUILayout.FloatField(
+                new GUIContent("Radius", "Maximum 3D world-space distance from the nearest point on an eligible anchor's bounds."),
+                _relativeRadius));
 
             if (_relativeSource is RelativePlacementSource.SceneObjects or RelativePlacementSource.Any)
             {
-                LayerMask sceneLayers = DrawLayerMaskField("Scene Layers", _relativeSceneLayers);
+                LayerMask sceneLayers = DrawLayerMaskField(
+                    new GUIContent("Scene Layers", "Only scene objects on these layers may act as relative-placement anchors."),
+                    _relativeSceneLayers);
 
                 if (sceneLayers.value != _relativeSceneLayers.value)
                 {
