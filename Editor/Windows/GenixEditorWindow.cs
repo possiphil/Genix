@@ -122,11 +122,11 @@ namespace Genix.Editor.Windows
             SurfaceDiscoveryMode.SfsBoundaries
         };
 
-        private static readonly string[] SurfaceDiscoveryModeOptions =
+        private static readonly GUIContent[] SurfaceDiscoveryModeOptions =
         {
-            "All Matching Surfaces",
-            "Near SFS Boundaries",
-            "SFS Boundaries"
+            new("All Matching Surfaces", "Search all colliders on the configured layers throughout the SFS volume. Recommended for most scenes and for interior floors at arbitrary heights."),
+            new("Near SFS Boundaries", "Project onto matching colliders only near SFS boundary regions. Use when interior surfaces should be ignored and a smaller search area is preferable."),
+            new("SFS Boundaries", "Use only voxel-derived SFS boundary regions without physics surface projection. Best for fully voxel-defined spaces.")
         };
 
         private static readonly AreaDecompositionMode[] AreaDecompositionModes =
@@ -356,7 +356,10 @@ namespace Genix.Editor.Windows
                 selectedIndex = 0;
 
             EditorGUI.BeginChangeCheck();
-            selectedIndex = EditorGUILayout.Popup("Surface Source", selectedIndex, SurfaceDiscoveryModeOptions);
+            selectedIndex = EditorGUILayout.Popup(
+                new GUIContent("Surface Source", "Controls where Floor, Wall, and Ceiling candidates may be discovered."),
+                selectedIndex,
+                SurfaceDiscoveryModeOptions);
 
             if (!EditorGUI.EndChangeCheck())
                 return;
@@ -413,14 +416,22 @@ namespace Genix.Editor.Windows
         {
             EditorGUI.BeginChangeCheck();
 
-            float floorAngle = EditorGUILayout.Slider("Floor Angle", _floorSurfaceAngleDegrees, 0f, 90f);
-            float ceilingAngle = EditorGUILayout.Slider("Ceiling Angle", _ceilingSurfaceAngleDegrees, 0f, 90f);
+            float floorAngle = EditorGUILayout.Slider(
+                new GUIContent("Floor Angle", "Maximum slope from upward-facing horizontal that still counts as a floor."),
+                _floorSurfaceAngleDegrees,
+                0f,
+                89.9f);
+            float ceilingAngle = EditorGUILayout.Slider(
+                new GUIContent("Ceiling Angle", "Maximum slope from downward-facing horizontal that still counts as a ceiling."),
+                _ceilingSurfaceAngleDegrees,
+                0f,
+                89.9f);
 
             if (!EditorGUI.EndChangeCheck())
                 return;
 
-            _floorSurfaceAngleDegrees = Mathf.Clamp(floorAngle, 0f, 90f);
-            _ceilingSurfaceAngleDegrees = Mathf.Clamp(ceilingAngle, 0f, 90f);
+            _floorSurfaceAngleDegrees = Mathf.Clamp(floorAngle, 0f, 89.9f);
+            _ceilingSurfaceAngleDegrees = Mathf.Clamp(ceilingAngle, 0f, 89.9f);
 
             EditorPrefs.SetFloat(FloorSurfaceAngleKey, _floorSurfaceAngleDegrees);
             EditorPrefs.SetFloat(CeilingSurfaceAngleKey, _ceilingSurfaceAngleDegrees);
