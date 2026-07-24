@@ -5,25 +5,43 @@ using UnityEngine;
 
 namespace Genix.Core
 {
+    /// <summary>
+    /// Describes one immutable generation operation before spatial data and assets are resolved.
+    /// </summary>
+    /// <remarks>
+    /// A request contains designer intent only. Use <see cref="GenerationPreflight"/> to validate it and
+    /// <see cref="GenerationContextFactory"/> to resolve its area and scene-dependent state.
+    /// </remarks>
     public sealed class GenerationRequest
     {
+        /// <summary>Gets area source.</summary>
         public IAreaSource AreaSource { get; }
+        /// <summary>Gets area build settings.</summary>
         public AreaBuildSettings AreaBuildSettings { get; }
+        /// <summary>Gets asset pool.</summary>
         public AssetPool AssetPool { get; }
+        /// <summary>Gets the number of object items.</summary>
         public int ObjectCount { get; }
 
         /// <summary>Gets placement targets.</summary>
         public PlacementTarget PlacementTargets { get; }
+        /// <summary>Gets target distribution mode.</summary>
         public TargetDistributionMode TargetDistributionMode { get; }
+        /// <summary>Gets target distribution weights.</summary>
         public TargetDistributionWeights TargetDistributionWeights { get; }
+        /// <summary>Gets style name.</summary>
         public string StyleName { get; }
+        /// <summary>Gets style settings.</summary>
         public StyleSettings StyleSettings { get; }
+        /// <summary>Gets relative placement.</summary>
         public RelativePlacementSettings RelativePlacement { get; }
         /// <summary>Indicates whether fixed seed.</summary>
         public bool UseFixedSeed { get; }
         /// <summary>Gets random seed.</summary>
         public int RandomSeed { get; }
+        /// <summary>Indicates whether best effort.</summary>
         public bool BestEffort { get; }
+        /// <summary>Indicates whether detailed diagnostics.</summary>
         public bool DetailedDiagnostics { get; }
 
         /// <summary>Creates a generation request.</summary>
