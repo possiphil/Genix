@@ -6,12 +6,14 @@ using UnityEngine;
 
 namespace Genix.Placement
 {
+    /// <summary>Builds deterministic, weighted asset-attempt orders for placement candidates.</summary>
     public static class AssetAttemptPlanner
     {
         /// <summary>Creates catalog.</summary>
         public static Catalog CreateCatalog(IReadOnlyList<AssetDefinition> assets) =>
             new(assets);
 
+        /// <summary>Creates order.</summary>
         public static List<AssetDefinition> CreateOrder(
             IReadOnlyList<AssetDefinition> assets,
             PlacementType placementType,
@@ -48,6 +50,7 @@ namespace Genix.Placement
             return rejection == RejectionReason.TooCloseToGenerated;
         }
 
+        /// <summary>Returns the number of voxel cells along each axis.</summary>
         public static Vector3 Dimensions(AssetDefinition asset)
         {
             return new Vector3(
@@ -80,6 +83,7 @@ namespace Genix.Placement
                 _ => Mathf.Min(size.x, size.z)
             };
 
+        /// <summary>Indexes eligible asset definitions by placement type for repeated planning queries.</summary>
         public sealed class Catalog
         {
             private readonly Dictionary<PlacementType, List<Entry>> _entriesByType = new();
@@ -109,6 +113,7 @@ namespace Genix.Placement
                     SortEntries(entry.Key, entry.Value);
             }
 
+            /// <summary>Creates order.</summary>
             public List<AssetDefinition> CreateOrder(
                 PlacementType placementType,
                 GenerationRandom random)
@@ -118,6 +123,7 @@ namespace Genix.Placement
                 return order;
             }
 
+            /// <summary>Creates order.</summary>
             public void CreateOrder(
                 PlacementType placementType,
                 GenerationRandom random,
