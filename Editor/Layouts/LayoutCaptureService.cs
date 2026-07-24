@@ -16,6 +16,7 @@ using Object = UnityEngine.Object;
 
 namespace Genix.Editor.Layouts
 {
+    /// <summary>Captures the generated hierarchy as prefab-backed layout data and searchable metadata.</summary>
     internal static class LayoutCaptureService
     {
         public static bool Save(
