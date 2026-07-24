@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Generation
 {
+    /// <summary>Allocates requested counts and selects candidate pools for random, balanced, and weighted targets.</summary>
     internal static class TargetDistributionPolicy
     {
         public static bool IsActive(GenerationContext context)

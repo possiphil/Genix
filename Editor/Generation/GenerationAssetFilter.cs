@@ -10,6 +10,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Generation
 {
+    /// <summary>Resolves pool assets and removes entries incompatible with area semantics or selected targets.</summary>
     internal static class GenerationAssetFilter
     {
         public static bool TryResolve(
