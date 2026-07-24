@@ -9,6 +9,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Utilities
 {
+    /// <summary>Provides the create tag editor dialog.</summary>
     public sealed class CreateTagDialog : EditorWindow
     {
         private const string NameControlName = "GenixTagName";
@@ -18,6 +19,7 @@ namespace Genix.Editor.Utilities
         private Action<string, TagCategory> _onConfirm;
         private bool _focusedInput;
 
+        /// <summary>Opens or focuses the corresponding Genix editor window.</summary>
         public static void Open(TagCategory defaultCategory, Action<string, TagCategory> onConfirm)
         {
             CreateTagDialog window = CreateInstance<CreateTagDialog>();

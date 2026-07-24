@@ -6,6 +6,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Utilities
 {
+    /// <summary>Provides the create asset pool editor dialog.</summary>
     public sealed class CreateAssetPoolDialog : EditorWindow
     {
         private const string NameControlName = "GenixPoolName";
@@ -27,6 +28,7 @@ namespace Genix.Editor.Utilities
             AssetPoolMode.Dynamic.ToDisplayName()
         };
 
+        /// <summary>Opens or focuses the corresponding Genix editor window.</summary>
         public static void Open(
             AssetPoolMode defaultMode,
             Action<string, AssetPoolMode> onConfirm)

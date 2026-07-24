@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Utilities
 {
+    /// <summary>Provides the create category editor dialog.</summary>
     public sealed class CreateCategoryDialog : EditorWindow
     {
         private const string NameControlName = "GenixCategoryName";
@@ -13,6 +14,7 @@ namespace Genix.Editor.Utilities
         private Action<string, bool> _onConfirm;
         private bool _focusedInput;
 
+        /// <summary>Opens or focuses the corresponding Genix editor window.</summary>
         public static void Open(Action<string, bool> onConfirm)
         {
             CreateCategoryDialog window = CreateInstance<CreateCategoryDialog>();
