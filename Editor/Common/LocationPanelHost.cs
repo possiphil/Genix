@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace Genix.Editor.TargetAreas
 {
+    /// <summary>Hosts the location-management panel supplied by the active spatial integration.</summary>
     public sealed class LocationPanelHost
     {
         private readonly Dictionary<string, ILocationPanel> _panels = new();
@@ -33,6 +34,7 @@ namespace Genix.Editor.TargetAreas
             _selectedProviderId = GetSelectedProvider()?.Id;
         }
 
+        /// <summary>Draws provider selection and the selected integration's location panel.</summary>
         public void Draw(AssetCatalog catalog)
         {
             if (_providers.Count == 0)

@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace Genix.Editor.TargetAreas
 {
+    /// <summary>Owns provider-specific target selectors and preserves their state across editor refreshes.</summary>
     public sealed class TargetAreaSelectorHost
     {
         private readonly Dictionary<string, ITargetAreaSelector> _selectors = new();
@@ -56,6 +57,7 @@ namespace Genix.Editor.TargetAreas
             selector?.Draw(label);
         }
 
+        /// <summary>Creates the runtime area adapter for the current target selection.</summary>
         public IAreaSource CreateAreaSource()
         {
             ITargetAreaSelector selector = GetOrCreateSelector(GetSelectedProvider());
