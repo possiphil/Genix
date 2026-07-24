@@ -122,7 +122,9 @@ namespace Genix.Editor.Windows
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                displayName = EditorGUILayout.TextField("Name", layout.DisplayName);
+                displayName = EditorGUILayout.TextField(
+                    new GUIContent("Name", "Designer-facing name of the saved layout asset."),
+                    layout.DisplayName);
 
                 if (GUILayout.Button(GetFavoriteContent(layout.Favorite), GetLayoutIconButtonStyle(), GUILayout.Width(24f)))
                     favorite = !favorite;
@@ -131,7 +133,9 @@ namespace Genix.Editor.Windows
                     locked = !locked;
             }
 
-            string notes = EditorGUILayout.TextField("Notes", layout.Notes);
+            string notes = EditorGUILayout.TextField(
+                new GUIContent("Notes", "Optional context about the layout's purpose, composition, or intended use."),
+                layout.Notes);
 
             if (!EditorGUI.EndChangeCheck())
                 return;
