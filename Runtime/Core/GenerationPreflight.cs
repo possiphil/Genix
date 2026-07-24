@@ -1,9 +1,12 @@
-using System;
-
 namespace Genix.Core
 {
+    /// <summary>Performs inexpensive request validation before area construction or candidate generation.</summary>
     public static class GenerationPreflight
     {
+        /// <summary>Checks whether a request has all required inputs and internally consistent settings.</summary>
+        /// <param name="request">Request to validate.</param>
+        /// <param name="error">Actionable designer-facing error when validation fails; otherwise <see langword="null"/>.</param>
+        /// <returns><see langword="true"/> when generation may proceed.</returns>
         public static bool IsValid(GenerationRequest request, out string error)
         {
             if (request == null)
