@@ -7,8 +7,10 @@ using UnityEngine;
 
 namespace Genix.Editor.Drawers
 {
+    /// <summary>Draws searchable selectors for Genix project assets in custom editor interfaces.</summary>
     public static class AssetDropdown
     {
+        /// <summary>Draws a style-preset selector with a shortcut to inspect the selected preset.</summary>
         public static StylePreset DrawStylePresetDropdownWithEditButton(string label, IReadOnlyList<StylePreset> presets, string[] options, StylePreset selectedPreset)
         {
             return DrawStylePresetDropdownWithEditButton(new GUIContent(label), presets, options, selectedPreset);
@@ -20,6 +22,7 @@ namespace Genix.Editor.Drawers
             return DrawDropdownWithEditButton(label, presets, options, selectedPreset, "No Style Presets Found");
         }
 
+        /// <summary>Draws an asset-pool selector with a shortcut to inspect the selected pool.</summary>
         public static AssetPool DrawAssetPoolDropdownWithEditButton(string label, IReadOnlyList<AssetPool> assetPools, string[] options, AssetPool selectedPool)
         {
             return DrawAssetPoolDropdownWithEditButton(new GUIContent(label), assetPools, options, selectedPool);

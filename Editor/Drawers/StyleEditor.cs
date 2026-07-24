@@ -8,6 +8,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Drawers
 {
+    /// <summary>Draws and validates the editable settings of a generation style preset.</summary>
     public sealed class StyleEditor
     {
         private bool _showPlacementSettings = true;
@@ -19,6 +20,7 @@ namespace Genix.Editor.Drawers
         private const string GreaterThanZero = "must be greater than 0";
         private const string BetweenZeroAndOne = "must be between 0 and 1";
 
+        /// <summary>Draws the control in the current editor layout.</summary>
         public bool Draw(StyleEditState state, Action<string, string, string> onInvalid)
         {
             bool changed = false;
