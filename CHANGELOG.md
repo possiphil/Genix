@@ -19,3 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Asset pruning is conservative and only skips all remaining assets for asset-independent spacing failures.
 - Fixed-seed intent is named consistently as `UseFixedSeed` in the runtime API.
 
+### Fixed
+
+- Candidate seed cache keys now include target distribution mode and weights.
+- Detailed diagnostics no longer consume generated object names for rejected attempts.
+- SFS source-collider filtering no longer treats colliders from unrelated spaces as part of the selected target.
+
