@@ -18,3 +18,6 @@ In Unity, select Genix in **Window > Package Manager** and choose **View documen
 - Unity 6000.0 or newer
 - Space Foundation System integration for SFS target areas
 
+## Status
+
+Genix is currently a `0.1.0` research prototype. Public APIs and serialized data may change before `1.0.0`.
