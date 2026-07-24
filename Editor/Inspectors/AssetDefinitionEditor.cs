@@ -11,6 +11,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Inspectors
 {
+    /// <summary>Provides guided authoring for asset placement, bounds, orientation, and semantic metadata.</summary>
     [CustomEditor(typeof(AssetDefinition))]
     public sealed class AssetDefinitionEditor : UnityEditor.Editor
     {
@@ -76,6 +77,7 @@ namespace Genix.Editor.Inspectors
             _randomRollRotation = serializedObject.FindProperty("randomRollRotation");
         }
 
+        /// <summary>Draws and applies the custom Inspector interface.</summary>
         public override void OnInspectorGUI()
         {
             serializedObject.Update();

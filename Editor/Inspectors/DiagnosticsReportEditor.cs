@@ -10,6 +10,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Inspectors
 {
+    /// <summary>Provides the custom Inspector for diagnostics report.</summary>
     [CustomEditor(typeof(DiagnosticsReport))]
     public sealed class DiagnosticsReportEditor : UnityEditor.Editor
     {
@@ -31,6 +32,7 @@ namespace Genix.Editor.Inspectors
         private bool _showAcceptedCandidates;
         private bool _showUnusedCandidates;
 
+        /// <summary>Draws and applies the custom Inspector interface.</summary>
         public override void OnInspectorGUI()
         {
             DiagnosticsReport report = (DiagnosticsReport)target;

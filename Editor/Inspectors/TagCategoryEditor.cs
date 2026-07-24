@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Inspectors
 {
+    /// <summary>Provides the custom Inspector for tag category.</summary>
     [CustomEditor(typeof(TagCategory))]
     public sealed class TagCategoryEditor : UnityEditor.Editor
     {
@@ -15,6 +16,7 @@ namespace Genix.Editor.Inspectors
             _allowMultipleTags = serializedObject.FindProperty("allowMultipleTags");
         }
 
+        /// <summary>Draws and applies the custom Inspector interface.</summary>
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
