@@ -12,3 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Contextual tooltips for generation, sampling, surface, diagnostics, and asset settings.
 - XML documentation for central runtime contracts and architecture-oriented package guides.
 
+### Changed
+
+- Surface discovery is represented by one three-value setting instead of a mode plus a legacy boolean.
+- Boundary decomposition is shown only when it can affect floor or ceiling boundary regions.
+- Asset pruning is conservative and only skips all remaining assets for asset-independent spacing failures.
+- Fixed-seed intent is named consistently as `UseFixedSeed` in the runtime API.
+
