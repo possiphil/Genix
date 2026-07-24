@@ -13,3 +13,8 @@ Start with the [package documentation](Documentation~/index.md). It contains:
 
 In Unity, select Genix in **Window > Package Manager** and choose **View documentation** to open the same documentation locally.
 
+## Compatibility
+
+- Unity 6000.0 or newer
+- Space Foundation System integration for SFS target areas
+
