@@ -25,3 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Detailed diagnostics no longer consume generated object names for rejected attempts.
 - SFS source-collider filtering no longer treats colliders from unrelated spaces as part of the selected target.
 
+### Removed
+
+- The unused single-value generation mode.
+- The experimental global fast-generation mode, which did not provide a reliable speed-quality trade-off.
