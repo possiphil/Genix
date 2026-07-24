@@ -13,6 +13,7 @@ using SfsAnchor = SpaceFoundationSystem.Anchor;
 
 namespace Genix.SpaceFoundation.Editor
 {
+    /// <summary>Draws the location editor panel.</summary>
     public sealed class LocationPanel : ILocationPanel
     {
         private const float ListHeight = 260f;
@@ -32,8 +33,10 @@ namespace Genix.SpaceFoundation.Editor
         private Vector2 _scroll;
         private SfsAnchor _selectedAnchor;
 
+        /// <summary>Gets title.</summary>
         public string Title => "Space Foundation";
 
+        /// <summary>Draws the control in the current editor layout.</summary>
         public void Draw(AssetCatalog catalog)
         {
             DrawFilters(catalog);
