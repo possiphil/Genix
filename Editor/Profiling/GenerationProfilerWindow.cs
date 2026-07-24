@@ -9,6 +9,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Profiling
 {
+    /// <summary>Provides the generation profiler editor window.</summary>
     public sealed class GenerationProfilerWindow : EditorWindow
     {
         private const float SavedListHeight = 180f;
@@ -18,6 +19,7 @@ namespace Genix.Editor.Profiling
         private Vector2 _savedListScroll;
         private Vector2 _savedDetailsScroll;
 
+        /// <summary>Opens or focuses the corresponding Genix editor window.</summary>
         [MenuItem("Tools/Genix/Performance Profiler", false, 30)]
         public static void Open()
         {
