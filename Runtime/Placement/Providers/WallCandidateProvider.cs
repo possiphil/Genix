@@ -11,6 +11,9 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Genix.Placement.Providers
 {
+    /// <summary>
+    /// Samples wall spans by cumulative length and projects fallback candidates when explicit spans are unavailable.
+    /// </summary>
     internal sealed class WallCandidateProvider : CandidateProviderBase
     {
         private const float MinValue = 0.001f;

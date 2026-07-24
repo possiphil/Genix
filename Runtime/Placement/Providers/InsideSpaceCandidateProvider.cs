@@ -9,6 +9,9 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Genix.Placement.Providers
 {
+    /// <summary>
+    /// Generates volume seeds, preferring direct random occupancy-cell sampling when valid cells are available.
+    /// </summary>
     internal sealed class InsideSpaceCandidateProvider : CandidateProviderBase
     {
         private const int RandomOversampling = 4;
