@@ -67,8 +67,8 @@ namespace Genix.Editor.Diagnostics
             DrawStat("Targets", FormatPlacementTargets(diagnostics.PlacementTargets));
             DrawStat("Distribution", diagnostics.TargetDistributionMode.ToDisplayName());
 
-                if (diagnostics.TargetDistributionMode == TargetDistributionMode.Weighted)
-                    DrawStat("Weights", FormatTargetWeights(diagnostics.TargetDistributionWeights));
+            if (diagnostics.TargetDistributionMode == TargetDistributionMode.Weighted)
+                DrawStat("Weights", FormatTargetWeights(diagnostics.TargetDistributionWeights));
 
             DrawTargetBudgetSummary(diagnostics);
 
