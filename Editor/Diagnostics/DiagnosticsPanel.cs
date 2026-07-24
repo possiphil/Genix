@@ -13,6 +13,7 @@ using UnityEngine;
 
 namespace Genix.Editor.Diagnostics
 {
+    /// <summary>Draws the diagnostics editor panel.</summary>
     public sealed class DiagnosticsPanel
     {
         private bool _showDiagnostics = true;
@@ -21,6 +22,7 @@ namespace Genix.Editor.Diagnostics
         private bool _showRejectedObjects;
         private bool _showSceneViewOptions;
 
+        /// <summary>Draws the control in the current editor layout.</summary>
         public void Draw()
         {
             EditorGUILayout.Space(8f);
