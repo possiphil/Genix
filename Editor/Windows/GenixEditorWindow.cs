@@ -308,7 +308,9 @@ namespace Genix.Editor.Windows
             DrawDetailedDiagnosticsField();
 
             EditorGUI.BeginChangeCheck();
-            bool bestEffort = EditorGUILayout.Toggle("Best Effort", _bestEffort);
+            bool bestEffort = EditorGUILayout.Toggle(
+                new GUIContent("Best Effort", "Keep the largest valid partial result when the requested count cannot be reached. Disable to require a complete plan."),
+                _bestEffort);
 
             if (EditorGUI.EndChangeCheck())
             {
@@ -317,7 +319,9 @@ namespace Genix.Editor.Windows
             }
 
             EditorGUI.BeginChangeCheck();
-            bool useSeed = EditorGUILayout.Toggle("Use Seed", _useGenerationSeed);
+            bool useSeed = EditorGUILayout.Toggle(
+                new GUIContent("Use Seed", "Use a fixed seed for reproducible generation and candidate-cache reuse."),
+                _useGenerationSeed);
 
             if (EditorGUI.EndChangeCheck())
             {
@@ -331,7 +335,7 @@ namespace Genix.Editor.Windows
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUI.BeginChangeCheck();
-                int seed = EditorGUILayout.IntField("Seed", _generationSeed);
+                int seed = EditorGUILayout.IntField(new GUIContent("Seed", "Random seed used by sampling, target selection, asset order, and rotations."), _generationSeed);
 
                 if (EditorGUI.EndChangeCheck())
                 {
@@ -339,7 +343,7 @@ namespace Genix.Editor.Windows
                     EditorPrefs.SetInt(GenerationSeedKey, _generationSeed);
                 }
 
-                if (GUILayout.Button("Randomize", GUILayout.Width(90f)))
+                if (GUILayout.Button(RandomizeSeedButtonContent, GUILayout.Width(90f)))
                 {
                     _generationSeed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
                     EditorPrefs.SetInt(GenerationSeedKey, _generationSeed);
@@ -394,7 +398,9 @@ namespace Genix.Editor.Windows
         private static void DrawProfileRunField()
         {
             EditorGUI.BeginChangeCheck();
-            bool profileRun = EditorGUILayout.Toggle("Profile Run", GenerationProfilerService.ProfilingEnabled);
+            bool profileRun = EditorGUILayout.Toggle(
+                new GUIContent("Profile Run", "Capture phase timings, counters, memory statistics, and rejection costs for the next runs. Adds measurement overhead."),
+                GenerationProfilerService.ProfilingEnabled);
 
             if (EditorGUI.EndChangeCheck())
                 GenerationProfilerService.SetProfilingEnabled(profileRun);
@@ -403,7 +409,9 @@ namespace Genix.Editor.Windows
         private void DrawDetailedDiagnosticsField()
         {
             EditorGUI.BeginChangeCheck();
-            bool detailedDiagnostics = EditorGUILayout.Toggle("Detailed Diagnostics", _detailedDiagnostics);
+            bool detailedDiagnostics = EditorGUILayout.Toggle(
+                new GUIContent("Detailed Diagnostics", "Store per-attempt positions, bounds, and rejection details for debugging. Use only when needed because reports can become large."),
+                _detailedDiagnostics);
 
             if (!EditorGUI.EndChangeCheck())
                 return;
