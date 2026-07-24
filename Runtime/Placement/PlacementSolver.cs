@@ -9,18 +9,22 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Genix.Placement
 {
+    /// <summary>Coordinates candidate generation, asset attempts, validation, diagnostics, and plan construction.</summary>
     public static class PlacementSolver
     {
+        /// <summary>Clears candidate cache.</summary>
         public static void ClearCandidateCache()
         {
             CandidateSeedCache.Clear();
         }
 
+        /// <summary>Clears scene object cache.</summary>
         public static void ClearSceneObjectCache()
         {
             SceneObjectIndex.ClearCache();
         }
 
+        /// <summary>Creates candidate pool.</summary>
         public static CandidatePool CreateCandidatePool(
             GenerationContext context,
             IDiagnosticsSink diagnostics = null,
@@ -32,6 +36,7 @@ namespace Genix.Placement
             return CandidateSeedFactory.CreatePool(context, diagnostics, targets, profiler);
         }
 
+        /// <summary>Creates candidate pools by placement type.</summary>
         public static Dictionary<PlacementType, CandidatePool> CreateCandidatePoolsByPlacementType(
             GenerationContext context,
             IDiagnosticsSink diagnostics = null,
@@ -43,6 +48,7 @@ namespace Genix.Placement
             return CandidateSeedFactory.CreatePoolsByPlacementType(context, diagnostics, targets, profiler);
         }
 
+        /// <summary>Attempts to get valid candidate.</summary>
         public static bool TryGetValidCandidate(
             GenerationContext context,
             AssetDefinition asset,
