@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Genix.Tests.Framework;
 using UnityEditor;
 using UnityEditor.TestTools.TestRunner.Api;
 using UnityEngine;
@@ -11,13 +12,195 @@ namespace Genix.Tests.Dashboard
     /// <summary>Developer-facing test overview backed by Unity's standard TestRunnerApi.</summary>
     internal sealed class GenixTestDashboardWindow : EditorWindow
     {
+        private enum ResultTypeFilter
+        {
+            All,
+            NUnit,
+            Property
+        }
+
+        private enum ResultStatusFilter
+        {
+            All,
+            Passed,
+            Failed,
+            Skipped
+        }
 
         private const string PresetPreference = "Genix.Tests.DashboardPreset.v2";
+        private static readonly string[] KnownTestAssemblies =
+        {
+            "Genix.Tests.Editor",
+            "Genix.Tests.SpaceFoundation.Editor"
+        };
 
         private readonly Dictionary<string, bool> _foldouts = new();
+        private Vector2 _scroll;
+        private string _search = string.Empty;
+        private string _areaFilter = "All";
+        private ResultTypeFilter _typeFilter;
+        private ResultStatusFilter _statusFilter;
+        private GenixTestPreset _preset;
+        private GenixTestResultRecord _selected;
+        private TestRunnerApi _runner;
 
         [MenuItem("Tools/Genix/Test Dashboard")]
         private static void Open() => GetWindow<GenixTestDashboardWindow>("Genix Tests");
+
+        private void OnEnable()
+        {
+            int savedPreset = EditorPrefs.GetInt(PresetPreference, (int)GenixTestPreset.Quick);
+            _preset = Enum.IsDefined(typeof(GenixTestPreset), savedPreset)
+                ? (GenixTestPreset)savedPreset
+                : GenixTestPreset.Quick;
+
+            GenixTestDashboardState state = GenixTestDashboardState.instance;
+
+            if (state.Running && string.IsNullOrWhiteSpace(state.ActiveRunGuid))
+                state.FailToStart("Recovered an interrupted test start. No Unity test run is active.");
+
+            GenixTestDashboardState.Changed += Repaint;
+        }
+
+        private void OnDisable()
+        {
+            GenixTestDashboardState.Changed -= Repaint;
+
+            if (_runner)
+                DestroyImmediate(_runner);
+
+            _runner = null;
+        }
+
+        private static void DrawSummary()
+        {
+            GenixTestDashboardState state = GenixTestDashboardState.instance;
+            int passed = state.Results.Count(result => result.Passed);
+            int failed = state.Results.Count(result => result.Failed);
+            int skipped = state.Results.Count(result => result.Skipped);
+            int nunitPassed = state.Results.Count(result => !result.IsProperty && result.Passed);
+            int propertyPassed = state.Results.Count(result => result.IsProperty && result.Passed);
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    DrawStatusDot(GetAggregateColor(state.Results));
+                    GUILayout.Label(state.Running ? "Running" : state.Results.Count == 0 ? "Not run" : "Last run", EditorStyles.boldLabel, GUILayout.Width(70f));
+                    GUILayout.Label($"Preset: {state.Preset}", GUILayout.Width(120f));
+                    GUILayout.FlexibleSpace();
+                    GUILayout.Label($"{state.DurationSeconds * 1000d:0.0} ms", GUILayout.Width(90f));
+                }
+
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Space(22f);
+                    GUILayout.Label($"Total: {passed:N0}/{state.Results.Count:N0}", GUILayout.Width(112f));
+                    GUILayout.Label($"NUnit: {nunitPassed:N0}/{state.NUnitTestCount:N0}", GUILayout.Width(120f));
+                    GUILayout.Label($"Properties: {propertyPassed:N0}/{state.PropertyTestCount:N0}", GUILayout.Width(132f));
+                    GUILayout.Label(
+                        $"Property Cases: {state.PropertyCases:N0}/{state.ExpectedPropertyCases:N0}",
+                        EditorStyles.boldLabel,
+                        GUILayout.Width(205f));
+                    GUILayout.Label($"Failed: {failed:N0}", GUILayout.Width(82f));
+                    GUILayout.Label($"Skipped: {skipped:N0}", GUILayout.Width(88f));
+                    GUILayout.FlexibleSpace();
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(state.RunMessage))
+                EditorGUILayout.HelpBox(state.RunMessage, state.Running ? MessageType.Info : MessageType.Warning);
+        }
+
+        private void DrawFilters()
+        {
+            IReadOnlyList<GenixTestResultRecord> results = GenixTestDashboardState.instance.Results;
+            string[] areas = new[] { "All" }
+                .Concat(results.Select(result => result.Area).Distinct().OrderBy(value => value, StringComparer.Ordinal))
+                .ToArray();
+            int areaIndex = Math.Max(0, Array.IndexOf(areas, _areaFilter));
+            int propertyCount = results.Count(result => result.IsProperty);
+            int nunitCount = results.Count - propertyCount;
+
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                GUILayout.Label("Show", GUILayout.Width(34f));
+                _typeFilter = (ResultTypeFilter)GUILayout.Toolbar(
+                    (int)_typeFilter,
+                    new[]
+                    {
+                        $"All ({results.Count:N0})",
+                        $"NUnit ({nunitCount:N0})",
+                        $"Property ({propertyCount:N0})"
+                    },
+                    EditorStyles.toolbarButton,
+                    GUILayout.Width(300f));
+                _statusFilter = (ResultStatusFilter)EditorGUILayout.EnumPopup(
+                    _statusFilter,
+                    EditorStyles.toolbarPopup,
+                    GUILayout.Width(82f));
+                areaIndex = EditorGUILayout.Popup(areaIndex, areas, EditorStyles.toolbarPopup, GUILayout.Width(120f));
+                _areaFilter = areas[areaIndex];
+                GUILayout.FlexibleSpace();
+                _search = GUILayout.TextField(
+                    _search,
+                    EditorStyles.toolbarSearchField,
+                    GUILayout.MinWidth(160f),
+                    GUILayout.MaxWidth(280f));
+            }
+
+            List<GenixTestResultRecord> filtered = GetFilteredResults().ToList();
+            int propertyCases = filtered.Sum(result => result.PropertyCasesExecuted);
+            int propertyTarget = filtered.Sum(result => result.PropertyCasesExpected);
+            string caseText = propertyTarget > 0
+                ? $", {propertyCases:N0}/{propertyTarget:N0} property cases"
+                : string.Empty;
+
+            EditorGUILayout.LabelField(
+                $"Showing {filtered.Count:N0} of {results.Count:N0} tests{caseText}",
+                EditorStyles.miniLabel);
+        }
+
+        private void DrawTestRow(GenixTestResultRecord result)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Space(22f);
+                DrawStatusDot(GetResultColor(result));
+                GUIStyle style = _selected == result ? EditorStyles.boldLabel : EditorStyles.label;
+
+                if (GUILayout.Button(result.Name, style))
+                    _selected = result;
+
+                GUILayout.FlexibleSpace();
+                GUILayout.Label(result.IsProperty ? "Property" : "NUnit", EditorStyles.miniLabel, GUILayout.Width(52f));
+
+                if (result.IsProperty)
+                {
+                    GUILayout.Label(
+                        $"{result.PropertyCasesExecuted:N0}/{result.PropertyCasesExpected:N0} cases",
+                        GUILayout.Width(112f));
+                }
+
+                GUILayout.Label($"{result.DurationSeconds * 1000d:0.###} ms", GUILayout.Width(82f));
+            }
+        }
+
+        private IEnumerable<GenixTestResultRecord> GetFilteredResults()
+        {
+            return GenixTestDashboardState.instance.Results.Where(result =>
+                (_typeFilter == ResultTypeFilter.All ||
+                 _typeFilter == ResultTypeFilter.Property && result.IsProperty ||
+                 _typeFilter == ResultTypeFilter.NUnit && !result.IsProperty) &&
+                (_statusFilter == ResultStatusFilter.All ||
+                 _statusFilter == ResultStatusFilter.Passed && result.Passed ||
+                 _statusFilter == ResultStatusFilter.Failed && result.Failed ||
+                 _statusFilter == ResultStatusFilter.Skipped && result.Skipped) &&
+                (_areaFilter == "All" || result.Area == _areaFilter) &&
+                (string.IsNullOrWhiteSpace(_search) ||
+                 result.Name.IndexOf(_search, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 result.FullName.IndexOf(_search, StringComparison.OrdinalIgnoreCase) >= 0));
+        }
 
         private static void ExportResults()
         {
@@ -32,6 +215,38 @@ namespace Genix.Tests.Dashboard
 
             File.WriteAllText(path, GenixTestDashboardState.instance.ToExportJson());
             EditorUtility.RevealInFinder(path);
+        }
+
+        private static Color GetAggregateColor(IEnumerable<GenixTestResultRecord> results)
+        {
+            List<GenixTestResultRecord> values = results.ToList();
+
+            if (values.Count == 0)
+                return new Color(0.5f, 0.5f, 0.5f);
+
+            if (values.Any(result => result.Failed))
+                return new Color(0.85f, 0.22f, 0.2f);
+
+            if (values.All(result => result.Passed))
+                return new Color(0.25f, 0.72f, 0.34f);
+
+            return new Color(0.95f, 0.68f, 0.18f);
+        }
+
+        private static Color GetResultColor(GenixTestResultRecord result) =>
+            result.Failed
+                ? new Color(0.85f, 0.22f, 0.2f)
+                : result.Passed
+                    ? new Color(0.25f, 0.72f, 0.34f)
+                    : new Color(0.95f, 0.68f, 0.18f);
+
+        private static void DrawStatusDot(Color color)
+        {
+            Rect rect = GUILayoutUtility.GetRect(10f, 10f, GUILayout.Width(12f), GUILayout.Height(18f));
+            rect.y += 4f;
+            rect.height = 10f;
+            rect.width = 10f;
+            EditorGUI.DrawRect(rect, color);
         }
     }
 }
