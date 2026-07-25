@@ -186,6 +186,51 @@ namespace Genix.Tests.Dashboard
             }
         }
 
+        private void RunPreset(GenixTestPreset preset)
+        {
+            string[] categories = preset switch
+            {
+                GenixTestPreset.Quick => new[] { GenixTestCategories.Quick },
+                GenixTestPreset.Full => new[] { GenixTestCategories.Full },
+                GenixTestPreset.Stress => new[] { GenixTestCategories.Full, GenixTestCategories.Stress },
+                GenixTestPreset.Performance => new[] { GenixTestCategories.Performance },
+                _ => Array.Empty<string>()
+            };
+
+            if (categories.Length == 0)
+                return;
+
+            GenixTestPresetContext.Current = preset;
+            Run(new Filter
+            {
+                testMode = UnityEditor.TestTools.TestRunner.Api.TestMode.EditMode,
+                assemblyNames = GetAvailableTestAssemblies(),
+                categoryNames = categories
+            }, preset);
+        }
+
+        private void RunTests(string[] testNames, GenixTestPreset preset)
+        {
+            Run(new Filter
+            {
+                testMode = UnityEditor.TestTools.TestRunner.Api.TestMode.EditMode,
+                assemblyNames = GetAvailableTestAssemblies(),
+                testNames = testNames
+            }, preset);
+        }
+
+        private static string[] GetAvailableTestAssemblies()
+        {
+            HashSet<string> loadedAssemblies = AppDomain.CurrentDomain
+                .GetAssemblies()
+                .Select(assembly => assembly.GetName().Name)
+                .ToHashSet(StringComparer.Ordinal);
+
+            return KnownTestAssemblies
+                .Where(loadedAssemblies.Contains)
+                .ToArray();
+        }
+
         private IEnumerable<GenixTestResultRecord> GetFilteredResults()
         {
             return GenixTestDashboardState.instance.Results.Where(result =>
@@ -200,6 +245,50 @@ namespace Genix.Tests.Dashboard
                 (string.IsNullOrWhiteSpace(_search) ||
                  result.Name.IndexOf(_search, StringComparison.OrdinalIgnoreCase) >= 0 ||
                  result.FullName.IndexOf(_search, StringComparison.OrdinalIgnoreCase) >= 0));
+        }
+
+        private void Run(Filter filter, GenixTestPreset preset)
+        {
+            _selected = null;
+            GenixTestPresetContext.Current = preset;
+            GenixTestDashboardState state = GenixTestDashboardState.instance;
+            state.Begin(preset);
+
+            if (!_runner)
+                _runner = CreateInstance<TestRunnerApi>();
+
+            try
+            {
+                string guid = _runner.Execute(new ExecutionSettings(filter));
+
+                if (string.IsNullOrWhiteSpace(guid))
+                {
+                    state.FailToStart("Unity returned no run identifier, so the test run was not started.");
+                    return;
+                }
+
+                state.Started(guid);
+            }
+            catch (Exception exception)
+            {
+                state.FailToStart($"Unity could not start the test run: {exception.Message}");
+                Debug.LogException(exception);
+            }
+        }
+
+        private static void StopRun()
+        {
+            GenixTestDashboardState state = GenixTestDashboardState.instance;
+            string guid = state.ActiveRunGuid;
+            bool cancellationRequested = false;
+
+            if (!string.IsNullOrWhiteSpace(guid))
+                cancellationRequested = TestRunnerApi.CancelTestRun(guid);
+
+            if (cancellationRequested)
+                state.MarkCancellationRequested();
+            else
+                state.FailToStart("No active Unity test run was found. The stale dashboard state has been cleared.");
         }
 
         private static void ExportResults()
