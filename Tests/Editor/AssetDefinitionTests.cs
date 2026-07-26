@@ -180,6 +180,139 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void StaticPoolReturnsDistinctValidAssetsRegardlessOfCatalog()
+        {
+            AssetPool pool = ScriptableObject.CreateInstance<AssetPool>();
+            pool.Initialize("Static", AssetPoolMode.Static);
+
+            try
+            {
+                pool.AddStaticAssets(new[] { _asset, _asset, null });
+
+                Assert.That(pool.HasValidStaticAssets, Is.True);
+                Assert.That(pool.ResolveAssets((IEnumerable<AssetDefinition>)null), Is.EqualTo(new[] { _asset }));
+
+                pool.RemoveStaticAsset(_asset);
+                Assert.That(pool.HasValidStaticAssets, Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(pool);
+            }
+        }
+
+        [Test]
+        public void DynamicPoolAppliesPlacementAndOrientationFilters()
+        {
+            AssetPool pool = ScriptableObject.CreateInstance<AssetPool>();
+            AssetDefinition wallAsset = CreateTemporaryAsset("Wall", PlacementType.Wall, OrientationMode.FaceTarget);
+            AssetDefinition wrongOrientation = CreateTemporaryAsset("Wrong Orientation", PlacementType.Wall, OrientationMode.None);
+            AssetDefinition floorAsset = CreateTemporaryAsset("Floor", PlacementType.Floor, OrientationMode.FaceTarget);
+
+            try
+            {
+                ConfigureDynamicPool(pool, PlacementType.Wall, OrientationMode.FaceTarget);
+
+                IReadOnlyList<AssetDefinition> resolved = pool.ResolveAssets(new[]
+                {
+                    wallAsset,
+                    wallAsset,
+                    wrongOrientation,
+                    floorAsset,
+                    null
+                });
+
+                Assert.That(resolved, Is.EqualTo(new[] { wallAsset }));
+                Assert.That(pool.MatchesAsset(null), Is.False);
+            }
+            finally
+            {
+                DestroyTemporaryAsset(wallAsset);
+                DestroyTemporaryAsset(wrongOrientation);
+                DestroyTemporaryAsset(floorAsset);
+                Object.DestroyImmediate(pool);
+            }
+        }
+
+        [Test]
+        public void DynamicPoolRequiresEveryActiveSemanticFilter()
+        {
+            AssetPool pool = ScriptableObject.CreateInstance<AssetPool>();
+            _asset.AddTag(_tag);
+
+            try
+            {
+                SerializedObject serializedPool = new(pool);
+                serializedPool.FindProperty("mode").enumValueIndex = (int)AssetPoolMode.Dynamic;
+                SerializedProperty filters = serializedPool.FindProperty("categoryFilters");
+                filters.InsertArrayElementAtIndex(0);
+                SerializedProperty filter = filters.GetArrayElementAtIndex(0);
+                filter.FindPropertyRelative("category").objectReferenceValue = _category;
+                SerializedProperty tags = filter.FindPropertyRelative("tags");
+                tags.InsertArrayElementAtIndex(0);
+                tags.GetArrayElementAtIndex(0).objectReferenceValue = _tag;
+                serializedPool.ApplyModifiedPropertiesWithoutUndo();
+
+                Assert.That(pool.ResolveAssets(new[] { _asset }), Is.EqualTo(new[] { _asset }));
+
+                _asset.RemoveTag(_tag);
+                Assert.That(pool.ResolveAssets(new[] { _asset }), Is.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(pool);
+            }
+        }
+
+        [Test]
+        public void PoolCleanupDropsDestroyedAssetsAndInactiveFilters()
+        {
+            AssetPool pool = ScriptableObject.CreateInstance<AssetPool>();
+            AssetDefinition temporary = CreateTemporaryAsset("Temporary", PlacementType.Floor, OrientationMode.None);
+            pool.AddStaticAsset(temporary);
+
+            SerializedObject serializedPool = new(pool);
+            SerializedProperty filters = serializedPool.FindProperty("categoryFilters");
+            filters.InsertArrayElementAtIndex(0);
+            serializedPool.ApplyModifiedPropertiesWithoutUndo();
+
+            DestroyTemporaryAsset(temporary);
+            pool.RemoveMissingReferences();
+
+            Assert.That(pool.StaticAssets, Is.Empty);
+            Assert.That(pool.CategoryFilters, Is.Empty);
+            Object.DestroyImmediate(pool);
+        }
+
+        [Test]
+        public void PoolRemovesSemanticTagAndCategoryFilters()
+        {
+            AssetPool pool = ScriptableObject.CreateInstance<AssetPool>();
+            SerializedObject serializedPool = new(pool);
+            SerializedProperty filters = serializedPool.FindProperty("categoryFilters");
+            filters.InsertArrayElementAtIndex(0);
+            SerializedProperty filter = filters.GetArrayElementAtIndex(0);
+            filter.FindPropertyRelative("category").objectReferenceValue = _category;
+            SerializedProperty tags = filter.FindPropertyRelative("tags");
+            tags.InsertArrayElementAtIndex(0);
+            tags.GetArrayElementAtIndex(0).objectReferenceValue = _tag;
+            serializedPool.ApplyModifiedPropertiesWithoutUndo();
+
+            try
+            {
+                pool.RemoveTag(_tag);
+                Assert.That(pool.CategoryFilters.Single().IsActive, Is.False);
+
+                pool.RemoveCategory(_category);
+                Assert.That(pool.CategoryFilters, Is.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(pool);
+            }
+        }
+
+        [Test]
         public void CatalogCleanupRemovesDestroyedReferencesFromNestedAssetsAndPools()
         {
             AssetCatalog catalog = ScriptableObject.CreateInstance<AssetCatalog>();
@@ -223,6 +356,20 @@ namespace Genix.Tests
             {
                 Object.DestroyImmediate(other);
             }
+        }
+
+        private static void ConfigureDynamicPool(
+            AssetPool pool,
+            PlacementType placementType,
+            OrientationMode orientationMode)
+        {
+            SerializedObject serializedPool = new(pool);
+            serializedPool.FindProperty("mode").enumValueIndex = (int)AssetPoolMode.Dynamic;
+            serializedPool.FindProperty("filterByPlacementType").boolValue = true;
+            serializedPool.FindProperty("placementType").enumValueIndex = (int)placementType;
+            serializedPool.FindProperty("filterByOrientationMode").boolValue = true;
+            serializedPool.FindProperty("orientationMode").enumValueIndex = (int)orientationMode;
+            serializedPool.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static AssetDefinition CreateTemporaryAsset(
