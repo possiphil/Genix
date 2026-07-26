@@ -74,6 +74,77 @@ namespace Genix.Tests
             Assert.That(_asset.SurfaceSinkOffset, Is.Zero);
         }
 
+        [Test]
+        public void AddTagIsIdempotentAndRemoveTagRestoresEmptyState()
+        {
+            _asset.AddTag(_tag);
+            _asset.AddTag(_tag);
+
+            Assert.That(_asset.SemanticTags, Is.EqualTo(new[] { _tag }));
+            Assert.That(_asset.HasTag(_tag), Is.True);
+
+            _asset.RemoveTag(_tag);
+            Assert.That(_asset.HasTag(_tag), Is.False);
+        }
+
+        [Test]
+        public void HasAnyTagTreatsEmptyRequirementsAsMatch()
+        {
+            Assert.That(_asset.HasAnyTag(null), Is.True);
+            Assert.That(_asset.HasAnyTag(System.Array.Empty<SemanticTag>()), Is.True);
+        }
+
+        [Test]
+        public void HasAnyTagRequiresAtLeastOneMatchingNonEmptyRequirement()
+        {
+            TagCategory otherCategory = ScriptableObject.CreateInstance<TagCategory>();
+            SemanticTag otherTag = ScriptableObject.CreateInstance<SemanticTag>();
+            otherCategory.Initialize();
+            otherTag.Initialize(otherCategory);
+
+            try
+            {
+                _asset.AddTag(_tag);
+                Assert.That(_asset.HasAnyTag(new[] { otherTag, _tag }), Is.True);
+                Assert.That(_asset.HasAnyTag(new[] { otherTag }), Is.False);
+                Assert.That(_asset.HasAnyTagCategory(_category), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(otherTag);
+                Object.DestroyImmediate(otherCategory);
+            }
+        }
+
+        [Test]
+        public void HasTagInCategoryUsesTagCategory()
+        {
+            _asset.AddTag(_tag);
+
+            Assert.That(_asset.HasTagInCategory(_category), Is.True);
+            Assert.That(_asset.HasTagInCategory(null), Is.False);
+        }
+
+        [Test]
+        public void SemanticTagCanMoveBetweenCategories()
+        {
+            TagCategory other = ScriptableObject.CreateInstance<TagCategory>();
+            other.Initialize();
+
+            try
+            {
+                _tag.name = "Forest";
+                _tag.SetCategory(other);
+
+                Assert.That(_tag.DisplayName, Is.EqualTo("Forest"));
+                Assert.That(_tag.Category, Is.SameAs(other));
+            }
+            finally
+            {
+                Object.DestroyImmediate(other);
+            }
+        }
+
         private static AssetDefinition CreateTemporaryAsset(
             string name,
             PlacementType placementType,
