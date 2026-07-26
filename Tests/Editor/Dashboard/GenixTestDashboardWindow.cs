@@ -72,6 +72,50 @@ namespace Genix.Tests.Dashboard
             _runner = null;
         }
 
+        private void DrawToolbar()
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                EditorGUI.BeginChangeCheck();
+                _preset = (GenixTestPreset)EditorGUILayout.EnumPopup(
+                    new GUIContent("Preset", "Quick runs the fast smoke suite. Full adds property, workflow, and snapshot tests. Stress adds high-volume robustness runs. Performance runs repeatable benchmarks only."),
+                    _preset,
+                    EditorStyles.toolbarPopup,
+                    GUILayout.Width(380f));
+
+                if (EditorGUI.EndChangeCheck())
+                    EditorPrefs.SetInt(PresetPreference, (int)_preset);
+
+                GenixTestDashboardState state = GenixTestDashboardState.instance;
+
+                using (new EditorGUI.DisabledScope(state.Running))
+                {
+                    if (GUILayout.Button(new GUIContent("Run", "Run the selected preset through Unity Test Framework."), EditorStyles.toolbarButton, GUILayout.Width(52f)))
+                        RunPreset(_preset);
+                }
+
+                using (new EditorGUI.DisabledScope(!state.Running))
+                {
+                    if (GUILayout.Button(new GUIContent("Stop", "Cancel the active Unity test run."), EditorStyles.toolbarButton, GUILayout.Width(52f)))
+                        StopRun();
+                }
+
+                GUILayout.FlexibleSpace();
+
+                if (GUILayout.Button(new GUIContent("Unity Runner", "Open Unity's built-in Test Runner for its native hierarchy and controls."), EditorStyles.toolbarButton, GUILayout.Width(86f)))
+                    EditorApplication.ExecuteMenuItem("Window/General/Test Runner");
+
+                if (GUILayout.Button(new GUIContent("Coverage", "Open Unity's Code Coverage window. Enable recording there, then run Quick or Full from this dashboard."), EditorStyles.toolbarButton, GUILayout.Width(68f)))
+                    EditorApplication.ExecuteMenuItem("Window/Analysis/Code Coverage");
+
+                using (new EditorGUI.DisabledScope(state.Results.Count == 0))
+                {
+                    if (GUILayout.Button(new GUIContent("Export", "Export the latest detailed result set as JSON."), EditorStyles.toolbarButton, GUILayout.Width(58f)))
+                        ExportResults();
+                }
+            }
+        }
+
         private static void DrawSummary()
         {
             GenixTestDashboardState state = GenixTestDashboardState.instance;
@@ -159,6 +203,68 @@ namespace Genix.Tests.Dashboard
             EditorGUILayout.LabelField(
                 $"Showing {filtered.Count:N0} of {results.Count:N0} tests{caseText}",
                 EditorStyles.miniLabel);
+        }
+
+        private void DrawCategories()
+        {
+            IReadOnlyList<GenixTestResultRecord> results = GenixTestDashboardState.instance.Results;
+
+            if (results.Count == 0)
+            {
+                EditorGUILayout.HelpBox(
+                    GenixTestDashboardState.instance.Running
+                        ? "Waiting for the first test result..."
+                        : "Choose a preset and run it. Quick is selected by default for fast feedback; tests never start automatically.",
+                    MessageType.Info);
+                return;
+            }
+
+            List<GenixTestResultRecord> filteredResults = GetFilteredResults().ToList();
+
+            if (filteredResults.Count == 0)
+            {
+                EditorGUILayout.HelpBox("No results match the active filters.", MessageType.Info);
+                return;
+            }
+
+            foreach (IGrouping<string, GenixTestResultRecord> group in filteredResults
+                         .OrderBy(result => result.Area, StringComparer.Ordinal)
+                         .ThenBy(result => result.Name, StringComparer.Ordinal)
+                         .GroupBy(result => result.Area))
+            {
+                List<GenixTestResultRecord> categoryResults = group.ToList();
+                int passed = categoryResults.Count(result => result.Passed);
+                int failed = categoryResults.Count(result => result.Failed);
+                int propertyCases = categoryResults.Sum(result => result.PropertyCasesExecuted);
+                int propertyTarget = categoryResults.Sum(result => result.PropertyCasesExpected);
+                bool expanded = _foldouts.TryGetValue(group.Key, out bool value) && value;
+
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    DrawStatusDot(GetAggregateColor(categoryResults));
+                    expanded = EditorGUILayout.Foldout(
+                        expanded,
+                        $"{group.Key}  {passed}/{categoryResults.Count} passed" +
+                        (propertyTarget > 0 ? $", {propertyCases:N0}/{propertyTarget:N0} property cases" : string.Empty) +
+                        (failed > 0 ? $", {failed} failed" : string.Empty),
+                        true,
+                        EditorStyles.foldoutHeader);
+
+                    using (new EditorGUI.DisabledScope(GenixTestDashboardState.instance.Running))
+                    {
+                        if (GUILayout.Button(new GUIContent("Run", $"Repeat the {group.Key} tests shown in this result set."), GUILayout.Width(48f)))
+                            RunTests(categoryResults.Select(result => result.FullName).ToArray(), GenixTestPresetContext.Current);
+                    }
+                }
+
+                _foldouts[group.Key] = expanded;
+
+                if (!expanded)
+                    continue;
+
+                foreach (GenixTestResultRecord result in categoryResults)
+                    DrawTestRow(result);
+            }
         }
 
         private void DrawTestRow(GenixTestResultRecord result)
