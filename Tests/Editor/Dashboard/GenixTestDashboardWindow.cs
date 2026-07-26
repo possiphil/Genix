@@ -72,6 +72,18 @@ namespace Genix.Tests.Dashboard
             _runner = null;
         }
 
+        private void OnGUI()
+        {
+            DrawToolbar();
+            DrawSummary();
+            DrawFilters();
+
+            _scroll = EditorGUILayout.BeginScrollView(_scroll);
+            DrawCategories();
+            DrawSelectedResult();
+            EditorGUILayout.EndScrollView();
+        }
+
         private void DrawToolbar()
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
@@ -292,6 +304,51 @@ namespace Genix.Tests.Dashboard
             }
         }
 
+        private void DrawSelectedResult()
+        {
+            if (_selected == null)
+                return;
+
+            EditorGUILayout.Space(10f);
+            EditorGUILayout.LabelField("Test Details", EditorStyles.boldLabel);
+            EditorGUILayout.SelectableLabel(_selected.FullName, EditorStyles.textField, GUILayout.Height(EditorGUIUtility.singleLineHeight));
+            EditorGUILayout.LabelField("Type", _selected.IsProperty ? "Property" : "NUnit");
+
+            if (_selected.IsProperty)
+            {
+                EditorGUILayout.LabelField(
+                    "Generated Cases",
+                    $"{_selected.PropertyCasesExecuted:N0} of {_selected.PropertyCasesExpected:N0}");
+            }
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                using (new EditorGUI.DisabledScope(GenixTestDashboardState.instance.Running))
+                {
+                    if (GUILayout.Button("Run Test", GUILayout.Width(86f)))
+                        RunTests(new[] { _selected.FullName }, GenixTestPresetContext.Current);
+                }
+
+                if (GUILayout.Button("Open Source", GUILayout.Width(96f)))
+                    OpenSource(_selected.FullName);
+            }
+
+            if (!string.IsNullOrWhiteSpace(_selected.Message))
+                EditorGUILayout.HelpBox(_selected.Message, _selected.Failed ? MessageType.Error : MessageType.Info);
+
+            if (!string.IsNullOrWhiteSpace(_selected.Output))
+            {
+                EditorGUILayout.LabelField("Output", EditorStyles.boldLabel);
+                EditorGUILayout.TextArea(_selected.Output, GUILayout.MinHeight(60f));
+            }
+
+            if (!string.IsNullOrWhiteSpace(_selected.StackTrace))
+            {
+                EditorGUILayout.LabelField("Stack Trace", EditorStyles.boldLabel);
+                EditorGUILayout.TextArea(_selected.StackTrace, GUILayout.MinHeight(90f));
+            }
+        }
+
         private void RunPreset(GenixTestPreset preset)
         {
             string[] categories = preset switch
@@ -410,6 +467,30 @@ namespace Genix.Tests.Dashboard
 
             File.WriteAllText(path, GenixTestDashboardState.instance.ToExportJson());
             EditorUtility.RevealInFinder(path);
+        }
+
+        private static void OpenSource(string fullName)
+        {
+            int methodSeparator = fullName.LastIndexOf('.');
+
+            if (methodSeparator <= 0)
+                return;
+
+            string fixtureName = fullName.Substring(0, methodSeparator);
+            int fixtureSeparator = fixtureName.LastIndexOf('.');
+            string shortName = fixtureSeparator >= 0 ? fixtureName.Substring(fixtureSeparator + 1) : fixtureName;
+
+            foreach (string guid in AssetDatabase.FindAssets($"{shortName} t:MonoScript"))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                MonoScript script = AssetDatabase.LoadAssetAtPath<MonoScript>(path);
+
+                if (script && script.GetClass()?.FullName == fixtureName)
+                {
+                    AssetDatabase.OpenAsset(script);
+                    return;
+                }
+            }
         }
 
         private static Color GetAggregateColor(IEnumerable<GenixTestResultRecord> results)
