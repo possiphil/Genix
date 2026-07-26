@@ -126,6 +126,86 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void AssetCatalogKeepsDistinctValidEntries()
+        {
+            AssetCatalog catalog = ScriptableObject.CreateInstance<AssetCatalog>();
+            AssetPool pool = ScriptableObject.CreateInstance<AssetPool>();
+
+            try
+            {
+                catalog.SetAssets(new[] { _asset, _asset, null });
+                catalog.SetTags(new[] { _tag, _tag, null });
+                catalog.SetCategories(new[] { _category, _category, null });
+                catalog.SetAssetPools(new[] { pool, pool, null });
+
+                Assert.That(catalog.Assets, Is.EqualTo(new[] { _asset }));
+                Assert.That(catalog.Tags, Is.EqualTo(new[] { _tag }));
+                Assert.That(catalog.Categories, Is.EqualTo(new[] { _category }));
+                Assert.That(catalog.AssetPools, Is.EqualTo(new[] { pool }));
+            }
+            finally
+            {
+                Object.DestroyImmediate(pool);
+                Object.DestroyImmediate(catalog);
+            }
+        }
+
+        [Test]
+        public void AssetCatalogAddMethodsAreIdempotent()
+        {
+            AssetCatalog catalog = ScriptableObject.CreateInstance<AssetCatalog>();
+            AssetPool pool = ScriptableObject.CreateInstance<AssetPool>();
+
+            try
+            {
+                catalog.AddAsset(_asset);
+                catalog.AddAsset(_asset);
+                catalog.AddTag(_tag);
+                catalog.AddTag(_tag);
+                catalog.AddCategory(_category);
+                catalog.AddCategory(_category);
+                catalog.AddAssetPool(pool);
+                catalog.AddAssetPool(pool);
+
+                Assert.That(catalog.Assets, Has.Count.EqualTo(1));
+                Assert.That(catalog.Tags, Has.Count.EqualTo(1));
+                Assert.That(catalog.Categories, Has.Count.EqualTo(1));
+                Assert.That(catalog.AssetPools, Has.Count.EqualTo(1));
+            }
+            finally
+            {
+                Object.DestroyImmediate(pool);
+                Object.DestroyImmediate(catalog);
+            }
+        }
+
+        [Test]
+        public void CatalogCleanupRemovesDestroyedReferencesFromNestedAssetsAndPools()
+        {
+            AssetCatalog catalog = ScriptableObject.CreateInstance<AssetCatalog>();
+            AssetPool pool = ScriptableObject.CreateInstance<AssetPool>();
+            AssetDefinition temporary = CreateTemporaryAsset("Temporary", PlacementType.Floor, OrientationMode.None);
+            SemanticTag temporaryTag = ScriptableObject.CreateInstance<SemanticTag>();
+            temporaryTag.Initialize(_category);
+            temporary.AddTag(temporaryTag);
+            pool.AddStaticAsset(temporary);
+            catalog.SetAssets(new[] { temporary });
+            catalog.SetTags(new[] { temporaryTag });
+            catalog.SetCategories(new[] { _category });
+            catalog.SetAssetPools(new[] { pool });
+
+            Object.DestroyImmediate(temporaryTag);
+            DestroyTemporaryAsset(temporary);
+            catalog.RemoveMissingReferences();
+
+            Assert.That(catalog.Assets, Is.Empty);
+            Assert.That(catalog.Tags, Is.Empty);
+            Assert.That(pool.StaticAssets, Is.Empty);
+            Object.DestroyImmediate(pool);
+            Object.DestroyImmediate(catalog);
+        }
+
+        [Test]
         public void SemanticTagCanMoveBetweenCategories()
         {
             TagCategory other = ScriptableObject.CreateInstance<TagCategory>();
