@@ -351,6 +351,79 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void SolverRecordsEarlyPlannedSpacingRejection()
+        {
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
+            GenerationContext context = CreateContext(SamplingAlgorithm.BridsonPoissonDisk, poissonDistance: 3f);
+            context.Plan.Add(asset, FloorCandidate(Vector3.zero), "Existing");
+            CandidatePool pool = new(new List<CandidateSeed>
+            {
+                new(Vector3.right * 2f, Quaternion.identity, placementType: PlacementType.Floor)
+            });
+            GenerationProfilerRecorder profiler = new();
+
+            bool found = PlacementSolver.TryGetValidCandidate(context, asset, pool, out _, profiler: profiler);
+
+            Assert.That(found, Is.False);
+            Assert.That(profiler.Profile.GetTarget(PlacementType.Floor).ValidationSteps,
+                Has.Some.Matches<ValidationStepProfile>(step => step.Step == ValidationProfileStep.PlannedSpacing));
+        }
+
+        [Test]
+        public void SolverRecordsEarlyGeneratedSceneSpacingRejection()
+        {
+            GameObject generated = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            generated.transform.SetParent(_generatedRoot.transform);
+            generated.transform.position = new Vector3(2f, 0.5f, 0f);
+            _objects.Add(generated);
+            Physics.SyncTransforms();
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.BridsonPoissonDisk,
+                poissonDistance: 3f,
+                generatedObjects: SceneObjectIndex.CollectGenerated(_generatedRoot.transform));
+            CandidatePool pool = new(new List<CandidateSeed>
+            {
+                new(Vector3.zero, Quaternion.identity, placementType: PlacementType.Floor)
+            });
+            GenerationProfilerRecorder profiler = new();
+
+            bool found = PlacementSolver.TryGetValidCandidate(context, asset, pool, out _, profiler: profiler);
+
+            Assert.That(found, Is.False);
+            Assert.That(profiler.Profile.GetTarget(PlacementType.Floor).ValidationSteps,
+                Has.Some.Matches<ValidationStepProfile>(step => step.Step == ValidationProfileStep.GeneratedSceneSpacing));
+        }
+
+        [Test]
+        public void SolverRejectsOutsideInsideSpaceSeedBeforeRotationAttempts()
+        {
+            AssetDefinition asset = CreateAsset("Volume", PlacementType.InsideSpace, Vector3.one);
+            PlacementArea volumeArea = new(
+                new SpatialSourceInfo("Test", "Volume Area", "volume-area"),
+                _area.WorldBounds,
+                null,
+                null,
+                cellSize: 1f,
+                subspaceCells: new[] { Vector3Int.zero });
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                PlacementTarget.InsideSpace,
+                area: volumeArea);
+            CandidatePool pool = new(new List<CandidateSeed>
+            {
+                new(new Vector3(20f, 1f, 0f), Quaternion.identity, placementType: PlacementType.InsideSpace)
+            });
+            GenerationProfilerRecorder profiler = new();
+
+            bool found = PlacementSolver.TryGetValidCandidate(context, asset, pool, out _, profiler: profiler);
+
+            Assert.That(found, Is.False);
+            Assert.That(profiler.Profile.GetTarget(PlacementType.InsideSpace).ValidationSteps,
+                Has.Some.Matches<ValidationStepProfile>(step => step.Step == ValidationProfileStep.Volume));
+        }
+
+        [Test]
         public void ValidatorRejectsOverlapWithFixedSceneObject()
         {
             GameObject fixedObject = CreateFixedBox("Fixed Obstacle", new Vector3(0f, 0.5f, 0f));
@@ -403,6 +476,40 @@ namespace Genix.Tests
             Assert.That(valid, Is.False);
             Assert.That(reason, Is.EqualTo(RejectionReason.TooCloseToFixed));
             Assert.That(relatedName, Is.EqualTo(fixedObject.GetComponent<BoxCollider>().name));
+        }
+
+        [Test]
+        public void SolverSkipsMismatchedSeedAndReturnsNextValidCandidate()
+        {
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            CandidatePool pool = new(new List<CandidateSeed>
+            {
+                new(Vector3.zero, Quaternion.identity, placementType: PlacementType.Wall),
+                new(Vector3.zero, Quaternion.identity, surfaceNormal: Vector3.up, placementType: PlacementType.Floor)
+            });
+
+            bool found = PlacementSolver.TryGetValidCandidate(
+                context,
+                asset,
+                pool,
+                out PlacementCandidate candidate,
+                generatedObjectName: "Generated");
+
+            Assert.That(found, Is.True);
+            Assert.That(candidate.PlacementType, Is.EqualTo(PlacementType.Floor));
+            Assert.That(candidate.Position.y, Is.EqualTo(0.5f));
+        }
+
+        [Test]
+        public void SolverReturnsFalseForEmptyPool()
+        {
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+
+            Assert.That(
+                PlacementSolver.TryGetValidCandidate(context, asset, new CandidatePool(new List<CandidateSeed>()), out _),
+                Is.False);
         }
 
         private GenerationContext CreateContext(
