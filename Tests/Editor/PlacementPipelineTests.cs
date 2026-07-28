@@ -424,6 +424,56 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void RelativePlacementUsesThreeDimensionalDistanceToSelectedAnchor()
+        {
+            GameObject selectedAnchor = CreateGameObject("Selected Anchor");
+            selectedAnchor.transform.position = new Vector3(1f, 100f, 0f);
+            RelativePlacementSettings relativePlacement = new(
+                RelativePlacementSource.SelectedObjects,
+                2f,
+                ~0,
+                new[] { selectedAnchor.transform });
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                relativePlacement: relativePlacement);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = RelativeAnchorProvider.IsCandidateInRange(
+                candidate,
+                context,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(relatedName, Is.Empty);
+        }
+
+        [Test]
+        public void FaceTargetOrientationLooksTowardSelectedAnchor()
+        {
+            GameObject selectedAnchor = CreateGameObject("Selected Anchor");
+            selectedAnchor.transform.position = new Vector3(3f, 0f, 0f);
+            RelativePlacementSettings relativePlacement = new(
+                RelativePlacementSource.SelectedObjects,
+                5f,
+                ~0,
+                new[] { selectedAnchor.transform });
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                relativePlacement: relativePlacement);
+            AssetDefinition asset = CreateAsset("Facing", PlacementType.Floor, Vector3.one);
+            SetSerialized(asset, "orientationMode", Genix.Orientation.OrientationMode.FaceTarget);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+
+            Assert.That(Vector3.Dot(candidate.Rotation * Vector3.forward, Vector3.right), Is.EqualTo(1f).Within(0.0001f));
+        }
+
+        [Test]
         public void ValidatorRejectsOverlapWithFixedSceneObject()
         {
             GameObject fixedObject = CreateFixedBox("Fixed Obstacle", new Vector3(0f, 0.5f, 0f));
