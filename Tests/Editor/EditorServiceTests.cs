@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using Genix.Assets;
 using Genix.Editor.Generation;
+using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Infrastructure;
 using Genix.Editor.State;
+using Genix.Editor.Validation;
 using Genix.Placement;
 using Genix.Tests.Framework;
 using NUnit.Framework;
@@ -81,6 +83,20 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void SceneSetupReportIgnoresEmptyMessagesAndTracksErrors()
+        {
+            SceneSetupReport report = new();
+            report.AddInfo(string.Empty);
+            report.AddWarning("Warning");
+            report.AddError("Error");
+
+            Assert.That(report.Issues, Has.Count.EqualTo(2));
+            Assert.That(report.HasIssues, Is.True);
+            Assert.That(report.HasErrors, Is.True);
+            Assert.That(report.Issues[0].Severity, Is.EqualTo(SceneSetupIssueSeverity.Warning));
+        }
+
+        [Test]
         public void TimedMessageCanBeShownAndCleared()
         {
             TimedMessage message = new();
@@ -103,6 +119,20 @@ namespace Genix.Tests
 
             Assert.That(message.Update(), Is.False);
             Assert.That(message.IsVisible, Is.False);
+        }
+
+        [Test]
+        public void AssetDefinitionFactoryReadsColliderBoundsFromSceneObject()
+        {
+            GameObject value = CreateGameObject("Collider Prefab");
+            BoxCollider collider = value.AddComponent<BoxCollider>();
+            collider.size = new Vector3(2f, 3f, 4f);
+            collider.center = new Vector3(1f, 0f, -1f);
+
+            Assert.That(AssetDefinitionFactory.TryGetPrefabBounds(value, out Vector3 size, out Vector3 offset), Is.True);
+            Assert.That(size, Is.EqualTo(new Vector3(2f, 3f, 4f)));
+            Assert.That(offset, Is.EqualTo(new Vector3(1f, 0f, -1f)));
+            Assert.That(AssetDefinitionFactory.IsPrefabAsset(value), Is.False);
         }
 
         [TestCase(null, "Fallback", "Fallback")]
@@ -133,6 +163,22 @@ namespace Genix.Tests
             Assert.That(renameError, Is.Null);
             Assert.DoesNotThrow(() => AssetFileService.Delete(sceneObject));
             Assert.DoesNotThrow(() => AssetFileService.SetDirty(null));
+        }
+
+        [Test]
+        public void AssetDefinitionFactoryRejectsMissingOrUnboundedObjects()
+        {
+            GameObject unbounded = CreateGameObject("Unbounded");
+
+            Assert.That(AssetDefinitionFactory.TryGetPrefabBounds(null, out _, out _), Is.False);
+            Assert.That(AssetDefinitionFactory.TryGetPrefabBounds(unbounded, out _, out _), Is.False);
+            Assert.That(AssetDefinitionFactory.IsPrefabAsset(null), Is.False);
+        }
+
+        [Test]
+        public void AssetDefinitionFactoryHandlesMissingPrefabSequence()
+        {
+            Assert.That(AssetDefinitionFactory.CreateAssetsFromPrefabs(null), Is.Empty);
         }
 
         private GameObject CreateGameObject(string name)
