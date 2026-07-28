@@ -5,6 +5,7 @@ using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Placement;
+using Genix.Placement.Providers;
 using Genix.Profiling;
 using Genix.Sampling;
 using Genix.Sampling.ClusterSampling;
@@ -560,6 +561,108 @@ namespace Genix.Tests
             Assert.That(
                 PlacementSolver.TryGetValidCandidate(context, asset, new CandidatePool(new List<CandidateSeed>()), out _),
                 Is.False);
+        }
+
+        [Test]
+        public void InsideSpaceProviderCreatesContainedVolumeSeeds()
+        {
+            GenerationContext context = CreateContext(SamplingAlgorithm.Grid, PlacementTarget.InsideSpace);
+            InsideSpaceCandidateProvider provider = new(candidateCount: 12);
+
+            List<CandidateSeed> seeds = provider.CreateCandidateSeeds(context);
+
+            Assert.That(seeds, Is.Not.Empty);
+            Assert.That(seeds, Has.All.Matches<CandidateSeed>(seed =>
+                seed.PlacementType == PlacementType.InsideSpace && context.TargetBounds.Contains(seed.Position)));
+        }
+
+        [TestCase(SamplingAlgorithm.Random)]
+        [TestCase(SamplingAlgorithm.Grid)]
+        [TestCase(SamplingAlgorithm.JitteredGrid)]
+        [TestCase(SamplingAlgorithm.Cluster)]
+        [TestCase(SamplingAlgorithm.BridsonPoissonDisk)]
+        public void FloorProviderProjectsSeedsOntoExplicitRegion(SamplingAlgorithm algorithm)
+        {
+            GenerationContext context = CreateContext(algorithm);
+            HorizontalSurfaceCandidateProvider provider = new(candidateCount: 12);
+
+            List<CandidateSeed> seeds = provider.CreateCandidateSeeds(context);
+
+            Assert.That(seeds, Is.Not.Empty);
+            Assert.That(seeds, Has.All.Matches<CandidateSeed>(seed =>
+                seed.PlacementType == PlacementType.Floor &&
+                Mathf.Abs(seed.Position.y) < 0.0001f &&
+                seed.SurfaceNormal == Vector3.up));
+        }
+
+        [TestCase(SamplingAlgorithm.Random)]
+        [TestCase(SamplingAlgorithm.Grid)]
+        [TestCase(SamplingAlgorithm.JitteredGrid)]
+        [TestCase(SamplingAlgorithm.Cluster)]
+        [TestCase(SamplingAlgorithm.BridsonPoissonDisk)]
+        public void CeilingProviderProjectsSeedsOntoExplicitRegion(SamplingAlgorithm algorithm)
+        {
+            GenerationContext context = CreateContext(algorithm, PlacementTarget.Ceiling);
+            CeilingCandidateProvider provider = new(candidateCount: 12);
+
+            List<CandidateSeed> seeds = provider.CreateCandidateSeeds(context);
+
+            Assert.That(seeds, Is.Not.Empty);
+            Assert.That(seeds, Has.All.Matches<CandidateSeed>(seed =>
+                seed.PlacementType == PlacementType.Ceiling &&
+                Mathf.Abs(seed.Position.y - 5f) < 0.0001f &&
+                seed.SurfaceNormal == Vector3.down));
+        }
+
+        [TestCase(SamplingAlgorithm.Random)]
+        [TestCase(SamplingAlgorithm.Grid)]
+        [TestCase(SamplingAlgorithm.JitteredGrid)]
+        [TestCase(SamplingAlgorithm.Cluster)]
+        [TestCase(SamplingAlgorithm.BridsonPoissonDisk)]
+        public void WallProviderProjectsSeedsOntoExplicitRegion(SamplingAlgorithm algorithm)
+        {
+            GenerationContext context = CreateContext(algorithm, PlacementTarget.Wall);
+            WallCandidateProvider provider = new(candidateCount: 12);
+
+            List<CandidateSeed> seeds = provider.CreateCandidateSeeds(context);
+
+            Assert.That(seeds, Is.Not.Empty);
+            Assert.That(seeds, Has.All.Matches<CandidateSeed>(seed =>
+                seed.PlacementType == PlacementType.Wall &&
+                Mathf.Abs(seed.Position.z + 5f) < 0.0001f &&
+                seed.SurfaceNormal == Vector3.forward));
+        }
+
+        [Test]
+        public void CombinedProviderPreservesEachRequestedPlacementType()
+        {
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Grid,
+                PlacementTarget.All);
+            PlacementTargetCandidateProvider provider = new(
+                PlacementTarget.All,
+                candidateCount: 40);
+
+            List<CandidateSeed> seeds = provider.CreateCandidateSeeds(context);
+
+            Assert.That(seeds.Exists(seed => seed.PlacementType == PlacementType.Floor), Is.True);
+            Assert.That(seeds.Exists(seed => seed.PlacementType == PlacementType.Wall), Is.True);
+            Assert.That(seeds.Exists(seed => seed.PlacementType == PlacementType.Ceiling), Is.True);
+            Assert.That(seeds.Exists(seed => seed.PlacementType == PlacementType.InsideSpace), Is.True);
+        }
+
+        [Test]
+        public void CandidateSeedFactoryCreatesLazyRandomPoolOnDemand()
+        {
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, PlacementTarget.InsideSpace);
+            CandidatePool pool = CandidateSeedFactory.CreatePool(
+                context,
+                NullDiagnosticsSink.Instance,
+                PlacementTarget.InsideSpace);
+
+            Assert.That(pool.Count, Is.GreaterThan(0));
+            Assert.That(pool.TryTakeNext(out CandidateSeed seed), Is.True);
+            Assert.That(seed.PlacementType, Is.EqualTo(PlacementType.InsideSpace));
         }
 
         private GenerationContext CreateContext(
