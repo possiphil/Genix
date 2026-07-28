@@ -206,6 +206,84 @@ namespace Genix.Tests
             Assert.That(secondProfiler.Profile.CandidateCacheHit, Is.False);
         }
 
+        [Test]
+        public void CandidateSeedFactoryCreatesEagerPoolPerGridPlacementType()
+        {
+            GenerationContext context = CreateContext(PlacementTarget.All, SamplingAlgorithm.Grid);
+
+            Dictionary<PlacementType, CandidatePool> pools = CandidateSeedFactory.CreatePoolsByPlacementType(
+                context,
+                NullDiagnosticsSink.Instance,
+                PlacementTarget.All);
+
+            Assert.That(pools.Keys, Is.EquivalentTo(new[]
+            {
+                PlacementType.Floor,
+                PlacementType.Wall,
+                PlacementType.Ceiling,
+                PlacementType.InsideSpace
+            }));
+            foreach (KeyValuePair<PlacementType, CandidatePool> entry in pools)
+            {
+                Assert.That(entry.Value.TryTakeNext(out CandidateSeed seed), Is.True);
+                Assert.That(seed.PlacementType, Is.EqualTo(entry.Key));
+            }
+        }
+
+        [Test]
+        public void CandidateSeedFactoryCreatesLazyPoolPerRandomPlacementType()
+        {
+            GenerationContext context = CreateContext(PlacementTarget.All, SamplingAlgorithm.Random);
+
+            Dictionary<PlacementType, CandidatePool> pools = CandidateSeedFactory.CreatePoolsByPlacementType(
+                context,
+                NullDiagnosticsSink.Instance,
+                null);
+
+            Assert.That(pools, Has.Count.EqualTo(4));
+            foreach (KeyValuePair<PlacementType, CandidatePool> entry in pools)
+            {
+                Assert.That(entry.Value.TryTakeNext(out CandidateSeed seed), Is.True);
+                Assert.That(seed.PlacementType, Is.EqualTo(entry.Key));
+            }
+        }
+
+        [Test]
+        public void CandidateSeedFactoryTargetOverrideRestrictsGeneratedTypes()
+        {
+            GenerationContext context = CreateContext(PlacementTarget.All, SamplingAlgorithm.Grid);
+
+            List<CandidateSeed> seeds = CandidateSeedFactory.Create(
+                context,
+                NullDiagnosticsSink.Instance,
+                PlacementTarget.Floor);
+
+            Assert.That(seeds, Is.Not.Empty);
+            Assert.That(seeds.All(seed => seed.PlacementType == PlacementType.Floor), Is.True);
+        }
+
+        [Test]
+        public void CandidateSeedFactoryUsesCachedDataForLazyAlgorithmPool()
+        {
+            GenerationContext warmup = CreateContext(PlacementTarget.InsideSpace, SamplingAlgorithm.Random);
+            CandidateSeedFactory.Create(
+                warmup,
+                NullDiagnosticsSink.Instance,
+                PlacementTarget.InsideSpace);
+            GenerationContext cachedContext = CreateContext(PlacementTarget.InsideSpace, SamplingAlgorithm.Random);
+            GenerationProfilerRecorder profiler = new();
+
+            CandidatePool pool = CandidateSeedFactory.CreatePool(
+                cachedContext,
+                NullDiagnosticsSink.Instance,
+                PlacementTarget.InsideSpace,
+                profiler);
+
+            Assert.That(pool.TryTakeNext(out CandidateSeed seed), Is.True);
+            Assert.That(seed.PlacementType, Is.EqualTo(PlacementType.InsideSpace));
+            Assert.That(profiler.Profile.CandidateCacheHit, Is.True);
+        }
+
         private GenerationContext CreateContext(
             PlacementTarget targets,
             SamplingAlgorithm algorithm = SamplingAlgorithm.Random,
