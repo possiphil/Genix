@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Genix.Assets;
 using Genix.Editor.Generation;
+using Genix.Editor.Infrastructure;
 using Genix.Editor.State;
 using Genix.Placement;
 using Genix.Tests.Framework;
@@ -102,6 +103,36 @@ namespace Genix.Tests
 
             Assert.That(message.Update(), Is.False);
             Assert.That(message.IsVisible, Is.False);
+        }
+
+        [TestCase(null, "Fallback", "Fallback")]
+        [TestCase("   ", "Fallback", "Fallback")]
+        [TestCase("  Clean Name  ", "Fallback", "Clean Name")]
+        public void AssetFileServiceCleansDisplayNames(string value, string fallback, string expected)
+        {
+            Assert.That(AssetFileService.CleanName(value, fallback), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void AssetFileServiceSanitizesInvalidFileNameCharacters()
+        {
+            string sanitized = AssetFileService.SanitizeName("  Folder/Asset\0  ", "Fallback");
+
+            Assert.That(sanitized, Is.EqualTo("FolderAsset"));
+            Assert.That(AssetFileService.SanitizeName("/", "Fallback"), Is.EqualTo("Fallback"));
+        }
+
+        [Test]
+        public void AssetFileServiceRejectsMoveAndRenameForNonAssetObjects()
+        {
+            GameObject sceneObject = CreateGameObject("Scene Object");
+
+            Assert.That(AssetFileService.Move(sceneObject, "Assets", "Moved", out string moveError), Is.False);
+            Assert.That(moveError, Is.Null);
+            Assert.That(AssetFileService.Rename(sceneObject, "Renamed", "Fallback", out string renameError), Is.False);
+            Assert.That(renameError, Is.Null);
+            Assert.DoesNotThrow(() => AssetFileService.Delete(sceneObject));
+            Assert.DoesNotThrow(() => AssetFileService.SetDirty(null));
         }
 
         private GameObject CreateGameObject(string name)
