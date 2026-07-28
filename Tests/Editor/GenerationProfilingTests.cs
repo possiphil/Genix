@@ -295,5 +295,140 @@ namespace Genix.Tests
                 GenerationProfilerService.ClearLastProfile();
             }
         }
+
+        [Test]
+        public void ProfileReportCopiesPhasesStepsTargetsAndManagedStats()
+        {
+            GenerationProfile profile = new();
+            profile.AddPhaseTime(GenerationProfilePhase.Planning, 12f);
+            profile.AddAreaBuildStep(AreaBuildProfileStep.VoxelScan, 4f, 2);
+            profile.AddPlanningStep(PlanningProfileStep.CandidateBuild, 7f, 3);
+            profile.RecordManagedRuntimeStats(1, 2, 3, 100, 175);
+            GenerationTargetProfile target = profile.GetTarget(PlacementType.Floor);
+            target.AddRawSamples(8);
+            target.AddCandidateSeeds(6);
+            target.AddTestedSeed();
+            target.AddProjection(true, 2f);
+            target.AddRaycast(2, 3f);
+            target.AddAssetAttempt(false, RejectionReason.OutsideTargetArea, 5f);
+            target.AddValidationStep(ValidationProfileStep.SurfaceFit, 4f);
+            GenerationProfileReport report = ScriptableObject.CreateInstance<GenerationProfileReport>();
+
+            try
+            {
+                report.Initialize(profile, new DateTime(2026, 8, 2, 21, 15, 16));
+
+                Assert.That(report.CreatedAt, Is.EqualTo("2026-08-02 21:15:16"));
+                Assert.That(report.GetPhaseTime(GenerationProfilePhase.Planning), Is.EqualTo(12f));
+                Assert.That(report.GetPhaseTime(GenerationProfilePhase.Apply), Is.Zero);
+                Assert.That(report.AreaBuildSteps.Single().Calls, Is.EqualTo(2));
+                Assert.That(report.PlanningSteps.Single().Milliseconds, Is.EqualTo(7f));
+                Assert.That(report.HasManagedRuntimeStats, Is.True);
+                Assert.That(report.ManagedMemoryDeltaBytes, Is.EqualTo(75));
+
+                GenerationProfileReport.TargetEntry targetEntry = report.Targets.Single();
+                Assert.That(targetEntry.PlacementType, Is.EqualTo("Floor"));
+                Assert.That(targetEntry.RawSamples, Is.EqualTo(8));
+                Assert.That(targetEntry.ProjectionHits, Is.EqualTo(1));
+                Assert.That(targetEntry.RaycastHits, Is.EqualTo(2));
+                Assert.That(targetEntry.RejectedAttempts, Is.EqualTo(1));
+                Assert.That(targetEntry.ValidationSteps.Single().Step, Is.EqualTo("SurfaceFit"));
+                Assert.That(targetEntry.Rejections.Single().Reason, Is.EqualTo("Outside Target Area"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(report);
+            }
+        }
+
+        [TestCase(false, false, "Not reached")]
+        [TestCase(true, false, "Generated")]
+        [TestCase(true, true, "Cache")]
+        public void ProfileReportDescribesCandidateSource(
+            bool reachedCandidateGeneration,
+            bool cacheHit,
+            string expected)
+        {
+            GenerationProfile profile = new() { CandidateCacheHit = cacheHit };
+            if (reachedCandidateGeneration)
+                profile.AddPhaseTime(GenerationProfilePhase.CandidateGeneration, 1f);
+            GenerationProfileReport report = ScriptableObject.CreateInstance<GenerationProfileReport>();
+
+            try
+            {
+                report.Initialize(profile, DateTime.UtcNow);
+                Assert.That(report.CandidateSource, Is.EqualTo(expected));
+            }
+            finally
+            {
+                Object.DestroyImmediate(report);
+            }
+        }
+
+        [Test]
+        public void ProfileReportRejectsNullAndRepeatedInitialization()
+        {
+            GenerationProfileReport nullReport = ScriptableObject.CreateInstance<GenerationProfileReport>();
+            GenerationProfileReport initializedReport = ScriptableObject.CreateInstance<GenerationProfileReport>();
+
+            try
+            {
+                Assert.Throws<ArgumentNullException>(() => nullReport.Initialize(null, DateTime.UtcNow));
+
+                initializedReport.Initialize(new GenerationProfile(), DateTime.UtcNow);
+                Assert.Throws<InvalidOperationException>(() =>
+                    initializedReport.Initialize(new GenerationProfile(), DateTime.UtcNow));
+            }
+            finally
+            {
+                Object.DestroyImmediate(nullReport);
+                Object.DestroyImmediate(initializedReport);
+            }
+        }
+
+        [Test]
+        public void SerializedProfileEntriesClampNegativeMeasurements()
+        {
+            GenerationProfileReport.AreaBuildStepEntry area = new("VoxelScan", -1f, -2);
+            GenerationProfileReport.PlanningStepEntry planning = new("CandidateBuild", -3f, -4);
+            GenerationProfileReport.PhaseEntry phase = new(GenerationProfilePhase.Total, -5f);
+            GenerationProfileReport.ValidationStepEntry validation = new("SurfaceFit", -6f, -7);
+            GenerationProfileReport.RejectionEntry rejection = new("Rejected", -8);
+
+            Assert.That(area.Milliseconds, Is.Zero);
+            Assert.That(area.Calls, Is.Zero);
+            Assert.That(planning.Milliseconds, Is.Zero);
+            Assert.That(planning.Calls, Is.Zero);
+            Assert.That(phase.Milliseconds, Is.Zero);
+            Assert.That(validation.Milliseconds, Is.Zero);
+            Assert.That(validation.Calls, Is.Zero);
+            Assert.That(rejection.Count, Is.Zero);
+        }
+
+        [Test]
+        public void ProfileCatalogKeepsDistinctReportsAndRemovesDestroyedEntries()
+        {
+            GenerationProfileCatalog catalog = ScriptableObject.CreateInstance<GenerationProfileCatalog>();
+            GenerationProfileReport first = ScriptableObject.CreateInstance<GenerationProfileReport>();
+            GenerationProfileReport second = ScriptableObject.CreateInstance<GenerationProfileReport>();
+
+            try
+            {
+                catalog.SetReports(new[] { first, first, null, second });
+                catalog.AddReport(second);
+                Assert.That(catalog.Reports, Is.EqualTo(new[] { first, second }));
+
+                Object.DestroyImmediate(first);
+                catalog.RemoveMissingReports();
+                Assert.That(catalog.Reports, Is.EqualTo(new[] { second }));
+            }
+            finally
+            {
+                if (first)
+                    Object.DestroyImmediate(first);
+                Object.DestroyImmediate(second);
+                Object.DestroyImmediate(catalog);
+            }
+        }
     }
 }
