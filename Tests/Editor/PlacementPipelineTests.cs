@@ -5,6 +5,7 @@ using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Placement;
+using Genix.Profiling;
 using Genix.Sampling;
 using Genix.Sampling.ClusterSampling;
 using Genix.Sampling.GridSampling;
@@ -116,6 +117,292 @@ namespace Genix.Tests
             GenerationContext context = CreateContext(SamplingAlgorithm.Random, ToTarget(placementType));
 
             Assert.That(CandidateFactory.GetRotationAttemptCount(context, asset, placementType), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void ValidatorAcceptsContainedFloorCandidate()
+        {
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(new Vector3(0f, 0.5f, 0f), Vector3.one, Quaternion.identity),
+                context,
+                asset,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.True);
+            Assert.That(reason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
+        public void ValidatorConvenienceOverloadsAcceptContainedCandidate()
+        {
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+            Bounds bounds = new(new Vector3(0f, 0.5f, 0f), Vector3.one);
+            GenerationProfilerRecorder profiler = new();
+
+            Assert.That(PlacementValidator.IsValidCandidate(candidate, bounds, context), Is.True);
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                candidate,
+                bounds,
+                context,
+                out RejectionReason noAssetReason,
+                out _), Is.True);
+            Assert.That(noAssetReason, Is.EqualTo(RejectionReason.None));
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                candidate,
+                bounds,
+                context,
+                asset,
+                out RejectionReason assetReason,
+                out _,
+                profiler), Is.True);
+            Assert.That(assetReason, Is.EqualTo(RejectionReason.None));
+            Assert.That(profiler.Profile.GetTarget(PlacementType.Floor).ValidationSteps, Is.Not.Empty);
+        }
+
+        [Test]
+        public void ValidatorRejectsCandidateAboveTargetHeightFirst()
+        {
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = FloorCandidate(new Vector3(0f, 6f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(new Vector3(0f, 6f, 0f), Vector3.one, Quaternion.identity),
+                context,
+                asset,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.ExceedsTargetHeight));
+        }
+
+        [Test]
+        public void ValidatorRejectsFloorFootprintOutsideSurfaceRegion()
+        {
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one * 2f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = FloorCandidate(new Vector3(5f, 1f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(candidate.Position, Vector3.one * 2f, Quaternion.identity),
+                context,
+                asset,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.OutsideTargetArea));
+        }
+
+        [Test]
+        public void AdaptiveValidatorReportsInsufficientSupportOutsideSurface()
+        {
+            AssetDefinition asset = CreateAsset("Adaptive", PlacementType.Floor, Vector3.one * 2f);
+            SetSerialized(asset, "surfaceFitMode", SurfaceFitMode.Adaptive);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = FloorCandidate(new Vector3(5f, 1f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(candidate.Position, Vector3.one * 2f, Quaternion.identity),
+                context,
+                asset,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.InsufficientSurfaceSupport));
+        }
+
+        [Test]
+        public void ValidatorRejectsOverlapWithPlannedObjectAndReportsItsName()
+        {
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+            context.Plan.Add(asset, candidate, "Existing");
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, asset),
+                context,
+                asset,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.OverlapsGenerated));
+            Assert.That(relatedName, Is.EqualTo("Existing"));
+        }
+
+        [Test]
+        public void PoissonValidatorRejectsSpacingBeforePhysicalOverlap()
+        {
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
+            GenerationContext context = CreateContext(SamplingAlgorithm.BridsonPoissonDisk, poissonDistance: 3f);
+            context.Plan.Add(asset, FloorCandidate(Vector3.zero), "Existing");
+            PlacementCandidate candidate = FloorCandidate(new Vector3(2f, 0.5f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, asset),
+                context,
+                asset,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.TooCloseToGenerated));
+            Assert.That(relatedName, Is.EqualTo("Existing"));
+        }
+
+        [Test]
+        public void PlannedSpacingPrecheckSkipsWallsAndRejectsNearbyFloorSeeds()
+        {
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
+            GenerationContext context = CreateContext(SamplingAlgorithm.BridsonPoissonDisk, poissonDistance: 3f);
+            context.Plan.Add(asset, FloorCandidate(Vector3.zero), "Existing");
+
+            Assert.That(PlacementValidator.TryRejectByPlannedSpacing(
+                new CandidateSeed(Vector3.right * 2f, Quaternion.identity, placementType: PlacementType.Wall),
+                asset,
+                context,
+                out _), Is.False);
+            Assert.That(PlacementValidator.TryRejectByPlannedSpacing(
+                new CandidateSeed(Vector3.right * 2f, Quaternion.identity, placementType: PlacementType.Floor),
+                asset,
+                context,
+                out string relatedName), Is.True);
+            Assert.That(relatedName, Is.EqualTo("Existing"));
+            Assert.That(PlacementValidator.TryRejectByPlannedSpacing(
+                new CandidateSeed(Vector3.zero, Quaternion.identity, placementType: PlacementType.Floor),
+                null,
+                context,
+                out _), Is.False);
+        }
+
+        [Test]
+        public void ValidatorRejectsOverlapWithPreviouslyGeneratedSceneObject()
+        {
+            GameObject generated = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            generated.name = "Previous Preview";
+            generated.transform.SetParent(_generatedRoot.transform);
+            generated.transform.position = new Vector3(0f, 0.5f, 0f);
+            _objects.Add(generated);
+            Physics.SyncTransforms();
+            SceneObjectIndex generatedObjects = SceneObjectIndex.CollectGenerated(_generatedRoot.transform);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                generatedObjects: generatedObjects);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(candidate.Position, Vector3.one, Quaternion.identity),
+                context,
+                null,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.OverlapsGenerated));
+            Assert.That(relatedName, Is.EqualTo("Previous Preview"));
+        }
+
+        [Test]
+        public void GeneratedSceneSpacingPrecheckRejectsNearbyNonOverlappingSeed()
+        {
+            GameObject generated = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            generated.name = "Nearby Preview";
+            generated.transform.SetParent(_generatedRoot.transform);
+            generated.transform.position = new Vector3(2f, 0.5f, 0f);
+            _objects.Add(generated);
+            Physics.SyncTransforms();
+            SceneObjectIndex generatedObjects = SceneObjectIndex.CollectGenerated(_generatedRoot.transform);
+            AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.BridsonPoissonDisk,
+                poissonDistance: 3f,
+                generatedObjects: generatedObjects);
+            CandidateSeed seed = new(Vector3.zero, Quaternion.identity, placementType: PlacementType.Floor);
+
+            Assert.That(PlacementValidator.TryRejectByGeneratedSceneSpacing(
+                seed,
+                asset,
+                context,
+                out string relatedName), Is.True);
+            Assert.That(relatedName, Is.EqualTo("Nearby Preview"));
+            Assert.That(PlacementValidator.TryRejectByGeneratedSceneSpacing(
+                new CandidateSeed(Vector3.zero, Quaternion.identity, placementType: PlacementType.Wall),
+                asset,
+                context,
+                out _), Is.False);
+        }
+
+        [Test]
+        public void ValidatorRejectsOverlapWithFixedSceneObject()
+        {
+            GameObject fixedObject = CreateFixedBox("Fixed Obstacle", new Vector3(0f, 0.5f, 0f));
+            SceneObjectIndex fixedObjects = SceneObjectIndex.CollectFixed(
+                _areaSource,
+                _generatedRoot.transform,
+                _area.WorldBounds,
+                0f);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                fixedObjects: fixedObjects);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(candidate.Position, Vector3.one, Quaternion.identity),
+                context,
+                null,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.OverlapsFixed));
+            Assert.That(relatedName, Is.EqualTo(fixedObject.GetComponent<BoxCollider>().name));
+        }
+
+        [Test]
+        public void ValidatorEnforcesConfiguredFixedObjectClearance()
+        {
+            GameObject fixedObject = CreateFixedBox("Clearance Obstacle", new Vector3(1.6f, 0.5f, 0f));
+            SceneObjectIndex fixedObjects = SceneObjectIndex.CollectFixed(
+                _areaSource,
+                _generatedRoot.transform,
+                _area.WorldBounds,
+                1f);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                placementSettings: new PlacementSettings(true, 1f),
+                fixedObjects: fixedObjects);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(candidate.Position, Vector3.one, Quaternion.identity),
+                context,
+                null,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.TooCloseToFixed));
+            Assert.That(relatedName, Is.EqualTo(fixedObject.GetComponent<BoxCollider>().name));
         }
 
         private GenerationContext CreateContext(
