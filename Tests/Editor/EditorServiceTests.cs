@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Genix.Assets;
 using Genix.Editor.Generation;
+using Genix.Editor.State;
 using Genix.Placement;
 using Genix.Tests.Framework;
 using NUnit.Framework;
@@ -76,6 +77,31 @@ namespace Genix.Tests
             Assert.That(TargetDistributionPolicy.HasAssets(new[] { floor }, PlacementType.Floor), Is.True);
             Assert.That(TargetDistributionPolicy.HasAssets(new[] { floor }, PlacementType.Wall), Is.False);
             Assert.That(TargetDistributionPolicy.HasAssets(new AssetDefinition[] { null }, PlacementType.Floor), Is.False);
+        }
+
+        [Test]
+        public void TimedMessageCanBeShownAndCleared()
+        {
+            TimedMessage message = new();
+
+            message.Show("Saved", MessageType.Info, 10d);
+            Assert.That(message.IsVisible, Is.True);
+            Assert.That(message.Update(), Is.True);
+
+            message.Clear();
+            Assert.That(message.IsVisible, Is.False);
+            Assert.That(message.Type, Is.EqualTo(MessageType.None));
+            Assert.That(message.Update(), Is.False);
+        }
+
+        [Test]
+        public void TimedMessageWithExpiredDurationClearsOnUpdate()
+        {
+            TimedMessage message = new();
+            message.Show("Expired", durationSeconds: -1d);
+
+            Assert.That(message.Update(), Is.False);
+            Assert.That(message.IsVisible, Is.False);
         }
 
         private GameObject CreateGameObject(string name)
