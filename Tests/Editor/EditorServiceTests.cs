@@ -1,0 +1,98 @@
+using System.Collections.Generic;
+using Genix.Assets;
+using Genix.Editor.Generation;
+using Genix.Placement;
+using Genix.Tests.Framework;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+
+namespace Genix.Tests
+{
+    [Category(GenixTestCategories.Quick)]
+    [Category(GenixTestCategories.Full)]
+    [Category(GenixTestCategories.WorkflowArea)]
+    public sealed class EditorServiceTests
+    {
+        private readonly List<Object> _objects = new();
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (Object value in _objects)
+            {
+                if (value)
+                    Object.DestroyImmediate(value);
+            }
+
+            _objects.Clear();
+        }
+
+        [Test]
+        public void GeneratedObjectNamerCleansAssetNamesAndSkipsExistingChildren()
+        {
+            GameObject parent = CreateGameObject("Parent");
+            GameObject existing = CreateGameObject("GenixGeneratedRockAsset1");
+            existing.transform.SetParent(parent.transform);
+            AssetDefinition asset = CreateAsset("Genix_rock-asset");
+            GeneratedObjectNamer namer = new(parent.transform);
+
+            Assert.That(namer.Next(asset), Is.EqualTo("GenixGeneratedRockAsset2"));
+            Assert.That(namer.Next(asset), Is.EqualTo("GenixGeneratedRockAsset3"));
+        }
+
+        [Test]
+        public void GeneratedObjectNamerFallsBackForMissingAsset()
+        {
+            GeneratedObjectNamer namer = new(null);
+
+            Assert.That(namer.Next(null), Is.EqualTo("GenixGeneratedObject1"));
+        }
+
+        [Test]
+        public void TargetFormattingIncludesPlacedAndRequestedCounts()
+        {
+            Dictionary<PlacementType, int> targets = new()
+            {
+                [PlacementType.Floor] = 7,
+                [PlacementType.Wall] = 3
+            };
+            Dictionary<PlacementType, int> placed = new()
+            {
+                [PlacementType.Floor] = 5
+            };
+
+            string result = TargetDistributionPolicy.FormatTargets(targets, placed);
+
+            Assert.That(result, Does.Contain("Floor 5/7"));
+            Assert.That(result, Does.Contain("Wall 0/3"));
+        }
+
+        [Test]
+        public void HasAssetsRequiresMatchingTypeAndUsablePrefab()
+        {
+            AssetDefinition floor = CreateAsset("Floor");
+
+            Assert.That(TargetDistributionPolicy.HasAssets(new[] { floor }, PlacementType.Floor), Is.True);
+            Assert.That(TargetDistributionPolicy.HasAssets(new[] { floor }, PlacementType.Wall), Is.False);
+            Assert.That(TargetDistributionPolicy.HasAssets(new AssetDefinition[] { null }, PlacementType.Floor), Is.False);
+        }
+
+        private GameObject CreateGameObject(string name)
+        {
+            GameObject value = new(name);
+            _objects.Add(value);
+            return value;
+        }
+
+        private AssetDefinition CreateAsset(string name)
+        {
+            GameObject prefab = CreateGameObject(name + " Prefab");
+            AssetDefinition asset = ScriptableObject.CreateInstance<AssetDefinition>();
+            asset.name = name;
+            asset.Initialize(prefab, Vector3.one);
+            _objects.Add(asset);
+            return asset;
+        }
+    }
+}
