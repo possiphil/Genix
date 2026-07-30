@@ -110,6 +110,115 @@ namespace Genix.Tests.SpaceFoundation
             Assert.That(extraction.WallRegions, Is.Empty);
         }
 
+        [Test]
+        public void PersistentCacheKeyIsIndependentOfBorderDictionaryOrder()
+        {
+            SfsFoundation foundation = CreateFoundation();
+            Dictionary<Vector3Int, string> firstBorders = new()
+            {
+                [Vector3Int.zero] = "target",
+                [Vector3Int.right] = "target",
+                [Vector3Int.up] = "other"
+            };
+            Dictionary<Vector3Int, string> reversedBorders = firstBorders
+                .Reverse()
+                .ToDictionary(entry => entry.Key, entry => entry.Value);
+
+            PersistentSubspaceCacheKey first = CreateCacheKey(foundation, firstBorders);
+            PersistentSubspaceCacheKey reversed = CreateCacheKey(foundation, reversedBorders);
+
+            Assert.That(first, Is.EqualTo(reversed));
+            Assert.That(first.ToStableString(), Is.EqualTo(reversed.ToStableString()));
+        }
+
+        [Test]
+        public void PersistentCacheKeyChangesWithVoxelSize()
+        {
+            SfsFoundation foundation = CreateFoundation();
+            Dictionary<Vector3Int, string> borders = new() { [Vector3Int.zero] = "target" };
+            foundation.voxelSize = 1f;
+            PersistentSubspaceCacheKey first = CreateCacheKey(foundation, borders);
+            foundation.voxelSize = 2f;
+            PersistentSubspaceCacheKey second = CreateCacheKey(foundation, borders);
+
+            Assert.That(first, Is.Not.EqualTo(second));
+        }
+
+        [Test]
+        public void PersistentCacheKeyChangesWithBorderOwnership()
+        {
+            SfsFoundation foundation = CreateFoundation();
+            PersistentSubspaceCacheKey first = CreateCacheKey(
+                foundation,
+                new Dictionary<Vector3Int, string> { [Vector3Int.zero] = "target" });
+            PersistentSubspaceCacheKey second = CreateCacheKey(
+                foundation,
+                new Dictionary<Vector3Int, string> { [Vector3Int.zero] = "other" });
+
+            Assert.That(first, Is.Not.EqualTo(second));
+        }
+
+        [Test]
+        public void SubspaceCacheAssetRoundTripsCompressedCellsAndHonorsMinimumCount()
+        {
+            SfsSubspaceCacheAsset cache = ScriptableObject.CreateInstance<SfsSubspaceCacheAsset>();
+            _objects.Add(cache);
+            HashSet<Vector3Int> cells = new()
+            {
+                new Vector3Int(-2, 1, 4),
+                new Vector3Int(-1, 1, 4),
+                new Vector3Int(0, 1, 4),
+                new Vector3Int(5, 2, -3)
+            };
+
+            cache.Store("subspace", cells, maxEntries: 4, maxCells: 100);
+
+            Assert.That(cache.TryGet("subspace", 4, out HashSet<Vector3Int> restored), Is.True);
+            Assert.That(restored, Is.EquivalentTo(cells));
+            Assert.That(cache.TryGet("subspace", 5, out _), Is.False);
+        }
+
+        [Test]
+        public void SubspaceCacheAssetEvictsOldestEntryAtCapacity()
+        {
+            SfsSubspaceCacheAsset cache = ScriptableObject.CreateInstance<SfsSubspaceCacheAsset>();
+            _objects.Add(cache);
+
+            cache.Store("first", new HashSet<Vector3Int> { Vector3Int.zero }, 1, 10);
+            cache.Store("second", new HashSet<Vector3Int> { Vector3Int.one }, 1, 10);
+
+            Assert.That(cache.Contains("first", 1), Is.False);
+            Assert.That(cache.Contains("second", 1), Is.True);
+        }
+
+        [Test]
+        public void SubspaceCacheAssetHonorsCellBudgetAndClear()
+        {
+            SfsSubspaceCacheAsset cache = ScriptableObject.CreateInstance<SfsSubspaceCacheAsset>();
+            _objects.Add(cache);
+            HashSet<Vector3Int> cells = new() { Vector3Int.zero, Vector3Int.one };
+
+            cache.Store("oversized", cells, maxEntries: 4, maxCells: 1);
+            Assert.That(cache.Contains("oversized", 1), Is.False);
+
+            cache.Store("kept", new HashSet<Vector3Int> { Vector3Int.zero }, 4, 1);
+            cache.Clear();
+            Assert.That(cache.Contains("kept", 1), Is.False);
+        }
+
+        [Test]
+        public void InvalidPersistentCacheKeyIsRejectedWithoutCreatingAssets()
+        {
+            PersistentSubspaceCacheKey invalid = default;
+
+            Assert.That(invalid.IsValid, Is.False);
+            Assert.That(PersistentSubspaceCache.Contains(invalid, 1), Is.False);
+            Assert.That(PersistentSubspaceCache.TryGet(invalid, 1, out _), Is.False);
+            Assert.That(
+                PersistentSubspaceCache.Store(invalid, new HashSet<Vector3Int> { Vector3Int.zero }),
+                Is.EqualTo(PersistentSubspaceCacheStoreResult.NotStored));
+        }
+
         private SfsFoundation CreateFoundation()
         {
             GameObject value = CreateGameObject("SFS Cache Key Test");
