@@ -1,14 +1,19 @@
 using System;
 using Genix.Core;
 using Genix.Layouts;
+using Genix.Tests.Framework;
 using NUnit.Framework;
 using UnityEngine;
 
 namespace Genix.Tests
 {
+    [Category(GenixTestCategories.Quick)]
+    [Category(GenixTestCategories.Full)]
+    [Category(GenixTestCategories.LayoutsArea)]
     public sealed class SavedLayoutMetadataTests
     {
         private SavedLayout _layout;
+        private GameObject _root;
 
         [TearDown]
         public void TearDown()

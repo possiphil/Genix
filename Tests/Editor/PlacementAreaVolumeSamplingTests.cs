@@ -3,11 +3,15 @@ using Genix.Areas;
 using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Placement;
+using Genix.Tests.Framework;
 using NUnit.Framework;
 using UnityEngine;
 
 namespace Genix.Tests
 {
+    [Category(GenixTestCategories.Quick)]
+    [Category(GenixTestCategories.Full)]
+    [Category(GenixTestCategories.SpatialArea)]
     public sealed class PlacementAreaVolumeSamplingTests
     {
         [Test]
