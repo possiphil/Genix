@@ -276,6 +276,78 @@ namespace Genix.Tests.SpaceFoundation
                 Is.EqualTo(PersistentSubspaceCacheStoreResult.NotStored));
         }
 
+        [Test]
+        public void AreaCacheAssetRoundTripsPlacementArea()
+        {
+            HashSet<Vector3Int> subspace = new() { Vector3Int.zero, Vector3Int.right };
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                ~0,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.SfsBoundaries);
+            PlacementArea original = new(
+                new SpatialSourceInfo("SFS", "Cached Area", "cached-area"),
+                new Bounds(new Vector3(1f, 1f, 0.5f), new Vector3(4f, 2f, 2f)),
+                new[] { SurfaceRegion.CreateFloor("Floor", 0f, 4f, 0f, 2f, 0f, 0) },
+                new[]
+                {
+                    SurfaceRegion.CreateWall(
+                        "Wall",
+                        Vector3.zero,
+                        new Vector3(4f, 0f, 0f),
+                        2f,
+                        Vector3.forward,
+                        0)
+                },
+                new[] { Vector3Int.zero, Vector3Int.right },
+                2f,
+                settings,
+                subspace,
+                new[] { SurfaceRegion.CreateCeiling("Ceiling", 0f, 4f, 0f, 2f, 2f, 0) },
+                new[] { Vector3Int.zero, Vector3Int.right },
+                subspaceMask: new VoxelCellMask(subspace));
+            SfsAreaCacheAsset cache = ScriptableObject.CreateInstance<SfsAreaCacheAsset>();
+            _objects.Add(cache);
+
+            cache.Store("area", original, maxEntries: 4, maxSurfaceCells: 100);
+            bool found = cache.TryGet(
+                "area",
+                original.SourceInfo,
+                settings,
+                subspace,
+                2f,
+                _ => false,
+                out PlacementArea restored);
+
+            Assert.That(found, Is.True);
+            Assert.That(restored.WorldBounds, Is.EqualTo(original.WorldBounds));
+            Assert.That(restored.FloorRegions, Has.Count.EqualTo(1));
+            Assert.That(restored.WallRegions, Has.Count.EqualTo(1));
+            Assert.That(restored.CeilingRegions, Has.Count.EqualTo(1));
+            Assert.That(restored.FloorCells, Is.EquivalentTo(original.FloorCells));
+            Assert.That(restored.CeilingCells, Is.EquivalentTo(original.CeilingCells));
+            Assert.That(restored.ContainsVolumePoint(new Vector3(1f, 1f, 1f)), Is.True);
+        }
+
+        [Test]
+        public void AreaCacheAssetEvictsOldestEntryAtCapacity()
+        {
+            SfsAreaCacheAsset cache = ScriptableObject.CreateInstance<SfsAreaCacheAsset>();
+            _objects.Add(cache);
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                ~0,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.SfsBoundaries);
+            PlacementArea first = CreateSimpleArea("first", settings);
+            PlacementArea second = CreateSimpleArea("second", settings);
+            HashSet<Vector3Int> subspace = new() { Vector3Int.zero };
+
+            cache.Store("first", first, maxEntries: 1, maxSurfaceCells: 10);
+            cache.Store("second", second, maxEntries: 1, maxSurfaceCells: 10);
+
+            Assert.That(cache.TryGet("first", first.SourceInfo, settings, subspace, 1f, _ => false, out _), Is.False);
+            Assert.That(cache.TryGet("second", second.SourceInfo, settings, subspace, 1f, _ => false, out _), Is.True);
+        }
+
         private SfsFoundation CreateFoundation()
         {
             GameObject value = CreateGameObject("SFS Cache Key Test");
