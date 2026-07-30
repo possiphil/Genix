@@ -159,6 +159,63 @@ namespace Genix.Tests.SpaceFoundation
         }
 
         [Test]
+        public void PreciseAreaDecompositionPreservesMissingCells()
+        {
+            HashSet<Vector3Int> cells = new()
+            {
+                new Vector3Int(0, 0, 0),
+                new Vector3Int(1, 0, 0),
+                new Vector3Int(0, 0, 1)
+            };
+
+            List<SurfaceRegion> regions = AreaDecomposer.CreateHorizontalRegions(
+                cells,
+                2f,
+                AreaDecompositionMode.Precise,
+                SurfaceKind.Floor);
+
+            Assert.That(regions, Has.Count.EqualTo(2));
+            Assert.That(regions.Any(region => region.ContainsXZ(new Vector3(3f, 0f, 3f))), Is.False);
+            Assert.That(regions.Sum(region => region.Bounds.size.x * region.Bounds.size.z), Is.EqualTo(12f).Within(0.001f));
+        }
+
+        [Test]
+        public void FastAreaDecompositionUsesOneBoundingRegionPerLayer()
+        {
+            HashSet<Vector3Int> cells = new()
+            {
+                new Vector3Int(0, 0, 0),
+                new Vector3Int(1, 0, 0),
+                new Vector3Int(0, 0, 1)
+            };
+
+            List<SurfaceRegion> regions = AreaDecomposer.CreateHorizontalRegions(
+                cells,
+                2f,
+                AreaDecompositionMode.Fast,
+                SurfaceKind.Floor);
+
+            Assert.That(regions, Has.Count.EqualTo(1));
+            Assert.That(regions[0].ContainsXZ(new Vector3(3f, 0f, 3f)), Is.True);
+            Assert.That(regions[0].VoxelLayer, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void CeilingDecompositionUsesTopOfVoxelLayer()
+        {
+            List<SurfaceRegion> regions = AreaDecomposer.CreateHorizontalRegions(
+                new HashSet<Vector3Int> { new(2, 3, 4) },
+                2f,
+                AreaDecompositionMode.Precise,
+                SurfaceKind.Ceiling);
+
+            Assert.That(regions, Has.Count.EqualTo(1));
+            Assert.That(regions[0].SurfaceY, Is.EqualTo(8f));
+            Assert.That(regions[0].Normal, Is.EqualTo(Vector3.down));
+            Assert.That(regions[0].VoxelLayer, Is.EqualTo(3));
+        }
+
+        [Test]
         public void SubspaceCacheAssetRoundTripsCompressedCellsAndHonorsMinimumCount()
         {
             SfsSubspaceCacheAsset cache = ScriptableObject.CreateInstance<SfsSubspaceCacheAsset>();
