@@ -5,6 +5,7 @@ using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Placement;
+using Genix.Placement.Providers;
 using Genix.Profiling;
 using Genix.Sampling;
 using Genix.Sampling.ClusterSampling;
@@ -340,6 +341,57 @@ namespace Genix.Tests
             Assert.That(result.Position.y, Is.EqualTo(2f).Within(0.01f));
             Assert.That(result.Normal.y, Is.GreaterThan(0.99f));
             Assert.That(profiler.Profile.GetTarget(PlacementType.Floor).RaycastCalls, Is.Zero);
+        }
+
+        [TestCase(SamplingAlgorithm.Random)]
+        [TestCase(SamplingAlgorithm.BridsonPoissonDisk)]
+        public void AllMatchingProvidersCollectMultipleFloorAndCeilingLevels(SamplingAlgorithm algorithm)
+        {
+            BoxCollider raisedFloor = CreateBox(
+                "Provider Raised Floor",
+                new Vector3(0f, 1.5f, 0f),
+                new Vector3(10f, 1f, 10f));
+            BoxCollider lowerCeiling = CreateBox(
+                "Provider Lower Ceiling",
+                new Vector3(0f, 3.5f, 0f),
+                new Vector3(10f, 1f, 10f));
+            Physics.SyncTransforms();
+            GenerationProfilerRecorder floorProfiler = new();
+            GenerationProfilerRecorder ceilingProfiler = new();
+
+            List<CandidateSeed> floorSeeds = new HorizontalSurfaceCandidateProvider(candidateCount: 16)
+                .CreateCandidateSeeds(
+                    CreateContext(PlacementTarget.Floor, algorithm),
+                    profiler: floorProfiler);
+            List<CandidateSeed> ceilingSeeds = new CeilingCandidateProvider(candidateCount: 16)
+                .CreateCandidateSeeds(
+                    CreateContext(PlacementTarget.Ceiling, algorithm),
+                    profiler: ceilingProfiler);
+
+            Assert.That(floorSeeds, Has.Some.Matches<CandidateSeed>(seed => seed.SurfaceCollider == raisedFloor));
+            Assert.That(ceilingSeeds, Has.Some.Matches<CandidateSeed>(seed => seed.SurfaceCollider == lowerCeiling));
+            Assert.That(floorSeeds, Has.All.Matches<CandidateSeed>(seed => seed.PlacementType == PlacementType.Floor));
+            Assert.That(ceilingSeeds, Has.All.Matches<CandidateSeed>(seed => seed.PlacementType == PlacementType.Ceiling));
+            Assert.That(floorProfiler.Profile.GetTarget(PlacementType.Floor).RawSamples, Is.GreaterThan(0));
+            Assert.That(ceilingProfiler.Profile.GetTarget(PlacementType.Ceiling).ProjectionAttempts, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void AllMatchingWallProviderProjectsOntoPhysicalBoundaryWalls()
+        {
+            CreateBox("South Wall", new Vector3(0f, 2.5f, -4.75f), new Vector3(10f, 6f, 0.5f));
+            CreateBox("North Wall", new Vector3(0f, 2.5f, 4.75f), new Vector3(10f, 6f, 0.5f));
+            CreateBox("West Wall", new Vector3(-4.75f, 2.5f, 0f), new Vector3(0.5f, 6f, 10f));
+            CreateBox("East Wall", new Vector3(4.75f, 2.5f, 0f), new Vector3(0.5f, 6f, 10f));
+            Physics.SyncTransforms();
+
+            List<CandidateSeed> seeds = new WallCandidateProvider(candidateCount: 32)
+                .CreateCandidateSeeds(CreateContext(PlacementTarget.Wall, SamplingAlgorithm.Random));
+
+            Assert.That(seeds, Is.Not.Empty);
+            Assert.That(seeds, Has.All.Matches<CandidateSeed>(seed =>
+                seed.PlacementType == PlacementType.Wall &&
+                Mathf.Abs(seed.SurfaceNormal.y) < 0.01f));
         }
 
         [Test]
