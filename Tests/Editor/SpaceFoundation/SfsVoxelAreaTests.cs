@@ -399,6 +399,68 @@ namespace Genix.Tests.SpaceFoundation
             Assert.That(error, Does.Contain("neither persistent voxel data"));
         }
 
+        [Test]
+        public void SubspaceProviderUsesLiveCellsWithoutPersistentData()
+        {
+            GameObject source = CreateGameObject("Live SFS Anchor");
+            SfsAnchor anchor = source.AddComponent<SfsAnchor>();
+            anchor._subspacePositions.Add(Vector3Int.zero);
+            anchor._subspacePositions.Add(Vector3Int.right);
+
+            HashSet<Vector3Int> result = SfsSubspaceProvider.Resolve(null, anchor, out SfsSubspaceResolutionInfo info);
+
+            Assert.That(result, Is.SameAs(anchor._subspacePositions));
+            Assert.That(info.HasValue, Is.True);
+            Assert.That(info.Source, Is.EqualTo(SfsSubspaceResolutionSource.Live));
+            Assert.That(info.CellCount, Is.EqualTo(2));
+            Assert.That(info.StoreResult, Is.EqualTo(PersistentSubspaceCacheStoreResult.NotStored));
+        }
+
+        [Test]
+        public void SubspaceProviderReportsMissingPersistentData()
+        {
+            GameObject source = CreateGameObject("Empty SFS Anchor");
+            SfsAnchor anchor = source.AddComponent<SfsAnchor>();
+
+            HashSet<Vector3Int> result = SfsSubspaceProvider.Resolve(null, anchor, out SfsSubspaceResolutionInfo info);
+
+            Assert.That(result, Is.Null);
+            Assert.That(info.HasValue, Is.True);
+            Assert.That(info.Source, Is.EqualTo(SfsSubspaceResolutionSource.MissingPersistentData));
+            Assert.That(info.CellCount, Is.Zero);
+        }
+
+        [Test]
+        public void SubspaceResolutionInfoMapsCacheSourceAndPreservesMetrics()
+        {
+            SfsSubspaceResolutionInfo memory = SfsSubspaceResolutionInfo.CacheHit(
+                PersistentSubspaceCacheSource.Memory,
+                12,
+                20,
+                3,
+                5,
+                "memory-key");
+            SfsSubspaceResolutionInfo persistent = SfsSubspaceResolutionInfo.CacheHit(
+                PersistentSubspaceCacheSource.Persistent,
+                8,
+                16,
+                7,
+                9,
+                "persistent-key");
+            SfsSubspaceResolutionInfo failed = SfsSubspaceResolutionInfo.Failed(
+                SfsSubspaceResolutionSource.BoundsTooLarge,
+                11,
+                2_000_001);
+
+            Assert.That(memory.Source, Is.EqualTo(SfsSubspaceResolutionSource.MemoryCache));
+            Assert.That(memory.CacheMilliseconds, Is.EqualTo(3));
+            Assert.That(memory.CacheKey, Is.EqualTo("memory-key"));
+            Assert.That(persistent.Source, Is.EqualTo(SfsSubspaceResolutionSource.PersistentCache));
+            Assert.That(persistent.CellCount, Is.EqualTo(8));
+            Assert.That(failed.Source, Is.EqualTo(SfsSubspaceResolutionSource.BoundsTooLarge));
+            Assert.That(failed.BoundsCellCount, Is.EqualTo(2_000_001));
+        }
+
         private SfsFoundation CreateFoundation()
         {
             GameObject value = CreateGameObject("SFS Cache Key Test");
