@@ -1,0 +1,326 @@
+using System;
+using System.Collections.Generic;
+using Genix.Areas;
+using Genix.Assets;
+using Genix.Core;
+using Genix.Diagnostics;
+using Genix.Placement;
+using Genix.Sampling;
+using Genix.Sampling.ClusterSampling;
+using Genix.Sampling.GridSampling;
+using Genix.Sampling.PoissonSampling;
+using Genix.Semantics;
+using Genix.Styles;
+using Genix.Tests.Framework;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Genix.Tests
+{
+    [Category(GenixTestCategories.Quick)]
+    [Category(GenixTestCategories.Full)]
+    [Category(GenixTestCategories.PlacementArea)]
+    public sealed class SurfaceProjectionTests
+    {
+        private const int TestLayer = 31;
+        private readonly List<UnityEngine.Object> _objects = new();
+        private PlacementArea _area;
+        private BoxCollider _floor;
+        private BoxCollider _ceiling;
+        private AssetDefinition _asset;
+
+        [SetUp]
+        public void SetUp()
+        {
+            int mask = 1 << TestLayer;
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                mask,
+                surfaceRaycastHeight: 1f,
+                surfaceRaycastDistance: 20f,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.AllMatchingSurfacesInVolume);
+
+            _floor = CreateBox("Projection Floor", new Vector3(0f, -0.5f, 0f), new Vector3(8f, 1f, 8f));
+            _ceiling = CreateBox("Projection Ceiling", new Vector3(0f, 5.5f, 0f), new Vector3(8f, 1f, 8f));
+            _area = new PlacementArea(
+                new SpatialSourceInfo("Test", "Projection Area", "projection-area"),
+                new Bounds(new Vector3(0f, 2.5f, 0f), new Vector3(10f, 5f, 10f)),
+                null,
+                null,
+                cellSize: 1f,
+                settings: settings);
+
+            GameObject prefab = CreateObject("Projection Asset Prefab");
+            _asset = ScriptableObject.CreateInstance<AssetDefinition>();
+            _objects.Add(_asset);
+            _asset.Initialize(prefab, new Vector3(2f, 1f, 2f));
+            GenerationTestScene.SetSerialized(_asset, "minSurfaceSupport", 1f);
+            Physics.SyncTransforms();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            for (int i = _objects.Count - 1; i >= 0; i--)
+            {
+                if (_objects[i])
+                    UnityEngine.Object.DestroyImmediate(_objects[i]);
+            }
+
+            _objects.Clear();
+        }
+
+        [Test]
+        public void FloorProjectionFindsNearestMatchingCollider()
+        {
+            bool projected = _area.TryProjectToFloor(new Vector3(1f, 4f, 1f), out SurfacePoint point);
+
+            Assert.That(projected, Is.True);
+            Assert.That(point.SurfaceCollider, Is.SameAs(_floor));
+            Assert.That(point.Position.y, Is.EqualTo(0f).Within(0.001f));
+            Assert.That(Vector3.Dot(point.Normal, Vector3.up), Is.GreaterThan(0.99f));
+        }
+
+        [Test]
+        public void CeilingProjectionFindsMatchingUnderside()
+        {
+            bool projected = _area.TryProjectToCeiling(new Vector3(-1f, 1f, -1f), out SurfacePoint point);
+
+            Assert.That(projected, Is.True);
+            Assert.That(point.SurfaceCollider, Is.SameAs(_ceiling));
+            Assert.That(point.Position.y, Is.EqualTo(5f).Within(0.001f));
+            Assert.That(Vector3.Dot(point.Normal, Vector3.down), Is.GreaterThan(0.99f));
+        }
+
+        [Test]
+        public void CollectFloorSurfacesReturnsEveryMatchingLevel()
+        {
+            BoxCollider raisedFloor = CreateBox(
+                "Raised Floor",
+                new Vector3(0f, 1.5f, 0f),
+                new Vector3(8f, 1f, 8f));
+            Physics.SyncTransforms();
+            List<SurfacePoint> points = new();
+
+            int count = _area.CollectFloorSurfaces(Vector3.zero, points);
+
+            Assert.That(count, Is.EqualTo(2));
+            Assert.That(points.Exists(point => point.SurfaceCollider == _floor), Is.True);
+            Assert.That(points.Exists(point => point.SurfaceCollider == raisedFloor), Is.True);
+        }
+
+        [Test]
+        public void WallProjectionFindsVerticalColliderFacingArea()
+        {
+            BoxCollider wall = CreateBox(
+                "Projection Wall",
+                new Vector3(0f, 2.5f, -0.5f),
+                new Vector3(8f, 5f, 1f));
+            Physics.SyncTransforms();
+
+            bool projected = _area.TryProjectToWall(
+                new Vector3(1f, 2f, 0f),
+                Vector3.forward,
+                null,
+                out SurfacePoint point);
+
+            Assert.That(projected, Is.True);
+            Assert.That(point.SurfaceCollider, Is.SameAs(wall));
+            Assert.That(point.Position.z, Is.EqualTo(0f).Within(0.001f));
+            Assert.That(Vector3.Dot(point.Normal, Vector3.forward), Is.GreaterThan(0.99f));
+        }
+
+        [Test]
+        public void SourceColliderIsExcludedFromProjection()
+        {
+            int mask = 1 << TestLayer;
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                mask,
+                surfaceRaycastHeight: 1f,
+                surfaceRaycastDistance: 20f,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.AllMatchingSurfacesInVolume);
+            PlacementArea sourceExcludedArea = new(
+                new SpatialSourceInfo("Test", "Source Excluded", "source-excluded"),
+                _area.WorldBounds,
+                null,
+                null,
+                settings: settings,
+                isSourceCollider: collider => collider == _floor);
+
+            bool projected = sourceExcludedArea.TryProjectToFloor(Vector3.zero, out _);
+
+            Assert.That(projected, Is.False);
+        }
+
+        [Test]
+        public void ExplicitHorizontalRegionRejectsCoordinatesOutsideItsBounds()
+        {
+            SurfaceRegion floorRegion = SurfaceRegion.CreateFloor("Limited Floor", -1f, 1f, -1f, 1f, 0f);
+            SurfaceRegion ceilingRegion = SurfaceRegion.CreateCeiling("Limited Ceiling", -1f, 1f, -1f, 1f, 5f);
+
+            Assert.That(_area.TryProjectToFloor(Vector3.right * 2f, floorRegion, out _), Is.False);
+            Assert.That(_area.TryProjectToCeiling(Vector3.right * 2f, ceilingRegion, out _), Is.False);
+        }
+
+        [Test]
+        public void CollectCeilingSurfacesReturnsEveryMatchingUnderside()
+        {
+            BoxCollider lowerCeiling = CreateBox(
+                "Lower Ceiling",
+                new Vector3(0f, 3.5f, 0f),
+                new Vector3(8f, 1f, 8f));
+            Physics.SyncTransforms();
+            List<SurfacePoint> points = new();
+
+            int count = _area.CollectCeilingSurfaces(Vector3.zero, points);
+
+            Assert.That(count, Is.EqualTo(2));
+            Assert.That(points.Exists(point => point.SurfaceCollider == _ceiling), Is.True);
+            Assert.That(points.Exists(point => point.SurfaceCollider == lowerCeiling), Is.True);
+        }
+
+        [Test]
+        public void SurfaceCollectionRejectsMissingDestinationList()
+        {
+            Assert.That(_area.CollectFloorSurfaces(Vector3.zero, null), Is.Zero);
+            Assert.That(_area.CollectCeilingSurfaces(Vector3.zero, null), Is.Zero);
+        }
+
+        [Test]
+        public void ProjectionRejectsTargetsWhoseSurfaceLayersAreDisabled()
+        {
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                0,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.AllMatchingSurfacesInVolume);
+            PlacementArea disabled = new(
+                new SpatialSourceInfo("Test", "Disabled", "disabled"),
+                _area.WorldBounds,
+                null,
+                null,
+                settings: settings);
+
+            Assert.That(disabled.TryProjectToFloor(Vector3.zero, out _), Is.False);
+            Assert.That(disabled.TryProjectToCeiling(Vector3.zero, out _), Is.False);
+            Assert.That(disabled.TryProjectToWall(Vector3.zero, Vector3.forward, null, out _), Is.False);
+        }
+
+        [Test]
+        public void WallProjectionFallsBackToForwardForMissingNormal()
+        {
+            BoxCollider wall = CreateBox(
+                "Fallback Wall",
+                new Vector3(0f, 2.5f, -0.5f),
+                new Vector3(8f, 5f, 1f));
+            Physics.SyncTransforms();
+
+            bool projected = _area.TryProjectToWall(
+                new Vector3(1f, 2f, 0f),
+                Vector3.zero,
+                null,
+                out SurfacePoint point);
+
+            Assert.That(projected, Is.True);
+            Assert.That(point.SurfaceCollider, Is.SameAs(wall));
+            Assert.That(Vector3.Dot(point.Normal, Vector3.forward), Is.GreaterThan(0.99f));
+        }
+
+        private BoxCollider CreateBox(string name, Vector3 position, Vector3 size)
+        {
+            GameObject value = CreateObject(name);
+            value.layer = TestLayer;
+            value.transform.position = position;
+            BoxCollider collider = value.AddComponent<BoxCollider>();
+            collider.size = size;
+            return collider;
+        }
+
+        private TerrainCollider CreateFlatTerrain(string name, float surfaceHeight)
+        {
+            const int resolution = 33;
+            TerrainData data = new()
+            {
+                heightmapResolution = resolution,
+                size = new Vector3(8f, 5f, 8f)
+            };
+            float[,] heights = new float[resolution, resolution];
+            float normalizedHeight = surfaceHeight / data.size.y;
+
+            for (int z = 0; z < resolution; z++)
+            for (int x = 0; x < resolution; x++)
+                heights[z, x] = normalizedHeight;
+
+            data.SetHeights(0, 0, heights);
+            GameObject terrainObject = Terrain.CreateTerrainGameObject(data);
+            terrainObject.name = name;
+            terrainObject.layer = TestLayer;
+            terrainObject.transform.position = new Vector3(-4f, 0f, -4f);
+            _objects.Add(data);
+            _objects.Add(terrainObject);
+            Physics.SyncTransforms();
+            return terrainObject.GetComponent<TerrainCollider>();
+        }
+
+        private GenerationContext CreateContext(PlacementTarget target, SamplingAlgorithm algorithm)
+        {
+            GameObject generatedRoot = CreateObject("Provider Generated Root");
+            AssetPool pool = ScriptableObject.CreateInstance<AssetPool>();
+            pool.Initialize("Provider Pool", AssetPoolMode.Static);
+            _objects.Add(pool);
+            StubAreaSource source = new(generatedRoot.transform, _area);
+            StyleSettings style = new(
+                string.Empty,
+                algorithm,
+                new PlacementSettings(),
+                new CandidateSettings(2, 1, false),
+                new GridSettings(1f, 0f),
+                new ClusterSettings(2, 1f),
+                new PoissonSettings(1f, 30));
+            GenerationRequest request = new(
+                source,
+                pool,
+                8,
+                target,
+                TargetDistributionMode.Random,
+                TargetDistributionWeights.Default,
+                style,
+                default,
+                useFixedSeed: true,
+                randomSeed: 123);
+            return new GenerationContext(request, generatedRoot.transform, _area);
+        }
+
+        private GameObject CreateObject(string name)
+        {
+            GameObject value = new(name);
+            _objects.Add(value);
+            return value;
+        }
+
+        private sealed class StubAreaSource : IAreaSource
+        {
+            private readonly PlacementArea _area;
+
+            public SpatialSourceInfo SourceInfo => _area.SourceInfo;
+            public Transform ParentTransform { get; }
+            public IReadOnlyList<SemanticTag> SemanticTags => Array.Empty<SemanticTag>();
+            public IReadOnlyList<TagCategory> AnyTagCategories => Array.Empty<TagCategory>();
+
+            public StubAreaSource(Transform parentTransform, PlacementArea area)
+            {
+                ParentTransform = parentTransform;
+                _area = area;
+            }
+
+            public bool IsSourceCollider(Collider collider) => false;
+
+            public bool TryBuildArea(AreaBuildSettings settings, out PlacementArea area, out string error)
+            {
+                area = _area;
+                error = string.Empty;
+                return true;
+            }
+        }
+    }
+}
