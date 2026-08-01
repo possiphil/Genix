@@ -111,6 +111,68 @@ namespace Genix.Tests
             Assert.That(StyleSettingsUtility.AreEqual(first, second), Is.False);
         }
 
+        [Test]
+        public void StylePresetRestoreDefaultsReturnsToInitializedSettings()
+        {
+            StylePreset preset = ScriptableObject.CreateInstance<StylePreset>();
+
+            try
+            {
+                preset.Initialize(CreateSettings(SamplingAlgorithm.Random));
+                preset.Apply(CreateSettings(SamplingAlgorithm.Grid));
+                preset.RestoreDefaults();
+
+                Assert.That(preset.Settings.algorithm, Is.EqualTo(SamplingAlgorithm.Random));
+                Assert.That(preset.Settings.candidates.multiplier, Is.EqualTo(3));
+            }
+            finally
+            {
+                Object.DestroyImmediate(preset);
+            }
+        }
+
+        [Test]
+        public void StylePresetApplyClearsSettingsUnusedByAlgorithm()
+        {
+            StylePreset preset = ScriptableObject.CreateInstance<StylePreset>();
+
+            try
+            {
+                preset.Apply(CreateSettings(SamplingAlgorithm.Random));
+
+                Assert.That(preset.Settings.candidates.multiplier, Is.EqualTo(3));
+                Assert.That(preset.Settings.grid.cellSize, Is.Zero);
+                Assert.That(preset.Settings.cluster.count, Is.Zero);
+                Assert.That(preset.Settings.poisson.minDistance, Is.Zero);
+            }
+            finally
+            {
+                Object.DestroyImmediate(preset);
+            }
+        }
+
+        [Test]
+        public void StylePresetCanPromoteCurrentSettingsToDefaults()
+        {
+            StylePreset preset = ScriptableObject.CreateInstance<StylePreset>();
+
+            try
+            {
+                preset.Initialize(CreateSettings(SamplingAlgorithm.Random));
+                preset.Apply(CreateSettings(SamplingAlgorithm.Grid));
+                preset.SetCurrentSettingsAsDefaults();
+                preset.Apply(CreateSettings(SamplingAlgorithm.Cluster));
+                preset.RestoreDefaults();
+
+                Assert.That(preset.Settings.algorithm, Is.EqualTo(SamplingAlgorithm.Grid));
+                Assert.That(preset.Settings.grid.cellSize, Is.EqualTo(2f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(preset);
+            }
+        }
+
         private static StyleSettings CreateSettings(SamplingAlgorithm algorithm) => new(
             "description",
             algorithm,
