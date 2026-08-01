@@ -461,6 +461,62 @@ namespace Genix.Tests.SpaceFoundation
             Assert.That(failed.BoundsCellCount, Is.EqualTo(2_000_001));
         }
 
+        [Test]
+        public void AreaBuilderCreatesAllVoxelBoundarySurfaces()
+        {
+            SfsSpace space = CreateSpace(2f);
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                ~0,
+                placementTargets: PlacementTarget.All,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.SfsBoundaries);
+
+            bool built = SfsAreaBuilder.TryBuild(
+                space,
+                null,
+                new SpatialSourceInfo("SFS", "Single Voxel", "single-voxel"),
+                new HashSet<Vector3Int> { Vector3Int.zero },
+                settings,
+                _ => false,
+                out PlacementArea area,
+                out string error);
+
+            Assert.That(built, Is.True, error);
+            Assert.That(Vector3.Distance(area.WorldBounds.center, Vector3.one), Is.LessThan(0.001f));
+            Assert.That(Vector3.Distance(area.WorldBounds.size, Vector3.one * 2.02f), Is.LessThan(0.001f));
+            Assert.That(area.FloorRegions, Has.Count.EqualTo(1));
+            Assert.That(area.CeilingRegions, Has.Count.EqualTo(1));
+            Assert.That(area.WallRegions, Has.Count.EqualTo(4));
+            Assert.That(area.SupportsPlacementType(PlacementType.InsideSpace), Is.True);
+        }
+
+        [Test]
+        public void AreaBuilderAllMatchingModeUsesVolumeWithoutVoxelSurfaceRegions()
+        {
+            SfsSpace space = CreateSpace(2f);
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                ~0,
+                placementTargets: PlacementTarget.Floor,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.AllMatchingSurfacesInVolume);
+
+            bool built = SfsAreaBuilder.TryBuild(
+                space,
+                null,
+                new SpatialSourceInfo("SFS", "Volume Search", "volume-search"),
+                new HashSet<Vector3Int> { Vector3Int.zero },
+                settings,
+                _ => false,
+                out PlacementArea area,
+                out string error);
+
+            Assert.That(built, Is.True, error);
+            Assert.That(area.FloorRegions, Is.Empty);
+            Assert.That(area.FloorCells, Is.Empty);
+            Assert.That(area.SupportsPlacementType(PlacementType.Floor), Is.True);
+            Assert.That(area.UsesAllMatchingSurfaceSearch, Is.True);
+        }
+
         private SfsFoundation CreateFoundation()
         {
             GameObject value = CreateGameObject("SFS Cache Key Test");
