@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Areas;
+using Genix.Assets;
+using Genix.Core;
 using Genix.Diagnostics;
 using Genix.SpaceFoundation.Editor;
 using NUnit.Framework;
@@ -346,6 +348,55 @@ namespace Genix.Tests.SpaceFoundation
 
             Assert.That(cache.TryGet("first", first.SourceInfo, settings, subspace, 1f, _ => false, out _), Is.False);
             Assert.That(cache.TryGet("second", second.SourceInfo, settings, subspace, 1f, _ => false, out _), Is.True);
+        }
+
+        [Test]
+        public void BoundsFallbackBuildsFloorWallsCeilingAndVolume()
+        {
+            GameObject source = CreateGameObject("Fallback Bounds");
+            BoxCollider collider = source.AddComponent<BoxCollider>();
+            collider.center = new Vector3(1f, 2f, 3f);
+            collider.size = new Vector3(4f, 6f, 8f);
+            Physics.SyncTransforms();
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                ~0,
+                placementTargets: PlacementTarget.All,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.SfsBoundaries);
+
+            bool built = BoundsAreaFallback.TryBuild(
+                source,
+                new SpatialSourceInfo("SFS", source.name, "fallback"),
+                settings,
+                value => value == collider,
+                out PlacementArea area,
+                out string error);
+
+            Assert.That(built, Is.True, error);
+            Assert.That(area.WorldBounds, Is.EqualTo(collider.bounds));
+            Assert.That(area.FloorRegions, Has.Count.EqualTo(1));
+            Assert.That(area.WallRegions, Has.Count.EqualTo(4));
+            Assert.That(area.CeilingRegions, Has.Count.EqualTo(1));
+            Assert.That(area.SupportsPlacementType(PlacementType.InsideSpace), Is.True);
+        }
+
+        [Test]
+        public void BoundsFallbackReportsSourceWithoutGeometry()
+        {
+            GameObject source = CreateGameObject("No Bounds");
+            AreaBuildSettings settings = new(AreaDecompositionMode.Precise, ~0);
+
+            bool built = BoundsAreaFallback.TryBuild(
+                source,
+                new SpatialSourceInfo("SFS", source.name, "missing"),
+                settings,
+                _ => false,
+                out PlacementArea area,
+                out string error);
+
+            Assert.That(built, Is.False);
+            Assert.That(area, Is.Null);
+            Assert.That(error, Does.Contain("neither persistent voxel data"));
         }
 
         private SfsFoundation CreateFoundation()
