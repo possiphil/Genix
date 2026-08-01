@@ -5,6 +5,7 @@ using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Placement;
+using Genix.Profiling;
 using Genix.Sampling;
 using Genix.Sampling.ClusterSampling;
 using Genix.Sampling.GridSampling;
@@ -107,6 +108,77 @@ namespace Genix.Tests
             Assert.That(count, Is.EqualTo(2));
             Assert.That(points.Exists(point => point.SurfaceCollider == _floor), Is.True);
             Assert.That(points.Exists(point => point.SurfaceCollider == raisedFloor), Is.True);
+        }
+
+        [Test]
+        public void SurfaceFitReturnsFullSupportOnFlatCollider()
+        {
+            bool valid = _area.TryEvaluateSurfaceFit(
+                Vector3.zero,
+                Quaternion.identity,
+                _asset,
+                _floor,
+                null,
+                PlacementType.Floor,
+                out SurfaceFitResult result);
+
+            Assert.That(valid, Is.True);
+            Assert.That(result.SupportRatio, Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(result.Position.y, Is.EqualTo(0f).Within(0.001f));
+            Assert.That(result.HeightDifference, Is.EqualTo(0f).Within(0.001f));
+        }
+
+        [Test]
+        public void FullSupportRejectsFootprintOutsideAreaBeforeRaycasts()
+        {
+            GenerationProfilerRecorder profiler = new();
+
+            bool valid = _area.TryEvaluateSurfaceFit(
+                new Vector3(5f, 0f, 0f),
+                Quaternion.identity,
+                _asset,
+                _floor,
+                null,
+                PlacementType.Floor,
+                out _,
+                profiler);
+
+            Assert.That(valid, Is.False);
+            Assert.That(profiler.Profile.GetTarget(PlacementType.Floor).RaycastCalls, Is.Zero);
+        }
+
+        [Test]
+        public void SurfaceFitCacheReusesEquivalentProbe()
+        {
+            GenerationProfilerRecorder profiler = new();
+            SurfaceFitCache cache = new();
+
+            bool first = cache.TryEvaluate(
+                _area,
+                Vector3.zero,
+                Quaternion.identity,
+                _asset,
+                _floor,
+                null,
+                PlacementType.Floor,
+                out SurfaceFitResult firstResult,
+                profiler);
+            int raycastsAfterFirst = profiler.Profile.GetTarget(PlacementType.Floor).RaycastCalls;
+            bool second = cache.TryEvaluate(
+                _area,
+                new Vector3(0.0002f, 0f, 0f),
+                Quaternion.identity,
+                _asset,
+                _floor,
+                null,
+                PlacementType.Floor,
+                out SurfaceFitResult secondResult,
+                profiler);
+
+            Assert.That(first, Is.True);
+            Assert.That(second, Is.True);
+            Assert.That(secondResult.Position, Is.EqualTo(firstResult.Position));
+            Assert.That(profiler.Profile.GetTarget(PlacementType.Floor).RaycastCalls, Is.EqualTo(raycastsAfterFirst));
         }
 
         [Test]
@@ -224,6 +296,88 @@ namespace Genix.Tests
             Assert.That(projected, Is.True);
             Assert.That(point.SurfaceCollider, Is.SameAs(wall));
             Assert.That(Vector3.Dot(point.Normal, Vector3.forward), Is.GreaterThan(0.99f));
+        }
+
+        [Test]
+        public void SurfaceFitRejectsMissingAssetsAndUnsupportedPlacementTypes()
+        {
+            Assert.That(_area.TryEvaluateSurfaceFit(
+                Vector3.zero,
+                Quaternion.identity,
+                null,
+                _floor,
+                null,
+                PlacementType.Floor,
+                out _), Is.False);
+            Assert.That(_area.TryEvaluateSurfaceFit(
+                Vector3.zero,
+                Quaternion.identity,
+                _asset,
+                _floor,
+                null,
+                PlacementType.Wall,
+                out _), Is.False);
+        }
+
+        [Test]
+        public void TerrainSurfaceFitUsesDirectHeightSamplingWithoutPhysicsRaycasts()
+        {
+            TerrainCollider terrain = CreateFlatTerrain("Projection Terrain", 2f);
+            GenerationProfilerRecorder profiler = new();
+
+            bool valid = _area.TryEvaluateSurfaceFit(
+                new Vector3(0f, 2f, 0f),
+                Quaternion.identity,
+                _asset,
+                terrain,
+                null,
+                PlacementType.Floor,
+                out SurfaceFitResult result,
+                profiler);
+
+            Assert.That(valid, Is.True);
+            Assert.That(result.SupportRatio, Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(result.Position.y, Is.EqualTo(2f).Within(0.01f));
+            Assert.That(result.Normal.y, Is.GreaterThan(0.99f));
+            Assert.That(profiler.Profile.GetTarget(PlacementType.Floor).RaycastCalls, Is.Zero);
+        }
+
+        [Test]
+        public void SurfaceFitRejectsFootprintWithoutRequiredSupport()
+        {
+            BoxCollider smallPlatform = CreateBox(
+                "Small Platform",
+                new Vector3(0f, 1.5f, 0f),
+                new Vector3(1f, 1f, 1f));
+            Physics.SyncTransforms();
+
+            bool valid = _area.TryEvaluateSurfaceFit(
+                new Vector3(0f, 2f, 0f),
+                Quaternion.identity,
+                _asset,
+                smallPlatform,
+                null,
+                PlacementType.Floor,
+                out _);
+
+            Assert.That(valid, Is.False);
+        }
+
+        [Test]
+        public void CeilingSurfaceFitUsesDownwardNormal()
+        {
+            bool valid = _area.TryEvaluateSurfaceFit(
+                new Vector3(0f, 5f, 0f),
+                Quaternion.identity,
+                _asset,
+                _ceiling,
+                null,
+                PlacementType.Ceiling,
+                out SurfaceFitResult result);
+
+            Assert.That(valid, Is.True);
+            Assert.That(result.Position.y, Is.EqualTo(5f).Within(0.001f));
+            Assert.That(Vector3.Dot(result.Normal, Vector3.down), Is.GreaterThan(0.99f));
         }
 
         private BoxCollider CreateBox(string name, Vector3 position, Vector3 size)
