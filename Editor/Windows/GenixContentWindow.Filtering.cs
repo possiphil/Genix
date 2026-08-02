@@ -93,12 +93,15 @@ namespace Genix.Editor.Windows
 
         private static int GetAssetSemanticTagCount(AssetCatalog catalog, AssetDefinition asset)
         {
-            int count = asset.SemanticTags.Count(tag => tag);
+            int count = asset.SemanticTags.Count(tag =>
+                tag && tag.Category && tag.Category.SupportsAssets);
 
             if (!catalog)
                 return count;
 
-            foreach (TagCategory category in asset.AnyTagCategories.Where(category => category).Distinct())
+            foreach (TagCategory category in asset.AnyTagCategories
+                         .Where(category => category && category.SupportsAssets)
+                         .Distinct())
                 count += catalog.Tags.Count(tag => tag && tag.Category == category);
 
             return count;
@@ -281,6 +284,9 @@ namespace Genix.Editor.Windows
         {
             foreach (KeyValuePair<TagCategory, List<SemanticTag>> filter in _assetCategoryFilters)
             {
+                if (!filter.Key || !filter.Key.SupportsAssets)
+                    continue;
+
                 List<SemanticTag> selectedTags = filter.Value
                     .Where(tag => tag && tag.Category == filter.Key)
                     .Distinct()

@@ -481,7 +481,7 @@ namespace Genix.Editor.Windows
         private void DrawCategoryAssetFilters(AssetCatalog catalog)
         {
             foreach (TagCategory category in catalog.Categories
-                         .Where(category => category)
+                         .Where(category => category && category.SupportsAssets)
                          .OrderBy(category => category.DisplayName))
             {
                 DrawCategoryAssetFilter(catalog, category);
