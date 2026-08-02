@@ -146,11 +146,11 @@ namespace Genix.SpaceFoundation.Editor
             int runEnd,
             float voxelSize)
         {
-            float y0 = key.Layer * voxelSize;
-            float y1 = (key.Layer + 1) * voxelSize;
-            float plane = key.Plane * voxelSize;
-            float min = runStart * voxelSize;
-            float max = (runEnd + 1) * voxelSize;
+            float y0 = (key.Layer - 0.5f) * voxelSize;
+            float y1 = (key.Layer + 0.5f) * voxelSize;
+            float plane = (key.Plane - 0.5f) * voxelSize;
+            float min = (runStart - 0.5f) * voxelSize;
+            float max = (runEnd + 0.5f) * voxelSize;
 
             switch (key.Face)
             {

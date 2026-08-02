@@ -167,8 +167,8 @@ namespace Genix.SpaceFoundation.Editor
 
             Vector3Int min = subspace.Min;
             Vector3Int max = subspace.Max;
-            Vector3 minWorld = new(min.x * voxelSize, min.y * voxelSize, min.z * voxelSize);
-            Vector3 maxWorld = new((max.x + 1) * voxelSize, (max.y + 1) * voxelSize, (max.z + 1) * voxelSize);
+            Vector3 minWorld = ((Vector3)min - Vector3.one * 0.5f) * voxelSize;
+            Vector3 maxWorld = ((Vector3)max + Vector3.one * 0.5f) * voxelSize;
             Bounds bounds = new((minWorld + maxWorld) * 0.5f, maxWorld - minWorld);
             return bounds;
         }
