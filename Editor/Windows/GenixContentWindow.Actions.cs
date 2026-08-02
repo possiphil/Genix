@@ -23,9 +23,9 @@ namespace Genix.Editor.Windows
                 if (!this)
                     return;
 
-                CreateCategoryDialog.Open((displayName, allowMultipleTags) =>
+                CreateCategoryDialog.Open((displayName, allowMultipleTags, usage) =>
                 {
-                    TagCategory category = AssetCatalogService.CreateCategory(displayName, allowMultipleTags);
+                    TagCategory category = AssetCatalogService.CreateCategory(displayName, allowMultipleTags, usage);
                     AssetCatalogService.Refresh();
 
                     SelectObject(category);
