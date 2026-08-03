@@ -621,6 +621,103 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void SupportCapacityCountsObjectsAlreadyAcceptedIntoPlan()
+        {
+            AssetDefinition asset = CreateAsset("Capacity Asset", PlacementType.Floor, Vector3.one);
+            GameObject support = CreateGameObject("Single Capacity Surface");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetCapacity(true, 1);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            PlacementCandidate candidate = new(
+                Vector3.up * 0.5f,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            context.Plan.Add(asset, candidate, "First");
+
+            bool valid = PlacementSupportRules.TryValidate(
+                seed,
+                asset,
+                context,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.SupportCapacityReached));
+        }
+
+        [Test]
+        public void LimitedSupportCapacityOfZeroRejectsFirstPlacement()
+        {
+            AssetDefinition asset = CreateAsset("Blocked Capacity Asset", PlacementType.Floor, Vector3.one);
+            GameObject support = CreateGameObject("Blocked Surface");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetCapacity(true, 0);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool valid = PlacementSupportRules.TryValidate(
+                seed,
+                asset,
+                CreateContext(SamplingAlgorithm.Random),
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.SupportCapacityReached));
+            Assert.That(relatedName, Is.EqualTo(descriptor.name));
+        }
+
+        [Test]
+        public void SupportCapacityCountsExistingGeneratedMetadataAcrossRuns()
+        {
+            AssetDefinition asset = CreateAsset("Persistent Capacity Asset", PlacementType.Floor, Vector3.one);
+            GameObject support = CreateGameObject("Persistent Capacity Surface");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetCapacity(true, 1);
+            GameObject existing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _objects.Add(existing);
+            existing.name = "Existing Supported Object";
+            existing.transform.SetParent(_generatedRoot.transform);
+            existing.AddComponent<Genix.Layouts.GeneratedObjectMetadata>()
+                .Initialize(PlacementType.Floor, descriptor);
+            SceneObjectIndex generated = SceneObjectIndex.CollectGenerated(_generatedRoot.transform);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                generatedObjects: generated);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool valid = PlacementSupportRules.TryValidate(
+                seed,
+                asset,
+                context,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.SupportCapacityReached));
+        }
+
+        [Test]
         public void ValidatorRejectsOverlapWithFixedSceneObject()
         {
             GameObject fixedObject = CreateFixedBox("Fixed Obstacle", new Vector3(0f, 0.5f, 0f));
@@ -918,6 +1015,9 @@ namespace Genix.Tests
                     break;
                 case float floatValue:
                     property.floatValue = floatValue;
+                    break;
+                case bool boolValue:
+                    property.boolValue = boolValue;
                     break;
             }
 
