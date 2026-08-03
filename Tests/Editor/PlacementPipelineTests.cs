@@ -475,6 +475,152 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void SupportRulesRequireAtLeastOneConfiguredTag()
+        {
+            SemanticTag desktop = CreateTag("Desktop");
+            SemanticTag shelf = CreateTag("Shelf");
+            AssetDefinition asset = CreateAsset("Monitor", PlacementType.Floor, Vector3.one);
+            asset.SetRequiredSupportTags(new[] { desktop, shelf });
+            GameObject support = CreateGameObject("Desk Top");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetSurfaceTags(new[] { desktop });
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool valid = PlacementSupportRules.TryValidate(
+                seed,
+                asset,
+                CreateContext(SamplingAlgorithm.Random),
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.True);
+            Assert.That(reason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
+        public void ForbiddenSupportTagTakesPrecedenceOverRequiredTag()
+        {
+            SemanticTag desktop = CreateTag("Desktop");
+            AssetDefinition asset = CreateAsset("Conflicting Monitor", PlacementType.Floor, Vector3.one);
+            asset.SetRequiredSupportTags(new[] { desktop });
+            asset.SetForbiddenSupportTags(new[] { desktop });
+            GameObject support = CreateGameObject("Forbidden Desk Top");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetSurfaceTags(new[] { desktop });
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool valid = PlacementSupportRules.TryValidate(
+                seed,
+                asset,
+                CreateContext(SamplingAlgorithm.Random),
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.UnsupportedSupportSurface));
+            Assert.That(relatedName, Is.EqualTo(descriptor.name));
+        }
+
+        [Test]
+        public void SurfaceCategoryDefaultsToAnySupportTag()
+        {
+            SemanticTag desktop = CreateTag("Any Desktop");
+            AssetDefinition asset = CreateAsset("Any Monitor", PlacementType.Floor, Vector3.one);
+            asset.SetRequiredSupportTags(new[] { desktop });
+            GameObject support = CreateGameObject("Generic Surface");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            support.AddComponent<PlacementSurfaceDescriptor>();
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            Assert.That(PlacementSupportRules.TryValidate(
+                seed,
+                asset,
+                CreateContext(SamplingAlgorithm.Random),
+                out _,
+                out _), Is.True);
+        }
+
+        [Test]
+        public void SurfaceCategoryNoneRejectsRequiredSupportTag()
+        {
+            SemanticTag desktop = CreateTag("No Desktop");
+            AssetDefinition asset = CreateAsset("Rejected Monitor", PlacementType.Floor, Vector3.one);
+            asset.SetRequiredSupportTags(new[] { desktop });
+            GameObject support = CreateGameObject("Explicitly Untagged Surface");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetCategorySelection(desktop.Category, Array.Empty<SemanticTag>(), true);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool valid = PlacementSupportRules.TryValidate(
+                seed,
+                asset,
+                CreateContext(SamplingAlgorithm.Random),
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.UnsupportedSupportSurface));
+        }
+
+        [Test]
+        public void RequiredNoneAndForbiddenAnyBothDisablePlacement()
+        {
+            SemanticTag supportTag = CreateTag("Blocked Support");
+            AssetDefinition requiredNone = CreateAsset("Required None", PlacementType.Floor, Vector3.one);
+            requiredNone.SetRequiredSupportNoneCategories(new[] { supportTag.Category });
+            AssetDefinition forbiddenAny = CreateAsset("Forbidden Any", PlacementType.Floor, Vector3.one);
+            forbiddenAny.SetForbiddenSupportAnyCategories(new[] { supportTag.Category });
+            GameObject support = CreateGameObject("Support");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            support.AddComponent<PlacementSurfaceDescriptor>();
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+
+            Assert.That(PlacementSupportRules.TryValidate(
+                seed,
+                requiredNone,
+                context,
+                out RejectionReason requiredReason,
+                out _), Is.False);
+            Assert.That(requiredReason, Is.EqualTo(RejectionReason.UnsupportedSupportSurface));
+            Assert.That(PlacementSupportRules.TryValidate(
+                seed,
+                forbiddenAny,
+                context,
+                out RejectionReason forbiddenReason,
+                out _), Is.False);
+            Assert.That(forbiddenReason, Is.EqualTo(RejectionReason.UnsupportedSupportSurface));
+        }
+
+        [Test]
         public void ValidatorRejectsOverlapWithFixedSceneObject()
         {
             GameObject fixedObject = CreateFixedBox("Fixed Obstacle", new Vector3(0f, 0.5f, 0f));
@@ -731,6 +877,19 @@ namespace Genix.Tests
             value.AddComponent<BoxCollider>();
             Physics.SyncTransforms();
             return value;
+        }
+
+        private SemanticTag CreateTag(string name)
+        {
+            TagCategory category = ScriptableObject.CreateInstance<TagCategory>();
+            category.name = $"{name} Surface Category";
+            category.Initialize(true, TagCategoryUsage.Surface);
+            SemanticTag tag = ScriptableObject.CreateInstance<SemanticTag>();
+            tag.name = name;
+            tag.Initialize(category);
+            _objects.Add(category);
+            _objects.Add(tag);
+            return tag;
         }
 
         private static PlacementCandidate FloorCandidate(Vector3 surfacePosition) => new(
