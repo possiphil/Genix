@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using Genix.Areas;
+using Genix.Assets;
+using Genix.Core;
 using UnityEngine;
 
 namespace Genix.Placement
@@ -138,6 +140,46 @@ namespace Genix.Placement
                 float t = Mathf.Clamp01(Vector2.Dot(point - _start, segment) / lengthSquared);
                 return _start + segment * t;
             }
+        }
+    }
+
+    /// <summary>Evaluates optional asset-to-wall distance constraints.</summary>
+    internal static class WallProximityRules
+    {
+        public static bool TryValidate(
+            AssetDefinition asset,
+            OrientedBounds bounds,
+            GenerationContext context,
+            out RejectionReason rejectionReason,
+            out string relatedObjectName)
+        {
+            rejectionReason = RejectionReason.None;
+            relatedObjectName = string.Empty;
+
+            if (!asset || asset.WallProximityMode == WallProximityMode.AnyDistance)
+                return true;
+
+            WallProximityIndex index = context.WallProximity;
+
+            if (!index.HasReferences || !index.TryGetNearestGap(bounds, out float gap, out relatedObjectName))
+            {
+                rejectionReason = RejectionReason.MissingWallReference;
+                return false;
+            }
+
+            if (asset.WallProximityMode == WallProximityMode.NearWall && gap > asset.WallDistance)
+            {
+                rejectionReason = RejectionReason.TooFarFromWall;
+                return false;
+            }
+
+            if (asset.WallProximityMode == WallProximityMode.AwayFromWall && gap < asset.WallDistance)
+            {
+                rejectionReason = RejectionReason.TooCloseToWall;
+                return false;
+            }
+
+            return true;
         }
     }
 }

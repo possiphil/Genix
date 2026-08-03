@@ -49,6 +49,8 @@ namespace Genix.Core
         internal SurfaceFitCache SurfaceFitCache { get; }
         internal IReadOnlyList<RelativeAnchor> SceneRelativeAnchors { get; }
         internal IReadOnlyList<RelativeAnchor> SelectedRelativeAnchors { get; }
+        private WallProximityIndex _wallProximity;
+        internal WallProximityIndex WallProximity => _wallProximity ??= WallProximityIndex.Create(Area);
 
         /// <summary>Gets target bounds.</summary>
         public Bounds TargetBounds => Area.WorldBounds;
