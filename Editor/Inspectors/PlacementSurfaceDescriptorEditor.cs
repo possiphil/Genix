@@ -19,6 +19,78 @@ namespace Genix.Editor.Inspectors
         private SerializedProperty _limitCapacity;
         private SerializedProperty _maxCapacity;
 
+        private void OnEnable()
+        {
+            _surfaceTags = serializedObject.FindProperty("surfaceTags");
+            _noneTagCategories = serializedObject.FindProperty("noneTagCategories");
+            _usePreferredForward = serializedObject.FindProperty("usePreferredForward");
+            _limitCapacity = serializedObject.FindProperty("limitCapacity");
+            _maxCapacity = serializedObject.FindProperty("maxCapacity");
+        }
+
+        /// <summary>Draws the custom descriptor inspector.</summary>
+        public override void OnInspectorGUI()
+        {
+            serializedObject.Update();
+            PlacementSurfaceDescriptor descriptor = (PlacementSurfaceDescriptor)target;
+
+            EditorGUILayout.HelpBox(
+                "Assign this component to a surface collider or one of its parents. Descendant colliders share these semantic and capacity rules.",
+                MessageType.Info);
+
+            if (!descriptor.GetComponentInChildren<Collider>())
+            {
+                EditorGUILayout.HelpBox(
+                    "No collider exists on this object or its children, so Genix cannot sample this surface.",
+                    MessageType.Warning);
+            }
+
+            DrawSurfaceTags();
+
+            EditorGUILayout.Space(6f);
+            EditorGUILayout.LabelField("Facing", EditorStyles.boldLabel);
+            EditorGUILayout.PropertyField(_usePreferredForward, new GUIContent(
+                "Use Preferred Forward",
+                "Allows assets using Match Support Forward to align with this object's blue local Z axis."));
+
+            if (_usePreferredForward.boolValue)
+            {
+                EditorGUILayout.HelpBox(
+                    "Rotate this object so its blue local Z axis points toward the desired front. The direction is projected onto the sampled surface.",
+                    MessageType.None);
+            }
+
+            EditorGUILayout.Space(6f);
+            EditorGUILayout.LabelField("Capacity", EditorStyles.boldLabel);
+            EditorGUILayout.PropertyField(_limitCapacity, new GUIContent(
+                "Limit Capacity",
+                "Restricts how many generated objects may use this descriptor across generation runs."));
+
+            if (_limitCapacity.boolValue)
+            {
+                using (new EditorGUI.IndentLevelScope())
+                {
+                    EditorGUI.BeginChangeCheck();
+                    int capacity = EditorGUILayout.IntField(new GUIContent(
+                        "Max Capacity",
+                        "Maximum number of generated objects supported by this descriptor. Zero blocks every placement."),
+                        _maxCapacity.intValue);
+
+                    if (EditorGUI.EndChangeCheck())
+                        _maxCapacity.intValue = Mathf.Max(0, capacity);
+                }
+
+                if (_maxCapacity.intValue == 0)
+                {
+                    EditorGUILayout.HelpBox(
+                        "This surface currently accepts no placements because Max Capacity is zero.",
+                        MessageType.Warning);
+                }
+            }
+
+            serializedObject.ApplyModifiedProperties();
+        }
+
         private void DrawSurfaceTags()
         {
             using (new EditorGUILayout.HorizontalScope())
@@ -105,6 +177,25 @@ namespace Genix.Editor.Inspectors
             descriptor.SetCategorySelection(category, selectedTags, selectNone);
             EditorUtility.SetDirty(descriptor);
             serializedObject.Update();
+        }
+
+        [MenuItem("GameObject/Genix/Add Placement Surface Descriptor", false, 29)]
+        private static void AddPlacementSurfaceDescriptor(MenuCommand command)
+        {
+            GameObject gameObject = command.context as GameObject ?? Selection.activeGameObject;
+
+            if (!gameObject || gameObject.GetComponent<PlacementSurfaceDescriptor>())
+                return;
+
+            Undo.AddComponent<PlacementSurfaceDescriptor>(gameObject);
+            Selection.activeGameObject = gameObject;
+        }
+
+        [MenuItem("GameObject/Genix/Add Placement Surface Descriptor", true)]
+        private static bool CanAddPlacementSurfaceDescriptor()
+        {
+            GameObject gameObject = Selection.activeGameObject;
+            return gameObject && !gameObject.GetComponent<PlacementSurfaceDescriptor>();
         }
     }
 }
