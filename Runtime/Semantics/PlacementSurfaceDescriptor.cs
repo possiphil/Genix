@@ -99,6 +99,13 @@ namespace Genix.Semantics
         /// <summary>Configures whether this transform provides a preferred forward direction.</summary>
         public void SetPreferredForwardEnabled(bool enabled) => usePreferredForward = enabled;
 
+        /// <summary>Configures the optional placement capacity. A limited capacity of zero rejects all placements.</summary>
+        public void SetCapacity(bool limited, int capacity)
+        {
+            limitCapacity = limited;
+            maxCapacity = Mathf.Max(0, capacity);
+        }
+
         private void OnValidate()
         {
             maxCapacity = Mathf.Max(0, maxCapacity);
