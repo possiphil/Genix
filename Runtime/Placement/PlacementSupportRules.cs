@@ -7,6 +7,9 @@ namespace Genix.Placement
     /// <summary>Evaluates asset-specific semantic, direction, and capacity rules for a sampled support surface.</summary>
     public static class PlacementSupportRules
     {
+        /// <summary>Finds the descriptor that owns a sampled surface collider.</summary>
+        public static PlacementSurfaceDescriptor GetDescriptor(Collider surfaceCollider) =>
+            surfaceCollider ? surfaceCollider.GetComponentInParent<PlacementSurfaceDescriptor>() : null;
 
         /// <summary>Returns the usable preferred direction projected onto the sampled surface plane.</summary>
         public static bool TryGetPreferredForward(
