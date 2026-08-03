@@ -83,6 +83,16 @@ namespace Genix.Core
                 yield return _objects[index];
         }
 
+        /// <summary>Enumerates planned objects whose bounds may lie within a three-dimensional search radius.</summary>
+        public IEnumerable<PlannedObject> QuerySpatialSpacing(Bounds candidateBounds, float radius)
+        {
+            Bounds queryBounds = candidateBounds;
+            queryBounds.Expand(Mathf.Max(0f, radius) * 2f);
+
+            foreach (int index in _spatialIndex.Query(queryBounds))
+                yield return _objects[index];
+        }
+
         /// <summary>Clears the stored state.</summary>
         public void Clear()
         {
