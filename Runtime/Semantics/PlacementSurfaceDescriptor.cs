@@ -129,5 +129,18 @@ namespace Genix.Semantics
                 }
             }
         }
+
+        private void OnDrawGizmosSelected()
+        {
+            if (!usePreferredForward)
+                return;
+
+            Vector3 origin = transform.position;
+            Vector3 direction = PreferredForward.normalized;
+            float length = 1.25f;
+            Gizmos.color = new Color(0.15f, 0.75f, 1f, 0.95f);
+            Gizmos.DrawLine(origin, origin + direction * length);
+            Gizmos.DrawSphere(origin + direction * length, 0.06f);
+        }
     }
 }
