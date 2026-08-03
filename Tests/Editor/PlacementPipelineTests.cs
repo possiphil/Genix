@@ -718,6 +718,60 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void MatchSupportForwardUsesDescriptorTransformDirection()
+        {
+            AssetDefinition asset = CreateAsset("Support Facing", PlacementType.Floor, Vector3.one);
+            SetSerialized(asset, "orientationMode", Genix.Orientation.OrientationMode.MatchSupportForward);
+            GameObject support = CreateGameObject("Facing Surface");
+            support.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetPreferredForwardEnabled(true);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+
+            Assert.That(PlacementSupportRules.TryValidate(seed, asset, context, out _, out _), Is.True);
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+
+            Assert.That(
+                Vector3.Dot(candidate.Rotation * Vector3.forward, Vector3.right),
+                Is.EqualTo(1f).Within(0.0001f));
+        }
+
+        [Test]
+        public void MatchSupportForwardRejectsSurfaceWithoutPreferredDirection()
+        {
+            AssetDefinition asset = CreateAsset("Missing Support Facing", PlacementType.Floor, Vector3.one);
+            SetSerialized(asset, "orientationMode", Genix.Orientation.OrientationMode.MatchSupportForward);
+            GameObject support = CreateGameObject("Directionless Surface");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetPreferredForwardEnabled(false);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool valid = PlacementSupportRules.TryValidate(
+                seed,
+                asset,
+                CreateContext(SamplingAlgorithm.Random),
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.MissingSupportDirection));
+            Assert.That(relatedName, Is.EqualTo(descriptor.name));
+        }
+
+        [Test]
         public void ValidatorRejectsOverlapWithFixedSceneObject()
         {
             GameObject fixedObject = CreateFixedBox("Fixed Obstacle", new Vector3(0f, 0.5f, 0f));
