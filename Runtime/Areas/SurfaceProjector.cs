@@ -8,6 +8,28 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Genix.Areas
 {
+    internal enum WallSurfaceSampleAxis
+    {
+        Terrain,
+        X,
+        Z
+    }
+
+    internal readonly struct WallSurfaceSource
+    {
+        public Collider Collider { get; }
+        public Bounds Bounds { get; }
+        public float Weight { get; }
+        public bool IsTerrain => Collider is TerrainCollider;
+
+        public WallSurfaceSource(Collider collider, Bounds bounds, float weight)
+        {
+            Collider = collider;
+            Bounds = bounds;
+            Weight = Mathf.Max(0f, weight);
+        }
+    }
+
     /// <summary>
     /// Projects candidate coordinates onto matching physics surfaces and evaluates adaptive footprint support.
     /// </summary>
