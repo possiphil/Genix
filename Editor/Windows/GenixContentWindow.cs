@@ -53,9 +53,7 @@ namespace Genix.Editor.Windows
         private enum PoolSortMode
         {
             AlphabeticalAscending,
-            AlphabeticalDescending,
             AssetCountDescending,
-            AssetCountAscending,
             Mode
         }
 

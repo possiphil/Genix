@@ -141,17 +141,8 @@ namespace Genix.Editor.Windows
         {
             return _poolSortMode switch
             {
-                PoolSortMode.AlphabeticalDescending => assetPools
-                    .OrderByDescending(pool => pool.name, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
                 PoolSortMode.AssetCountDescending => assetPools
                     .OrderByDescending(pool => GetPoolAssetCount(catalog, pool))
-                    .ThenBy(pool => pool.name, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
-                PoolSortMode.AssetCountAscending => assetPools
-                    .OrderBy(pool => GetPoolAssetCount(catalog, pool))
                     .ThenBy(pool => pool.name, StringComparer.OrdinalIgnoreCase)
                     .ToList(),
 
