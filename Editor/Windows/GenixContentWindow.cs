@@ -67,12 +67,9 @@ namespace Genix.Editor.Windows
         private enum LayoutSortMode
         {
             NewestFirst,
-            OldestFirst,
             NameAscending,
-            NameDescending,
             TargetArea,
-            ObjectCountDescending,
-            ObjectCountAscending
+            ObjectCountDescending
         }
 
         private enum LayoutScopeFilter
