@@ -264,6 +264,48 @@ namespace Genix.Placement
                 return objectNameValue;
             }
 
+            Stopwatch supportRulesStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
+            bool supportRulesValid = PlacementSupportRules.TryValidate(
+                seed,
+                asset,
+                context,
+                out RejectionReason supportRejection,
+                out string supportObjectName);
+            supportRulesStopwatch?.Stop();
+
+            if (!supportRulesValid)
+            {
+                float validationMilliseconds = supportRulesStopwatch != null
+                    ? (float)supportRulesStopwatch.Elapsed.TotalMilliseconds
+                    : 0f;
+                PlacementCandidate supportAttempt = new(
+                    seed.Position,
+                    seed.Rotation,
+                    seed.SurfaceCollider,
+                    seed.SurfaceNormal,
+                    seed.VoxelLayer,
+                    seed.PlacementType);
+                OrientedBounds supportBounds = new(
+                    seed.Position,
+                    AssetAttemptPlanner.Dimensions(asset),
+                    seed.Rotation);
+                profiler.RecordAssetAttempt(
+                    seed.PlacementType,
+                    false,
+                    supportRejection,
+                    validationMilliseconds);
+                RecordRejectedCandidate(
+                    diagnostics,
+                    asset,
+                    supportAttempt,
+                    supportBounds,
+                    supportRejection,
+                    supportObjectName,
+                    profiler);
+                pruningReason = supportRejection;
+                return false;
+            }
+
             Stopwatch earlyValidationStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
 
             bool earlyRejected = PlacementValidator.TryRejectByPlannedSpacing(
@@ -389,7 +431,7 @@ namespace Genix.Placement
             }
 
             int rotationCount = CandidateFactory.GetRotationAttemptCount(context, asset, seed.PlacementType);
-            float yawBase = CandidateFactory.UsesRandomYaw(context, asset, seed.PlacementType)
+            float yawBase = CandidateFactory.UsesRandomPlanarRotation(context, asset, seed.PlacementType)
                 ? context.Random.Range(0f, 360f)
                 : 0f;
 
