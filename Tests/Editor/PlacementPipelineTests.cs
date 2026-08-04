@@ -369,6 +369,54 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void ValidatorUsesThreeDimensionalPoissonSpacingForWalls()
+        {
+            AssetDefinition asset = CreateAsset("Wall", PlacementType.Wall, Vector3.one);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.BridsonPoissonDisk,
+                PlacementTarget.Wall,
+                poissonDistance: 1.2f);
+            PlacementCandidate existing = WallCandidate(new Vector3(0f, 1f, -4.5f));
+            context.Plan.Add(asset, existing, "Existing Wall Object");
+            PlacementCandidate verticallySeparated = WallCandidate(new Vector3(0f, 3f, -4.5f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                verticallySeparated,
+                new OrientedBounds(verticallySeparated.Position, Vector3.one, Quaternion.identity),
+                context,
+                asset,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.True);
+            Assert.That(reason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
+        public void ValidatorRejectsWallCandidateWithinThreeDimensionalPoissonDistance()
+        {
+            AssetDefinition asset = CreateAsset("Wall", PlacementType.Wall, Vector3.one);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.BridsonPoissonDisk,
+                PlacementTarget.Wall,
+                poissonDistance: 1.2f);
+            context.Plan.Add(asset, WallCandidate(new Vector3(0f, 1f, -4.5f)), "Existing Wall Object");
+            PlacementCandidate nearby = WallCandidate(new Vector3(0f, 1.75f, -4.5f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                nearby,
+                new OrientedBounds(nearby.Position, Vector3.one, Quaternion.identity),
+                context,
+                asset,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.TooCloseToGenerated));
+            Assert.That(relatedName, Is.EqualTo("Existing Wall Object"));
+        }
+
+        [Test]
         public void ValidatorRejectsOverlapWithPreviouslyGeneratedSceneObject()
         {
             GameObject generated = GameObject.CreatePrimitive(PrimitiveType.Cube);
