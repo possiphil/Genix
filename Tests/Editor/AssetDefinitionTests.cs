@@ -59,6 +59,20 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void PlacementLimitAndWallRelationshipExposeSanitizedValues()
+        {
+            _asset.SetPlacementLimit(true, -3);
+            _asset.SetWallProximity(WallProximityMode.NearWall, -2f);
+
+            Assert.That(_asset.LimitPlacements, Is.True);
+            Assert.That(_asset.MaxPlacements, Is.EqualTo(1));
+            Assert.That(_asset.HasReachedPlacementLimit(0), Is.False);
+            Assert.That(_asset.HasReachedPlacementLimit(1), Is.True);
+            Assert.That(_asset.WallProximityMode, Is.EqualTo(WallProximityMode.NearWall));
+            Assert.That(_asset.WallDistance, Is.Zero);
+        }
+
+        [Test]
         public void BoundsCenterAndSurfaceLimitsExposeSanitizedValues()
         {
             _asset.SetBoundsCenterOffset(new Vector3(3f, 2f, 1f));
