@@ -61,6 +61,12 @@ namespace Genix.Placement
             diagnostics ??= NullDiagnosticsSink.Instance;
             profiler ??= NullGenerationProfiler.Instance;
 
+            if (!asset || asset.HasReachedPlacementLimit(context?.Plan?.GetAssetCount(asset) ?? 0))
+            {
+                candidate = default;
+                return false;
+            }
+
             while (true)
             {
                 long iterationStart = StartPlanningStep(profiler);
@@ -153,8 +159,17 @@ namespace Genix.Placement
                 attemptCatalog.CreateOrder(
                     seed.PlacementType,
                     context.Random,
-                    remaining);
+                    remaining,
+                    asset => !asset.HasReachedPlacementLimit(context.Plan.GetAssetCount(asset)));
                 StopAndRecordPlanningStep(profiler, PlanningProfileStep.AssetOrder, orderStart);
+
+                if (remaining.Count == 0)
+                {
+                    if (AreAllAssetsAtPlacementLimit(assets, context))
+                        break;
+
+                    continue;
+                }
                 int remainingIndex = 0;
 
                 while (remainingIndex < remaining.Count)
@@ -190,6 +205,28 @@ namespace Genix.Placement
             }
 
             return false;
+        }
+
+        private static bool AreAllAssetsAtPlacementLimit(
+            IReadOnlyList<AssetDefinition> assets,
+            GenerationContext context)
+        {
+            bool foundUsableAsset = false;
+
+            for (int i = 0; i < assets.Count; i++)
+            {
+                AssetDefinition asset = assets[i];
+
+                if (!asset || !asset.Prefab)
+                    continue;
+
+                foundUsableAsset = true;
+
+                if (!asset.HasReachedPlacementLimit(context.Plan.GetAssetCount(asset)))
+                    return false;
+            }
+
+            return foundUsableAsset;
         }
 
         private static bool TryEvaluateAsset(
