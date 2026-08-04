@@ -820,6 +820,42 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void ValidatorRejectsCandidateInsideColliderFreeExclusionBox()
+        {
+            GameObject regionObject = CreateGameObject("Door Clearance");
+            regionObject.transform.position = new Vector3(0f, 0.5f, 0f);
+            PlacementExclusionRegion region = regionObject.AddComponent<PlacementExclusionRegion>();
+            region.ConfigureBox(Vector3.zero, new Vector3(2f, 2f, 2f), PlacementTarget.Floor);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(candidate.Position, Vector3.one, Quaternion.identity),
+                context,
+                null,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.InsideExclusionRegion));
+            Assert.That(relatedName, Is.EqualTo(region.name));
+            Assert.That(region.GetComponent<Collider>(), Is.Null);
+        }
+
+        [Test]
+        public void SphereExclusionOnlyAffectsSelectedPlacementTargets()
+        {
+            GameObject regionObject = CreateGameObject("Radial Clearance");
+            PlacementExclusionRegion region = regionObject.AddComponent<PlacementExclusionRegion>();
+            region.ConfigureSphere(Vector3.zero, 2f, PlacementTarget.InsideSpace);
+            OrientedBounds bounds = new(Vector3.zero, Vector3.one, Quaternion.identity);
+
+            Assert.That(region.Intersects(bounds, PlacementType.InsideSpace), Is.True);
+            Assert.That(region.Intersects(bounds, PlacementType.Floor), Is.False);
+        }
+
+        [Test]
         public void ValidatorRejectsOverlapWithFixedSceneObject()
         {
             GameObject fixedObject = CreateFixedBox("Fixed Obstacle", new Vector3(0f, 0.5f, 0f));
