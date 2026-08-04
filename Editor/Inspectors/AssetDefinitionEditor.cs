@@ -26,7 +26,7 @@ namespace Genix.Editor.Inspectors
             "Surface or volume target this asset can use: Floor, Wall, Ceiling, or Inside Space.");
         private static readonly GUIContent OrientationModeLabel = new(
             "Orientation",
-            "None keeps the sampled orientation. Face Target turns the asset toward the nearest active relative-placement anchor.");
+            "None keeps the sampled orientation. Face Target uses a relative-placement anchor. Match Support Forward uses the direction provided by a Placement Surface Descriptor.");
         private static readonly GUIContent BoundsSizeLabel = new(
             "Size",
             "World-space size used for containment, spacing, overlap, and surface-fit validation.");
@@ -37,7 +37,14 @@ namespace Genix.Editor.Inspectors
         private SerializedProperty _prefab;
         private SerializedProperty _semanticTags;
         private SerializedProperty _anyTagCategories;
+        private SerializedProperty _requiredSupportTags;
+        private SerializedProperty _forbiddenSupportTags;
+        private SerializedProperty _requiredSupportNoneCategories;
+        private SerializedProperty _forbiddenSupportAnyCategories;
+        private SerializedProperty _limitPlacements;
+        private SerializedProperty _maxPlacements;
         private SerializedProperty _placementType;
+        private SerializedProperty _wallVerticalPlacementMode;
         private SerializedProperty _placementHeight;
         private SerializedProperty _useHeightOffset;
         private SerializedProperty _maxHeightOffset;
@@ -53,13 +60,22 @@ namespace Genix.Editor.Inspectors
         private SerializedProperty _randomYawRotation;
         private SerializedProperty _randomPitchRotation;
         private SerializedProperty _randomRollRotation;
+        private SerializedProperty _wallProximityMode;
+        private SerializedProperty _wallDistance;
 
         private void OnEnable()
         {
             _prefab = serializedObject.FindProperty("prefab");
             _semanticTags = serializedObject.FindProperty("semanticTags");
             _anyTagCategories = serializedObject.FindProperty("anyTagCategories");
+            _requiredSupportTags = serializedObject.FindProperty("requiredSupportTags");
+            _forbiddenSupportTags = serializedObject.FindProperty("forbiddenSupportTags");
+            _requiredSupportNoneCategories = serializedObject.FindProperty("requiredSupportNoneCategories");
+            _forbiddenSupportAnyCategories = serializedObject.FindProperty("forbiddenSupportAnyCategories");
+            _limitPlacements = serializedObject.FindProperty("limitPlacements");
+            _maxPlacements = serializedObject.FindProperty("maxPlacements");
             _placementType = serializedObject.FindProperty("placementType");
+            _wallVerticalPlacementMode = serializedObject.FindProperty("wallVerticalPlacementMode");
             _placementHeight = serializedObject.FindProperty("placementHeight");
             _useHeightOffset = serializedObject.FindProperty("useHeightOffset");
             _maxHeightOffset = serializedObject.FindProperty("maxHeightOffset");
@@ -75,6 +91,8 @@ namespace Genix.Editor.Inspectors
             _randomYawRotation = serializedObject.FindProperty("randomYawRotation");
             _randomPitchRotation = serializedObject.FindProperty("randomPitchRotation");
             _randomRollRotation = serializedObject.FindProperty("randomRollRotation");
+            _wallProximityMode = serializedObject.FindProperty("wallProximityMode");
+            _wallDistance = serializedObject.FindProperty("wallDistance");
         }
 
         /// <summary>Draws and applies the custom Inspector interface.</summary>
@@ -132,6 +150,23 @@ namespace Genix.Editor.Inspectors
             EditorGUILayout.LabelField("Placement", EditorStyles.boldLabel);
 
             EditorGUILayout.PropertyField(_placementType, PlacementTypeLabel);
+            EditorGUILayout.PropertyField(_limitPlacements, new GUIContent(
+                "Limit Placements",
+                "Restrict how often this asset may be accepted in one generation run."));
+
+            if (_limitPlacements.boolValue)
+            {
+                using (new EditorGUI.IndentLevelScope())
+                {
+                    EditorGUI.BeginChangeCheck();
+                    int maximum = EditorGUILayout.IntField(new GUIContent(
+                        "Max Placements",
+                        "Maximum accepted instances of this asset per generation run."),
+                        _maxPlacements.intValue);
+                    if (EditorGUI.EndChangeCheck())
+                        _maxPlacements.intValue = Mathf.Max(1, maximum);
+                }
+            }
 
             if (IsWallPlacementType())
             {
@@ -142,10 +177,10 @@ namespace Genix.Editor.Inspectors
                     "Random Height Offset",
                     "Randomize the wall placement height within the configured maximum offset."));
 
-                if (_useHeightOffset.boolValue)
-                    EditorGUILayout.PropertyField(_maxHeightOffset, new GUIContent(
-                        "Max Height Offset",
-                        "Maximum absolute random offset from Placement Height."));
+                EditorGUILayout.PropertyField(_randomRollRotation, new GUIContent(
+                    "Random Roll",
+                    "Try deterministic rotations around the wall normal while keeping the asset flush with the wall."));
+                DrawSurfaceFitSection();
             }
             else if (IsInsideSpacePlacementType())
             {
@@ -430,6 +465,18 @@ namespace Genix.Editor.Inspectors
             }
 
             return _surfaceFitMode.enumNames[_surfaceFitMode.enumValueIndex] == nameof(SurfaceFitMode.Adaptive);
+        }
+
+        private bool UsesSupportForward()
+        {
+            if (_orientationMode.enumValueIndex < 0 ||
+                _orientationMode.enumValueIndex >= _orientationMode.enumNames.Length)
+            {
+                return false;
+            }
+
+            return _orientationMode.enumNames[_orientationMode.enumValueIndex] ==
+                   nameof(global::Genix.Orientation.OrientationMode.MatchSupportForward);
         }
 
         private static GUIContent RotationLabel(string name, string axis) =>
