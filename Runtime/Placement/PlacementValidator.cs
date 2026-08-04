@@ -5,6 +5,7 @@ using Genix.Core;
 using Genix.Sampling;
 using Genix.Geometry;
 using Genix.Profiling;
+using Genix.Semantics;
 using UnityEngine;
 using Stopwatch = System.Diagnostics.Stopwatch;
 
@@ -135,7 +136,7 @@ namespace Genix.Placement
             RecordValidationStep(profiler, placementType, ValidationProfileStep.Relative, stepStart);
 
             stepStart = StartValidationStep(profiler);
-            if (TryFindOverlappingGeneratedObject(candidateBounds, context, out relatedObjectName))
+            if (TryFindOverlappingGeneratedObject(candidate, candidateBounds, context, out relatedObjectName))
             {
                 RecordValidationStep(profiler, placementType, ValidationProfileStep.GeneratedOverlap, stepStart);
                 rejectionReason = RejectionReason.OverlapsGenerated;
@@ -449,6 +450,7 @@ namespace Genix.Placement
         }
 
         private static bool TryFindOverlappingGeneratedObject(
+            PlacementCandidate candidate,
             OrientedBounds candidateBounds,
             GenerationContext context,
             out string relatedObjectName)
@@ -473,6 +475,9 @@ namespace Genix.Placement
 
             foreach (SceneObjectIndex.Entry sceneObject in generatedSceneObjects.Query(axisAlignedBounds))
             {
+                if (IsSupportingGeneratedObject(sceneObject, candidate.SurfaceCollider))
+                    continue;
+
                 if (!BoundsOverlap(candidateBounds, sceneObject.Bounds))
                     continue;
 
@@ -577,6 +582,17 @@ namespace Genix.Placement
             }
 
             return false;
+        }
+
+        private static bool IsSupportingGeneratedObject(
+            SceneObjectIndex.Entry sceneObject,
+            Collider surfaceCollider)
+        {
+            if (!surfaceCollider || !sceneObject.Root)
+                return false;
+
+            PlacementSurfaceDescriptor descriptor = PlacementSupportRules.GetDescriptor(surfaceCollider);
+            return descriptor && descriptor.transform.IsChildOf(sceneObject.Root);
         }
 
         private static Bounds CreateHorizontalSpacingQueryBounds(
