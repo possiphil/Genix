@@ -31,11 +31,9 @@ namespace Genix.Editor.Windows
         private enum AssetSortMode
         {
             AlphabeticalAscending,
-            AlphabeticalDescending,
             SizeDescending,
             SizeAscending,
             PlacementType,
-            TagCountDescending,
             TagCountAscending
         }
 

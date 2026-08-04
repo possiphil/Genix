@@ -50,10 +50,6 @@ namespace Genix.Editor.Windows
         {
             return _assetSortMode switch
             {
-                AssetSortMode.AlphabeticalDescending => assets
-                    .OrderByDescending(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
                 AssetSortMode.SizeDescending => assets
                     .OrderByDescending(GetAssetBoundsVolume)
                     .ThenBy(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
@@ -66,11 +62,6 @@ namespace Genix.Editor.Windows
 
                 AssetSortMode.PlacementType => assets
                     .OrderBy(asset => asset.PlacementType.ToString(), StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
-                AssetSortMode.TagCountDescending => assets
-                    .OrderByDescending(asset => GetAssetSemanticTagCount(catalog, asset))
                     .ThenBy(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
                     .ToList(),
 
