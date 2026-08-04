@@ -145,7 +145,12 @@ namespace Genix.Placement
             RecordValidationStep(profiler, placementType, ValidationProfileStep.GeneratedOverlap, stepStart);
 
             stepStart = StartValidationStep(profiler);
-            if (TryFindTooCloseGeneratedSceneObject(axisAlignedBounds, context, out relatedObjectName))
+            if (TryFindTooCloseGeneratedSceneObject(
+                    axisAlignedBounds,
+                    placementType,
+                    candidate.SurfaceCollider,
+                    context,
+                    out relatedObjectName))
             {
                 RecordValidationStep(profiler, placementType, ValidationProfileStep.GeneratedSceneSpacing, stepStart);
                 rejectionReason = RejectionReason.TooCloseToGenerated;
@@ -232,7 +237,12 @@ namespace Genix.Placement
                 return false;
 
             Bounds seedBounds = new(seed.Position, AssetAttemptPlanner.Dimensions(asset));
-            return TryFindTooCloseGeneratedSceneObject(seedBounds, context, out relatedObjectName);
+            return TryFindTooCloseGeneratedSceneObject(
+                seedBounds,
+                seed.PlacementType,
+                seed.SurfaceCollider,
+                context,
+                out relatedObjectName);
         }
 
         private static long StartValidationStep(IGenerationProfiler profiler) =>
@@ -504,12 +514,17 @@ namespace Genix.Placement
             if (minDistance <= 0f)
                 return false;
 
-            foreach (PlannedObject plannedObject in context.Plan.QueryHorizontalSpacing(candidateBounds, minDistance))
+            IEnumerable<PlannedObject> nearbyObjects = placementType == PlacementType.Wall
+                ? context.Plan.QuerySpatialSpacing(candidateBounds, minDistance)
+                : context.Plan.QueryHorizontalSpacing(candidateBounds, minDistance);
+
+            foreach (PlannedObject plannedObject in nearbyObjects)
             {
                 if (!IsCloserThanMinDistance(
                         candidateBounds.center,
                         plannedObject.Bounds.Center,
-                        minDistance))
+                        minDistance,
+                        placementType == PlacementType.Wall))
                 {
                     continue;
                 }
@@ -523,6 +538,8 @@ namespace Genix.Placement
 
         private static bool TryFindTooCloseGeneratedSceneObject(
             Bounds candidateBounds,
+            PlacementType placementType,
+            Collider surfaceCollider,
             GenerationContext context,
             out string relatedObjectName)
         {
@@ -541,17 +558,34 @@ namespace Genix.Placement
             if (generatedSceneObjects == null || generatedSceneObjects.Count == 0)
                 return false;
 
-            Bounds verticalBounds = generatedSceneObjects.HasBounds
-                ? generatedSceneObjects.Bounds
-                : context.TargetBounds;
-            Bounds queryBounds = CreateHorizontalSpacingQueryBounds(
-                candidateBounds,
-                minDistance,
-                verticalBounds);
+            Bounds queryBounds;
+
+            if (placementType == PlacementType.Wall)
+            {
+                queryBounds = candidateBounds;
+                queryBounds.Expand(minDistance * 2f);
+            }
+            else
+            {
+                Bounds verticalBounds = generatedSceneObjects.HasBounds
+                    ? generatedSceneObjects.Bounds
+                    : context.TargetBounds;
+                queryBounds = CreateHorizontalSpacingQueryBounds(
+                    candidateBounds,
+                    minDistance,
+                    verticalBounds);
+            }
 
             foreach (SceneObjectIndex.Entry sceneObject in generatedSceneObjects.Query(queryBounds))
             {
-                if (!IsCloserThanMinDistance(candidateBounds, sceneObject.Bounds, minDistance))
+                if (IsSupportingGeneratedObject(sceneObject, surfaceCollider))
+                    continue;
+
+                if (!IsCloserThanMinDistance(
+                        candidateBounds.center,
+                        sceneObject.Bounds.center,
+                        minDistance,
+                        placementType == PlacementType.Wall))
                     continue;
 
                 relatedObjectName = sceneObject.ObjectName;
@@ -620,19 +654,19 @@ namespace Genix.Placement
             return queryBounds;
         }
 
-        private static bool IsCloserThanMinDistance(Bounds a, Bounds b, float minDistance)
-        {
-            return IsCloserThanMinDistance(a.center, b.center, minDistance);
-        }
-
-        private static bool IsCloserThanMinDistance(Vector3 a, Vector3 b, float minDistance)
+        private static bool IsCloserThanMinDistance(
+            Vector3 a,
+            Vector3 b,
+            float minDistance,
+            bool includeHeight)
         {
             float minDistanceSquared = minDistance * minDistance;
 
             float dx = a.x - b.x;
+            float dy = includeHeight ? a.y - b.y : 0f;
             float dz = a.z - b.z;
 
-            return dx * dx + dz * dz < minDistanceSquared;
+            return dx * dx + dy * dy + dz * dz < minDistanceSquared;
         }
 
         private static bool BoundsOverlap(OrientedBounds a, Bounds b)
