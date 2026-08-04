@@ -89,7 +89,21 @@ namespace Genix.Placement
         {
             return asset.RandomYawRotation &&
                    placementType != PlacementType.Wall &&
-                   !FacesRelativeAnchor(context, asset);
+                   !UsesContextualFacing(context, asset);
+        }
+
+        /// <summary>Determines whether a deterministic random base angle is required for this target.</summary>
+        public static bool UsesRandomPlanarRotation(
+            GenerationContext context,
+            AssetDefinition asset,
+            PlacementType placementType)
+        {
+            if (UsesContextualFacing(context, asset))
+                return false;
+
+            return placementType == PlacementType.Wall
+                ? asset.RandomRollRotation
+                : UsesRandomYaw(context, asset, placementType);
         }
 
         private static bool UsesRandomRotation(
@@ -97,7 +111,7 @@ namespace Genix.Placement
             AssetDefinition asset,
             PlacementType placementType)
         {
-            if (FacesRelativeAnchor(context, asset))
+            if (UsesContextualFacing(context, asset))
                 return false;
 
             if (placementType == PlacementType.InsideSpace)
@@ -106,6 +120,9 @@ namespace Genix.Placement
                        asset.RandomPitchRotation ||
                        asset.RandomRollRotation;
             }
+
+            if (placementType == PlacementType.Wall)
+                return asset.RandomRollRotation;
 
             return UsesRandomYaw(context, asset, placementType);
         }
@@ -240,6 +257,28 @@ namespace Genix.Placement
         {
             return asset.OrientationMode == OrientationMode.FaceTarget &&
                    context.RelativePlacement.IsEnabled;
+        }
+
+        private static bool UsesContextualFacing(GenerationContext context, AssetDefinition asset)
+        {
+            return FacesRelativeAnchor(context, asset) ||
+                   asset.OrientationMode == OrientationMode.MatchSupportForward;
+        }
+
+        private static Quaternion AlignToWall(Quaternion rotation, Vector3 surfaceNormal)
+        {
+            Vector3 normal = surfaceNormal.sqrMagnitude > 0.001f
+                ? surfaceNormal.normalized
+                : Vector3.forward;
+            Vector3 up = Vector3.ProjectOnPlane(rotation * Vector3.up, normal);
+
+            if (up.sqrMagnitude <= 0.001f)
+                up = Vector3.ProjectOnPlane(Vector3.up, normal);
+
+            if (up.sqrMagnitude <= 0.001f)
+                up = Vector3.ProjectOnPlane(Vector3.right, normal);
+
+            return Quaternion.LookRotation(normal, up.normalized);
         }
 
         private static Quaternion AlignToSurface(Quaternion rotation, Vector3 surfaceNormal)
