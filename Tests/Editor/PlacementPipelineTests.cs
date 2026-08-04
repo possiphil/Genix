@@ -621,6 +621,54 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void NearWallAcceptsCloseCandidateAndRejectsDistantCandidate()
+        {
+            AssetDefinition asset = CreateAsset("Near Wall Desk", PlacementType.Floor, Vector3.one);
+            asset.SetWallProximity(WallProximityMode.NearWall, 0.6f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate close = FloorCandidate(new Vector3(0f, 0f, -4f));
+            PlacementCandidate distant = FloorCandidate(Vector3.zero);
+
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                close,
+                new OrientedBounds(close.Position, Vector3.one, Quaternion.identity),
+                context,
+                asset,
+                out _,
+                out _), Is.True);
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                distant,
+                new OrientedBounds(distant.Position, Vector3.one, Quaternion.identity),
+                context,
+                asset,
+                out RejectionReason reason,
+                out string wallName), Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.TooFarFromWall));
+            Assert.That(wallName, Is.EqualTo("Wall"));
+        }
+
+        [Test]
+        public void AwayFromWallRejectsCandidateInsideClearance()
+        {
+            AssetDefinition asset = CreateAsset("Open Area Table", PlacementType.Floor, Vector3.one);
+            asset.SetWallProximity(WallProximityMode.AwayFromWall, 1f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = FloorCandidate(new Vector3(0f, 0f, -4f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(candidate.Position, Vector3.one, Quaternion.identity),
+                context,
+                asset,
+                out RejectionReason reason,
+                out string wallName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.TooCloseToWall));
+            Assert.That(wallName, Is.EqualTo("Wall"));
+        }
+
+        [Test]
         public void SupportCapacityCountsObjectsAlreadyAcceptedIntoPlan()
         {
             AssetDefinition asset = CreateAsset("Capacity Asset", PlacementType.Floor, Vector3.one);
