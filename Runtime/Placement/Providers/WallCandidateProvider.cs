@@ -12,7 +12,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 namespace Genix.Placement.Providers
 {
     /// <summary>
-    /// Samples wall spans by cumulative length and projects fallback candidates when explicit spans are unavailable.
+    /// Samples SFS wall spans in boundary modes and matching colliders throughout the volume in all-surface mode.
     /// </summary>
     internal sealed class WallCandidateProvider : CandidateProviderBase
     {
@@ -40,7 +40,7 @@ namespace Genix.Placement.Providers
             WallSegmentLookup wallLookup = new(walls);
             float perimeterLength = wallLookup.PerimeterLength;
 
-            if (perimeterLength <= 0f)
+            if (perimeterLength > 0f)
             {
                 profiler.AddSeedGenerationTime(PlacementType.Wall, StopAndReadMilliseconds(providerStopwatch));
                 return seeds;
