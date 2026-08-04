@@ -46,8 +46,8 @@ namespace Genix.Editor.Inspectors
         private SerializedProperty _placementType;
         private SerializedProperty _wallVerticalPlacementMode;
         private SerializedProperty _placementHeight;
-        private SerializedProperty _useHeightOffset;
-        private SerializedProperty _maxHeightOffset;
+        private SerializedProperty _wallMinHeight;
+        private SerializedProperty _wallMaxHeight;
         private SerializedProperty _boundsSize;
         private SerializedProperty _boundsCenterOffset;
         private SerializedProperty _orientationMode;
@@ -77,8 +77,8 @@ namespace Genix.Editor.Inspectors
             _placementType = serializedObject.FindProperty("placementType");
             _wallVerticalPlacementMode = serializedObject.FindProperty("wallVerticalPlacementMode");
             _placementHeight = serializedObject.FindProperty("placementHeight");
-            _useHeightOffset = serializedObject.FindProperty("useHeightOffset");
-            _maxHeightOffset = serializedObject.FindProperty("maxHeightOffset");
+            _wallMinHeight = serializedObject.FindProperty("wallMinHeight");
+            _wallMaxHeight = serializedObject.FindProperty("wallMaxHeight");
             _boundsSize = serializedObject.FindProperty("boundsSize");
             _boundsCenterOffset = serializedObject.FindProperty("boundsCenterOffset");
             _orientationMode = serializedObject.FindProperty("orientationMode");
@@ -174,12 +174,7 @@ namespace Genix.Editor.Inspectors
 
             if (IsWallPlacementType())
             {
-                EditorGUILayout.PropertyField(_placementHeight, new GUIContent(
-                    "Placement Height",
-                    "Height above the sampled wall position at which the asset pivot is placed."));
-                EditorGUILayout.PropertyField(_useHeightOffset, new GUIContent(
-                    "Random Height Offset",
-                    "Randomize the wall placement height within the configured maximum offset."));
+                DrawWallHeightSection();
 
                 EditorGUILayout.PropertyField(_randomRollRotation, new GUIContent(
                     "Random Roll",
@@ -445,6 +440,42 @@ namespace Genix.Editor.Inspectors
                 mode == WallProximityMode.NearWall
                     ? "Maximum horizontal gap between the asset bounds and the nearest detected wall."
                     : "Minimum horizontal clearance between the asset bounds and every detected wall."));
+        }
+
+        private void DrawWallHeightSection()
+        {
+            EditorGUILayout.PropertyField(_wallVerticalPlacementMode, new GUIContent(
+                "Vertical Placement",
+                "Full Wall uses all sampled wall heights. Fixed Height uses one level. Height Range distributes placements within a bounded vertical interval."));
+
+            WallVerticalPlacementMode mode = (WallVerticalPlacementMode)_wallVerticalPlacementMode.enumValueIndex;
+
+            if (mode == WallVerticalPlacementMode.FixedHeight)
+            {
+                DrawNonNegativeFloat(_placementHeight, new GUIContent(
+                    "Fixed Height",
+                    "Height of the asset's lower bound above the target area's lower bound. Zero rests the asset on that lower boundary."));
+                return;
+            }
+
+            if (mode == WallVerticalPlacementMode.HeightRange)
+            {
+                DrawNonNegativeFloat(_wallMinHeight, new GUIContent(
+                    "Min Height",
+                    "Lowest permitted asset-bottom height above the target area's lower bound."));
+                DrawNonNegativeFloat(_wallMaxHeight, new GUIContent(
+                    "Max Height",
+                    "Highest permitted asset-bottom height above the target area's lower bound."));
+
+                if (_wallMaxHeight.floatValue < _wallMinHeight.floatValue)
+                    _wallMaxHeight.floatValue = _wallMinHeight.floatValue;
+
+                return;
+            }
+
+            EditorGUILayout.PropertyField(_placementHeight, new GUIContent(
+                "Baseline Offset",
+                "Additional vertical clearance above every sampled wall baseline. Zero keeps the asset's lower bound flush with each sampled level."));
         }
 
         private static void DrawNonNegativeFloat(SerializedProperty property, GUIContent label)
