@@ -262,6 +262,7 @@ namespace Genix.Placement
             relatedObjectName = string.Empty;
 
             OrientedBounds obstacleBounds = CreateObstacleBounds(candidate, candidateBounds);
+            obstacleBounds = InsetBounds(obstacleBounds, ContactTolerance);
 
             if (!HasPotentialFixedObstacle(candidate, obstacleBounds, context))
                 return false;
@@ -402,6 +403,12 @@ namespace Genix.Placement
             return new OrientedBounds(candidateBounds.Center, size, candidateBounds.Rotation);
         }
 
+        private static OrientedBounds InsetBounds(OrientedBounds bounds, float inset)
+        {
+            Vector3 size = bounds.Size - Vector3.one * (Mathf.Max(0f, inset) * 2f);
+            return new OrientedBounds(bounds.Center, size, bounds.Rotation);
+        }
+
         private static bool ShouldIgnoreFixedCollider(Collider collider, PlacementCandidate candidate, GenerationContext context)
         {
             if (!collider)
@@ -435,10 +442,10 @@ namespace Genix.Placement
             return false;
         }
 
-        private static bool FitsTargetHeight(Bounds candidateBounds, Bounds targetBounds)
+        internal static bool FitsTargetHeight(Bounds candidateBounds, Bounds targetBounds)
         {
-            return candidateBounds.min.y >= targetBounds.min.y &&
-                   candidateBounds.max.y <= targetBounds.max.y;
+            return candidateBounds.min.y >= targetBounds.min.y - ContactTolerance &&
+                   candidateBounds.max.y <= targetBounds.max.y + ContactTolerance;
         }
 
         private static bool TryFindOverlappingGeneratedObject(
