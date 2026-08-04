@@ -383,6 +383,51 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void WallSurfaceFitProbesTheWallFacingFootprint()
+        {
+            BoxCollider wall = CreateBox(
+                "Adaptive Wall",
+                new Vector3(0f, 2.5f, -4.75f),
+                new Vector3(8f, 5f, 0.5f));
+            Physics.SyncTransforms();
+
+            bool valid = _area.TryEvaluateSurfaceFit(
+                new Vector3(0f, 2.5f, -4.5f),
+                Quaternion.LookRotation(Vector3.forward, Vector3.up),
+                _asset,
+                wall,
+                null,
+                PlacementType.Wall,
+                out SurfaceFitResult result);
+
+            Assert.That(valid, Is.True);
+            Assert.That(result.SupportRatio, Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(result.HeightDifference, Is.LessThan(0.001f));
+            Assert.That(Vector3.Dot(result.Normal, Vector3.forward), Is.GreaterThan(0.99f));
+        }
+
+        [Test]
+        public void WallSurfaceFitRejectsFootprintWithoutRequiredSupport()
+        {
+            BoxCollider wall = CreateBox(
+                "Narrow Adaptive Wall",
+                new Vector3(0f, 2.5f, -4.75f),
+                new Vector3(0.5f, 5f, 0.5f));
+            Physics.SyncTransforms();
+
+            bool valid = _area.TryEvaluateSurfaceFit(
+                new Vector3(0f, 2.5f, -4.5f),
+                Quaternion.LookRotation(Vector3.forward, Vector3.up),
+                _asset,
+                wall,
+                null,
+                PlacementType.Wall,
+                out _);
+
+            Assert.That(valid, Is.False);
+        }
+
+        [Test]
         public void TerrainSurfaceFitUsesDirectHeightSamplingWithoutPhysicsRaycasts()
         {
             TerrainCollider terrain = CreateFlatTerrain("Projection Terrain", 2f);
