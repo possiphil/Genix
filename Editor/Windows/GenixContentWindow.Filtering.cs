@@ -104,15 +104,6 @@ namespace Genix.Editor.Windows
         {
             return _categorySortMode switch
             {
-                CategorySortMode.AlphabeticalDescending => categories
-                    .OrderByDescending(category => category.DisplayName, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
-                CategorySortMode.TagCountDescending => categories
-                    .OrderByDescending(category => GetCategoryTagCount(catalog, category))
-                    .ThenBy(category => category.DisplayName, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
                 CategorySortMode.TagCountAscending => categories
                     .OrderBy(category => GetCategoryTagCount(catalog, category))
                     .ThenBy(category => category.DisplayName, StringComparer.OrdinalIgnoreCase)
@@ -133,15 +124,6 @@ namespace Genix.Editor.Windows
         {
             return _tagSortMode switch
             {
-                TagSortMode.AlphabeticalDescending => tags
-                    .OrderByDescending(tag => tag.DisplayName, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
-                TagSortMode.CategoryDescending => tags
-                    .OrderByDescending(GetTagCategoryName, StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(tag => tag.DisplayName, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
                 TagSortMode.AlphabeticalAscending => tags
                     .OrderBy(tag => tag.DisplayName, StringComparer.OrdinalIgnoreCase)
                     .ToList(),

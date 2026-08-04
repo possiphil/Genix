@@ -112,19 +112,15 @@ namespace Genix.Editor.Windows
             CategorySortMode[] modes =
             {
                 CategorySortMode.AlphabeticalAscending,
-                CategorySortMode.AlphabeticalDescending,
-                CategorySortMode.TagCountDescending,
                 CategorySortMode.TagCountAscending,
                 CategorySortMode.Mode
             };
 
             string[] labels =
             {
-                "Alphabetical Ascending",
-                "Alphabetical Descending",
-                "Tag Count Descending",
-                "Tag Count Ascending",
-                "Mode"
+                "Name (A-Z)",
+                "Fewest Tags First",
+                "Selection Mode"
             };
 
             _categorySortMode = DrawSortDropdown(_categorySortMode, modes, labels);
@@ -249,17 +245,13 @@ namespace Genix.Editor.Windows
             TagSortMode[] modes =
             {
                 TagSortMode.AlphabeticalAscending,
-                TagSortMode.AlphabeticalDescending,
-                TagSortMode.CategoryAscending,
-                TagSortMode.CategoryDescending
+                TagSortMode.CategoryAscending
             };
 
             string[] labels =
             {
-                "Alphabetical Ascending",
-                "Alphabetical Descending",
-                "Category Ascending",
-                "Category Descending"
+                "Name (A-Z)",
+                "Category, then Name"
             };
 
             _tagSortMode = DrawSortDropdown(_tagSortMode, modes, labels);
