@@ -489,10 +489,13 @@ namespace Genix.Editor.Inspectors
 
         private void DrawSurfaceFitSection()
         {
+            bool isWall = IsWallPlacementType();
             EditorGUILayout.Space(2f);
             EditorGUILayout.PropertyField(_surfaceFitMode, new GUIContent(
                 "Surface Fit",
-                "Strict requires the footprint to fit its sampled region. Adaptive probes the real surface and is recommended for uneven terrain."));
+                isWall
+                    ? "Strict uses the sampled wall contact. Adaptive probes the complete wall-facing footprint and is recommended for uneven or curved walls."
+                    : "Strict requires the footprint to fit its sampled region. Adaptive probes the real surface and is recommended for uneven terrain."));
 
             if (!IsAdaptiveSurfaceFit())
                 return;
@@ -501,19 +504,32 @@ namespace Genix.Editor.Inspectors
             {
                 EditorGUILayout.PropertyField(_surfaceAlignmentMode, new GUIContent(
                     "Rotation",
-                    "Align To Surface follows the fitted normal. Keep Upright uses the fitted height without tilting."));
-                EditorGUILayout.PropertyField(_surfaceHeightMode, new GUIContent(
-                    "Height",
-                    "Choose the Average, Lowest, or Highest supported probe height as the placement height."));
+                    isWall
+                        ? "Align To Surface follows the fitted wall normal. Keep Upright follows its horizontal direction without tilting vertically."
+                        : "Align To Surface follows the fitted normal. Keep Upright uses the fitted height without tilting."));
+
+                if (!isWall)
+                {
+                    EditorGUILayout.PropertyField(_surfaceHeightMode, new GUIContent(
+                        "Height",
+                        "Choose the Average, Lowest, or Highest supported probe height as the placement height."));
+                }
+
                 EditorGUILayout.PropertyField(_maxSurfaceHeightDifference, new GUIContent(
-                    "Max Height Difference",
-                    "Reject the placement when supported footprint probes span a larger vertical range."));
+                    isWall ? "Max Depth Difference" : "Max Height Difference",
+                    isWall
+                        ? "Reject the placement when supported wall probes vary more than this distance along the wall normal."
+                        : "Reject the placement when supported footprint probes span a larger vertical range."));
                 EditorGUILayout.PropertyField(_minSurfaceSupport, new GUIContent(
                     "Min Support",
-                    "Minimum fraction of footprint probes that must find a compatible surface."));
+                    isWall
+                        ? "Minimum fraction of the wall-facing footprint that must find a compatible wall surface."
+                        : "Minimum fraction of footprint probes that must find a compatible surface."));
                 EditorGUILayout.PropertyField(_surfaceSinkOffset, new GUIContent(
                     "Sink Offset",
-                    "Move the fitted asset into the support surface by this distance to avoid visible gaps."));
+                    isWall
+                        ? "Move the fitted asset into the wall by this distance to avoid visible gaps."
+                        : "Move the fitted asset into the support surface by this distance to avoid visible gaps."));
             }
         }
 
