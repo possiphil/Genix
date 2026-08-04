@@ -46,8 +46,8 @@ namespace Genix.Assets
         [SerializeField] private PlacementType placementType = PlacementType.Floor;
         [SerializeField] private WallVerticalPlacementMode wallVerticalPlacementMode = WallVerticalPlacementMode.FullWall;
         [SerializeField] private float placementHeight;
-        [SerializeField] private bool useHeightOffset;
-        [SerializeField] private float maxHeightOffset = 0.25f;
+        [SerializeField, Min(0f)] private float wallMinHeight;
+        [SerializeField, Min(0f)] private float wallMaxHeight = 2f;
         [SerializeField] private Vector3 boundsSize = new(1f, 1f, 1f);
         [SerializeField] private Vector3 boundsCenterOffset;
         [SerializeField] private OrientationMode orientationMode = OrientationMode.None;
@@ -90,10 +90,10 @@ namespace Genix.Assets
         public WallVerticalPlacementMode WallVerticalPlacementMode => wallVerticalPlacementMode;
         /// <summary>Gets the sampled-baseline offset or fixed asset-bottom height, depending on the wall placement mode.</summary>
         public float PlacementHeight => placementHeight;
-        /// <summary>Indicates whether height offset.</summary>
-        public bool UseHeightOffset => useHeightOffset;
-        /// <summary>Gets max height offset.</summary>
-        public float MaxHeightOffset => maxHeightOffset;
+        /// <summary>Gets the lower wall-height limit measured from the target area's lower bound.</summary>
+        public float WallMinHeight => Mathf.Min(Mathf.Max(0f, wallMinHeight), Mathf.Max(0f, wallMaxHeight));
+        /// <summary>Gets the upper wall-height limit measured from the target area's lower bound.</summary>
+        public float WallMaxHeight => Mathf.Max(Mathf.Max(0f, wallMinHeight), Mathf.Max(0f, wallMaxHeight));
 
         /// <summary>Gets bounds size.</summary>
         public Vector3 BoundsSize => boundsSize;

@@ -140,17 +140,43 @@ namespace Genix.Placement
             if (seed.PlacementType != PlacementType.Wall)
                 return seed.Position + surfaceNormal * (Mathf.Max(0.01f, asset.Height) * 0.5f);
 
-            float offset = asset.PlacementHeight;
+            Vector3 position = seed.Position + surfaceNormal * (asset.Depth * 0.5f);
+            float verticalHalfExtent = GetVerticalHalfExtent(asset, rotation);
 
-            if (asset.UseHeightOffset)
+            if (asset.WallVerticalPlacementMode == WallVerticalPlacementMode.FixedHeight)
             {
-                float maxOffset = Mathf.Max(0f, asset.MaxHeightOffset);
-                offset += context.Random.Range(-maxOffset, maxOffset);
+                position.y = context.TargetBounds.min.y +
+                             Mathf.Max(0f, asset.PlacementHeight) +
+                             verticalHalfExtent;
+                return position;
             }
 
-            Vector3 position = seed.Position + surfaceNormal * (asset.Depth * 0.5f);
+            if (asset.WallVerticalPlacementMode == WallVerticalPlacementMode.HeightRange)
+            {
+                float height = Mathf.Lerp(
+                    asset.WallMinHeight,
+                    asset.WallMaxHeight,
+                    CreateStableWallHeightFactor(seed, context.RandomSeed));
+                position.y = context.TargetBounds.min.y + height + verticalHalfExtent;
+                return position;
+            }
+
+            float offset = verticalHalfExtent + asset.PlacementHeight;
             position.y += offset;
             return position;
+        }
+
+        private static float CreateStableWallHeightFactor(CandidateSeed seed, int randomSeed)
+        {
+            unchecked
+            {
+                uint hash = 2166136261u;
+                hash = (hash ^ (uint)randomSeed) * 16777619u;
+                hash = (hash ^ (uint)Mathf.RoundToInt(seed.Position.x * 1000f)) * 16777619u;
+                hash = (hash ^ (uint)Mathf.RoundToInt(seed.Position.y * 1000f)) * 16777619u;
+                hash = (hash ^ (uint)Mathf.RoundToInt(seed.Position.z * 1000f)) * 16777619u;
+                return (hash & 0x00ffffffu) / 16777215f;
+            }
         }
 
         private static Quaternion CreateBaseRotation(
@@ -322,6 +348,17 @@ namespace Genix.Placement
                 up = Vector3.ProjectOnPlane(Vector3.right, normal);
 
             return Quaternion.LookRotation(normal, up.normalized);
+        }
+
+        private static float GetVerticalHalfExtent(AssetDefinition asset, Quaternion rotation)
+        {
+            Vector3 extents = AssetAttemptPlanner.Dimensions(asset) * 0.5f;
+            Vector3 right = rotation * Vector3.right;
+            Vector3 up = rotation * Vector3.up;
+            Vector3 forward = rotation * Vector3.forward;
+            return Mathf.Abs(right.y) * extents.x +
+                   Mathf.Abs(up.y) * extents.y +
+                   Mathf.Abs(forward.y) * extents.z;
         }
 
         private static Quaternion AlignToSurface(Quaternion rotation, Vector3 surfaceNormal)
