@@ -91,7 +91,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void CandidateFactoryOffsetsWallByDepthAndPlacementHeight()
+        public void CandidateFactoryOffsetsWallByDepthHalfHeightAndPlacementHeight()
         {
             AssetDefinition asset = CreateAsset("Wall", PlacementType.Wall, new Vector3(2f, 3f, 4f));
             SetSerialized(asset, "placementHeight", 1.5f);
@@ -104,9 +104,73 @@ namespace Genix.Tests
 
             PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
 
-            Assert.That(candidate.Position, Is.EqualTo(new Vector3(1f, 3.5f, 1f)));
-            Assert.That(Vector3.Dot(candidate.Rotation * Vector3.up, Vector3.back), Is.EqualTo(1f).Within(0.0001f));
-            Assert.That(Vector3.Dot(candidate.Rotation * Vector3.forward, Vector3.back), Is.EqualTo(0f).Within(0.0001f));
+            Assert.That(candidate.Position, Is.EqualTo(new Vector3(1f, 5f, 1f)));
+            Assert.That(Vector3.Dot(candidate.Rotation * Vector3.forward, Vector3.back), Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(Vector3.Dot(candidate.Rotation * Vector3.up, Vector3.up), Is.EqualTo(1f).Within(0.0001f));
+        }
+
+        [Test]
+        public void CandidateFactoryPlacesZeroHeightWallAssetFlushWithBaseline()
+        {
+            AssetDefinition asset = CreateAsset("Wall", PlacementType.Wall, new Vector3(2f, 3f, 4f));
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, PlacementTarget.Wall);
+            CandidateSeed seed = new(
+                new Vector3(1f, 2f, 3f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.back,
+                placementType: PlacementType.Wall);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+
+            Assert.That(candidate.Position.y, Is.EqualTo(3.5f));
+        }
+
+        [Test]
+        public void CandidateFactoryFixedWallHeightUsesAssetBottomAboveTargetMinimum()
+        {
+            AssetDefinition asset = CreateAsset("Fixed Wall", PlacementType.Wall, new Vector3(2f, 2f, 0.5f));
+            SetSerialized(asset, "wallVerticalPlacementMode", WallVerticalPlacementMode.FixedHeight);
+            SetSerialized(asset, "placementHeight", 1.25f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, PlacementTarget.Wall);
+            CandidateSeed lowSeed = new(
+                new Vector3(-2f, 0f, -5f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.forward,
+                placementType: PlacementType.Wall);
+            CandidateSeed highSeed = new(
+                new Vector3(2f, 4f, -5f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.forward,
+                placementType: PlacementType.Wall);
+
+            PlacementCandidate low = CandidateFactory.Create(lowSeed, context, asset, 0, 1, 0f);
+            PlacementCandidate high = CandidateFactory.Create(highSeed, context, asset, 0, 1, 0f);
+
+            float expectedCenterY = context.TargetBounds.min.y + 1.25f + asset.Height * 0.5f;
+            Assert.That(low.Position.y, Is.EqualTo(expectedCenterY).Within(0.0001f));
+            Assert.That(high.Position.y, Is.EqualTo(expectedCenterY).Within(0.0001f));
+        }
+
+        [Test]
+        public void CandidateFactoryWallHeightRangeIsBoundedAndStableAcrossRotationAttempts()
+        {
+            AssetDefinition asset = CreateAsset("Ranged Wall", PlacementType.Wall, new Vector3(2f, 1f, 0.5f));
+            SetSerialized(asset, "wallVerticalPlacementMode", WallVerticalPlacementMode.HeightRange);
+            SetSerialized(asset, "wallMinHeight", 1f);
+            SetSerialized(asset, "wallMaxHeight", 3f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, PlacementTarget.Wall);
+            CandidateSeed seed = new(
+                new Vector3(1.5f, 2f, -5f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.forward,
+                placementType: PlacementType.Wall);
+
+            PlacementCandidate first = CandidateFactory.Create(seed, context, asset, 0, 8, 15f);
+            PlacementCandidate second = CandidateFactory.Create(seed, context, asset, 1, 8, 15f);
+            float bottomY = first.Position.y - asset.Height * 0.5f;
+
+            Assert.That(bottomY, Is.InRange(context.TargetBounds.min.y + 1f, context.TargetBounds.min.y + 3f));
+            Assert.That(second.Position.y, Is.EqualTo(first.Position.y).Within(0.0001f));
         }
 
         [TestCase(PlacementType.Wall, 1)]
@@ -1203,6 +1267,12 @@ namespace Genix.Tests
             Quaternion.identity,
             surfaceNormal: Vector3.up,
             placementType: PlacementType.Floor);
+
+        private static PlacementCandidate WallCandidate(Vector3 position) => new(
+            position,
+            Quaternion.identity,
+            surfaceNormal: Vector3.forward,
+            placementType: PlacementType.Wall);
 
         private static PlacementTarget ToTarget(PlacementType placementType) => placementType switch
         {
