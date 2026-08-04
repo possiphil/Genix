@@ -205,15 +205,23 @@ namespace Genix.Placement
 
             if (!asset ||
                 asset.SurfaceFitMode != SurfaceFitMode.Adaptive ||
-                seed.PlacementType is not (PlacementType.Floor or PlacementType.Ceiling))
+                seed.PlacementType == PlacementType.InsideSpace)
             {
                 return false;
             }
 
+            bool isWall = seed.PlacementType == PlacementType.Wall;
+            Quaternion fitRotation = isWall
+                ? AlignCandidateRotation(seed.PlacementType, baseRotation, surfaceNormal)
+                : baseRotation;
+            Vector3 surfaceCenter = isWall
+                ? position - surfaceNormal * (Mathf.Max(0.01f, asset.Depth) * 0.5f)
+                : seed.Position;
+
             if (!context.SurfaceFitCache.TryEvaluate(
                     context.Area,
-                    seed.Position,
-                    baseRotation,
+                    surfaceCenter,
+                    fitRotation,
                     asset,
                     seed.SurfaceCollider,
                     seed.VoxelLayer,
@@ -225,9 +233,10 @@ namespace Genix.Placement
             }
 
             surfaceNormal = asset.SurfaceAlignmentMode == SurfaceAlignmentMode.KeepUpright
-                ? GetUprightNormal(seed.PlacementType)
+                ? GetUprightNormal(seed.PlacementType, fit.Normal, seed.SurfaceNormal)
                 : fit.Normal;
-            position = fit.Position + surfaceNormal * (Mathf.Max(0.01f, asset.Height) * 0.5f);
+            float normalOffset = isWall ? asset.Depth : asset.Height;
+            position = fit.Position + surfaceNormal * (Mathf.Max(0.01f, normalOffset) * 0.5f);
             return true;
         }
 
@@ -265,6 +274,19 @@ namespace Genix.Placement
                    asset.OrientationMode == OrientationMode.MatchSupportForward;
         }
 
+        private static Quaternion AlignCandidateRotation(
+            PlacementType placementType,
+            Quaternion rotation,
+            Vector3 surfaceNormal)
+        {
+            return placementType switch
+            {
+                PlacementType.InsideSpace => rotation,
+                PlacementType.Wall => AlignToWall(rotation, surfaceNormal),
+                _ => AlignToSurface(rotation, surfaceNormal)
+            };
+        }
+
         private static Quaternion AlignToWall(Quaternion rotation, Vector3 surfaceNormal)
         {
             Vector3 normal = surfaceNormal.sqrMagnitude > 0.001f
@@ -294,9 +316,22 @@ namespace Genix.Placement
             return Quaternion.LookRotation(forward.normalized, surfaceNormal);
         }
 
-        private static Vector3 GetUprightNormal(PlacementType placementType)
+        private static Vector3 GetUprightNormal(
+            PlacementType placementType,
+            Vector3 fittedNormal,
+            Vector3 fallbackNormal)
         {
-            return placementType == PlacementType.Ceiling ? Vector3.down : Vector3.up;
+            if (placementType != PlacementType.Wall)
+                return placementType == PlacementType.Ceiling ? Vector3.down : Vector3.up;
+
+            Vector3 horizontalNormal = Vector3.ProjectOnPlane(fittedNormal, Vector3.up);
+
+            if (horizontalNormal.sqrMagnitude <= 0.001f)
+                horizontalNormal = Vector3.ProjectOnPlane(fallbackNormal, Vector3.up);
+
+            return horizontalNormal.sqrMagnitude > 0.001f
+                ? horizontalNormal.normalized
+                : Vector3.forward;
         }
     }
 }
