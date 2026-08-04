@@ -185,6 +185,28 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void WallRandomRollUsesMultipleFlushRotationVariants()
+        {
+            AssetDefinition asset = CreateAsset("Wall", PlacementType.Wall, new Vector3(2f, 3f, 0.4f));
+            SetSerialized(asset, "randomRollRotation", true);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, PlacementTarget.Wall);
+            CandidateSeed seed = new(
+                new Vector3(1f, 2f, 3f),
+                Quaternion.LookRotation(Vector3.back, Vector3.up),
+                surfaceNormal: Vector3.back,
+                placementType: PlacementType.Wall);
+
+            int rotationCount = CandidateFactory.GetRotationAttemptCount(context, asset, PlacementType.Wall);
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, rotationCount, 90f);
+            Bounds bounds = CandidateFactory.GetBounds(candidate, asset).ToAxisAlignedBounds();
+
+            Assert.That(rotationCount, Is.EqualTo(8));
+            Assert.That(Vector3.Dot(candidate.Rotation * Vector3.forward, Vector3.back), Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(Mathf.Abs(Vector3.Dot(candidate.Rotation * Vector3.up, Vector3.up)), Is.LessThan(0.0001f));
+            Assert.That(bounds.min.y, Is.EqualTo(seed.Position.y).Within(0.0001f));
+        }
+
+        [Test]
         public void ValidatorAcceptsContainedFloorCandidate()
         {
             AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
