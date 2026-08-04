@@ -7,6 +7,7 @@ using Genix.Diagnostics;
 using Genix.Placement;
 using Genix.Placement.Providers;
 using Genix.Profiling;
+using Genix.Layouts;
 using Genix.Sampling;
 using Genix.Sampling.ClusterSampling;
 using Genix.Sampling.GridSampling;
@@ -92,6 +93,27 @@ namespace Genix.Tests
             Assert.That(point.SurfaceCollider, Is.SameAs(_ceiling));
             Assert.That(point.Position.y, Is.EqualTo(5f).Within(0.001f));
             Assert.That(Vector3.Dot(point.Normal, Vector3.down), Is.GreaterThan(0.99f));
+        }
+
+        [Test]
+        public void GeneratedColliderWithSurfaceDescriptorRemainsProjectableInLaterRun()
+        {
+            GameObject generatedRoot = CreateObject("Generated Support Root");
+            generatedRoot.AddComponent<GeneratedObjectMetadata>().Initialize(PlacementType.Floor);
+            GameObject supportObject = CreateObject("Generated Desk Top");
+            supportObject.transform.SetParent(generatedRoot.transform);
+            BoxCollider support = supportObject.AddComponent<BoxCollider>();
+            supportObject.transform.position = new Vector3(0f, 1.5f, 0f);
+            supportObject.transform.localScale = new Vector3(4f, 1f, 4f);
+            supportObject.layer = TestLayer;
+            supportObject.AddComponent<PlacementSurfaceDescriptor>();
+            Physics.SyncTransforms();
+
+            bool projected = _area.TryProjectToFloor(new Vector3(0f, 4f, 0f), out SurfacePoint point);
+
+            Assert.That(projected, Is.True);
+            Assert.That(point.SurfaceCollider, Is.SameAs(support));
+            Assert.That(point.Position.y, Is.EqualTo(2f).Within(0.001f));
         }
 
         [Test]
@@ -201,6 +223,46 @@ namespace Genix.Tests
             Assert.That(point.SurfaceCollider, Is.SameAs(wall));
             Assert.That(point.Position.z, Is.EqualTo(0f).Within(0.001f));
             Assert.That(Vector3.Dot(point.Normal, Vector3.forward), Is.GreaterThan(0.99f));
+        }
+
+        [Test]
+        public void WallProjectionFindsPositiveBoundaryAtCenteredVoxelEdge()
+        {
+            GameObject wallObject = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            _objects.Add(wallObject);
+            wallObject.name = "Positive Boundary Plane";
+            wallObject.layer = TestLayer;
+            wallObject.transform.position = new Vector3(0f, 0f, 0.5f);
+            wallObject.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+            wallObject.transform.localScale = new Vector3(0.1f, 1f, 0.1f);
+            MeshCollider wall = wallObject.GetComponent<MeshCollider>();
+            Physics.SyncTransforms();
+
+            int mask = 1 << TestLayer;
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                mask,
+                surfaceRaycastDistance: 20f,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.NearSfsBoundaries);
+            PlacementArea occupiedArea = new(
+                new SpatialSourceInfo("Test", "Occupied Projection Area", "occupied-projection-area"),
+                new Bounds(Vector3.zero, Vector3.one),
+                null,
+                null,
+                cellSize: 1f,
+                settings: settings,
+                subspaceCells: new[] { Vector3Int.zero });
+
+            bool projected = occupiedArea.TryProjectToWall(
+                new Vector3(0f, 0f, 0.5f),
+                Vector3.back,
+                null,
+                out SurfacePoint point);
+
+            Assert.That(projected, Is.True);
+            Assert.That(point.SurfaceCollider, Is.SameAs(wall));
+            Assert.That(point.Position.z, Is.EqualTo(0.5f).Within(0.001f));
+            Assert.That(Vector3.Dot(point.Normal, Vector3.back), Is.GreaterThan(0.99f));
         }
 
         [Test]
@@ -316,7 +378,7 @@ namespace Genix.Tests
                 _asset,
                 _floor,
                 null,
-                PlacementType.Wall,
+                PlacementType.InsideSpace,
                 out _), Is.False);
         }
 
