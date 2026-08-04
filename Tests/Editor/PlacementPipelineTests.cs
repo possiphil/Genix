@@ -126,6 +126,65 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void CandidateFactoryAppliesAdaptiveWallFitAcrossTheWallFootprint()
+        {
+            GameObject wall = CreateGameObject("Adaptive Wall Surface");
+            wall.transform.position = new Vector3(0f, 2.5f, -5.25f);
+            BoxCollider collider = wall.AddComponent<BoxCollider>();
+            collider.size = new Vector3(8f, 5f, 0.5f);
+            Physics.SyncTransforms();
+            AssetDefinition asset = CreateAsset("Adaptive Wall", PlacementType.Wall, new Vector3(2f, 2f, 0.5f));
+            SetSerialized(asset, "surfaceFitMode", SurfaceFitMode.Adaptive);
+            SetSerialized(asset, "minSurfaceSupport", 1f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, PlacementTarget.Wall);
+            CandidateSeed seed = new(
+                new Vector3(0f, 1.5f, -5f),
+                Quaternion.LookRotation(Vector3.forward, Vector3.up),
+                collider,
+                Vector3.forward,
+                placementType: PlacementType.Wall);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+
+            Assert.That(candidate.HasSurfaceFit, Is.True);
+            Assert.That(candidate.SurfaceFit.SupportRatio, Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(candidate.Position.z, Is.EqualTo(-4.75f).Within(0.001f));
+        }
+
+        [Test]
+        public void ValidatorRejectsAdaptiveWallWithoutFootprintSupport()
+        {
+            GameObject wall = CreateGameObject("Narrow Adaptive Wall Surface");
+            wall.transform.position = new Vector3(0f, 2.5f, -5.25f);
+            BoxCollider collider = wall.AddComponent<BoxCollider>();
+            collider.size = new Vector3(0.5f, 5f, 0.5f);
+            Physics.SyncTransforms();
+            AssetDefinition asset = CreateAsset("Unsupported Adaptive Wall", PlacementType.Wall, new Vector3(2f, 2f, 0.5f));
+            SetSerialized(asset, "surfaceFitMode", SurfaceFitMode.Adaptive);
+            SetSerialized(asset, "minSurfaceSupport", 1f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, PlacementTarget.Wall);
+            CandidateSeed seed = new(
+                new Vector3(0f, 1.5f, -5f),
+                Quaternion.LookRotation(Vector3.forward, Vector3.up),
+                collider,
+                Vector3.forward,
+                placementType: PlacementType.Wall);
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, asset),
+                context,
+                asset,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(candidate.HasSurfaceFit, Is.False);
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.InsufficientSurfaceSupport));
+        }
+
+        [Test]
         public void CandidateFactoryFixedWallHeightUsesAssetBottomAboveTargetMinimum()
         {
             AssetDefinition asset = CreateAsset("Fixed Wall", PlacementType.Wall, new Vector3(2f, 2f, 0.5f));
