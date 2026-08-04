@@ -3,6 +3,7 @@ using Genix.Assets;
 using Genix.Core;
 using Genix.Orientation;
 using Genix.Profiling;
+using Genix.Semantics;
 using UnityEngine;
 
 namespace Genix.Placement
@@ -32,7 +33,8 @@ namespace Genix.Placement
                 rotationIndex,
                 rotationCount,
                 yawBase);
-            Vector3 position = CreatePosition(seed, context, asset, surfaceNormal);
+            Quaternion initialRotation = AlignCandidateRotation(seed.PlacementType, baseRotation, surfaceNormal);
+            Vector3 position = CreatePosition(seed, context, asset, surfaceNormal, initialRotation);
             bool hasSurfaceFit = false;
             SurfaceFitResult surfaceFit = default;
 
@@ -50,9 +52,7 @@ namespace Genix.Placement
                 position -= surfaceNormal * asset.SurfaceSinkOffset;
             }
 
-            Quaternion rotation = seed.PlacementType == PlacementType.InsideSpace
-                ? baseRotation
-                : AlignToSurface(baseRotation, surfaceNormal);
+            Quaternion rotation = AlignCandidateRotation(seed.PlacementType, baseRotation, surfaceNormal);
 
             return new PlacementCandidate(
                 position,
@@ -75,7 +75,7 @@ namespace Genix.Placement
             AssetDefinition asset,
             PlacementType placementType)
         {
-            if (placementType == PlacementType.Wall || FacesRelativeAnchor(context, asset))
+            if (UsesContextualFacing(context, asset))
                 return 1;
 
             return UsesRandomRotation(context, asset, placementType) ? RandomRotationAttempts : 1;
@@ -131,7 +131,8 @@ namespace Genix.Placement
             CandidateSeed seed,
             GenerationContext context,
             AssetDefinition asset,
-            Vector3 surfaceNormal)
+            Vector3 surfaceNormal,
+            Quaternion rotation)
         {
             if (seed.PlacementType == PlacementType.InsideSpace)
                 return seed.Position;
@@ -160,8 +161,28 @@ namespace Genix.Placement
             int rotationCount,
             float yawBase)
         {
+            if (asset.OrientationMode == OrientationMode.MatchSupportForward)
+            {
+                PlacementSurfaceDescriptor descriptor = PlacementSupportRules.GetDescriptor(seed.SurfaceCollider);
+
+                if (PlacementSupportRules.TryGetPreferredForward(seed, descriptor, out Vector3 supportForward))
+                {
+                    Vector3 normal = seed.SurfaceNormal.sqrMagnitude > 0.001f
+                        ? seed.SurfaceNormal.normalized
+                        : seed.PlacementType == PlacementType.Ceiling ? Vector3.down : Vector3.up;
+                    return Quaternion.LookRotation(supportForward, normal);
+                }
+            }
+
             if (seed.PlacementType == PlacementType.Wall)
-                return seed.Rotation;
+            {
+                if (!UsesRandomPlanarRotation(context, asset, seed.PlacementType))
+                    return seed.Rotation;
+
+                float step = rotationCount > 1 ? 360f / rotationCount : 0f;
+                float roll = Mathf.Repeat(yawBase + step * rotationIndex, 360f);
+                return seed.Rotation * Quaternion.AngleAxis(roll, Vector3.forward);
+            }
 
             Quaternion rotation = seed.Rotation;
 
