@@ -188,6 +188,17 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void ValidatorAcceptsCandidateWithinTargetHeightTolerance()
+        {
+            Bounds targetBounds = new(new Vector3(0f, 2.5f, 0f), new Vector3(10f, 5f, 10f));
+            Bounds candidateBounds = new(
+                new Vector3(0f, 0.5f - 0.0001f, 0f),
+                Vector3.one);
+
+            Assert.That(PlacementValidator.FitsTargetHeight(candidateBounds, targetBounds), Is.True);
+        }
+
+        [Test]
         public void ValidatorRejectsFloorFootprintOutsideSurfaceRegion()
         {
             AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one * 2f);
@@ -880,6 +891,66 @@ namespace Genix.Tests
             Assert.That(valid, Is.False);
             Assert.That(reason, Is.EqualTo(RejectionReason.OverlapsFixed));
             Assert.That(relatedName, Is.EqualTo(fixedObject.GetComponent<BoxCollider>().name));
+        }
+
+        [Test]
+        public void ValidatorAcceptsCandidateThatOnlyTouchesFixedSurface()
+        {
+            GameObject fixedSurface = CreateGameObject("Fixed Floor");
+            fixedSurface.transform.position = new Vector3(0f, -0.05f, 0f);
+            BoxCollider surfaceCollider = fixedSurface.AddComponent<BoxCollider>();
+            surfaceCollider.size = new Vector3(10f, 0.1f, 10f);
+            Physics.SyncTransforms();
+            SceneObjectIndex fixedObjects = SceneObjectIndex.CollectFixed(
+                _areaSource,
+                _generatedRoot.transform,
+                _area.WorldBounds,
+                0f);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                fixedObjects: fixedObjects);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(candidate.Position, Vector3.one, Quaternion.identity),
+                context,
+                null,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.True);
+            Assert.That(reason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
+        public void ValidatorRejectsCandidatePenetratingFixedSurfaceBeyondTolerance()
+        {
+            GameObject fixedSurface = CreateGameObject("Fixed Floor");
+            fixedSurface.transform.position = new Vector3(0f, -0.045f, 0f);
+            BoxCollider surfaceCollider = fixedSurface.AddComponent<BoxCollider>();
+            surfaceCollider.size = new Vector3(10f, 0.1f, 10f);
+            Physics.SyncTransforms();
+            SceneObjectIndex fixedObjects = SceneObjectIndex.CollectFixed(
+                _areaSource,
+                _generatedRoot.transform,
+                _area.WorldBounds,
+                0f);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                fixedObjects: fixedObjects);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(candidate.Position, Vector3.one, Quaternion.identity),
+                context,
+                null,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.OverlapsFixed));
         }
 
         [Test]
