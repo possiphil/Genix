@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Sampling;
@@ -13,6 +14,7 @@ namespace Genix.Placement
     public static class PlacementValidator
     {
         private const int InitialOverlapBufferSize = 64;
+        private const float ContactTolerance = 0.001f;
 
         [ThreadStatic] private static Collider[] _overlapBuffer;
 
@@ -82,7 +84,31 @@ namespace Genix.Placement
             RecordValidationStep(profiler, placementType, ValidationProfileStep.Height, stepStart);
 
             stepStart = StartValidationStep(profiler);
-            if (TryFindTooClosePlannedObject(axisAlignedBounds, context, out relatedObjectName))
+            if (TryFindExclusionRegion(candidateBounds, placementType, context, out relatedObjectName))
+            {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.Exclusion, stepStart);
+                rejectionReason = RejectionReason.InsideExclusionRegion;
+                return false;
+            }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.Exclusion, stepStart);
+
+            if (asset && asset.WallProximityMode != WallProximityMode.AnyDistance)
+            {
+                stepStart = StartValidationStep(profiler);
+                bool wallRelationshipValid = WallProximityRules.TryValidate(
+                    asset,
+                    candidateBounds,
+                    context,
+                    out rejectionReason,
+                    out relatedObjectName);
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.WallRelationship, stepStart);
+
+                if (!wallRelationshipValid)
+                    return false;
+            }
+
+            stepStart = StartValidationStep(profiler);
+            if (TryFindTooClosePlannedObject(axisAlignedBounds, placementType, context, out relatedObjectName))
             {
                 RecordValidationStep(profiler, placementType, ValidationProfileStep.PlannedSpacing, stepStart);
                 rejectionReason = RejectionReason.TooCloseToGenerated;
@@ -126,7 +152,12 @@ namespace Genix.Placement
             }
             RecordValidationStep(profiler, placementType, ValidationProfileStep.GeneratedSceneSpacing, stepStart);
 
-            if (!isWallPlacement && !isInsideSpacePlacement && asset)
+            bool requiresAssetSurfaceValidation =
+                !isInsideSpacePlacement &&
+                asset &&
+                (!isWallPlacement || asset.SurfaceFitMode == SurfaceFitMode.Adaptive);
+
+            if (requiresAssetSurfaceValidation)
             {
                 stepStart = StartValidationStep(profiler);
                 if (!context.Area.ContainsPlacementFootprint(candidate, asset, profiler))
@@ -185,7 +216,7 @@ namespace Genix.Placement
                 return false;
 
             Bounds seedBounds = new(seed.Position, AssetAttemptPlanner.Dimensions(asset));
-            return TryFindTooClosePlannedObject(seedBounds, context, out relatedObjectName);
+            return TryFindTooClosePlannedObject(seedBounds, seed.PlacementType, context, out relatedObjectName);
         }
 
         internal static bool TryRejectByGeneratedSceneSpacing(
@@ -447,6 +478,7 @@ namespace Genix.Placement
 
         private static bool TryFindTooClosePlannedObject(
             Bounds candidateBounds,
+            PlacementType placementType,
             GenerationContext context,
             out string relatedObjectName)
         {
@@ -511,6 +543,29 @@ namespace Genix.Placement
                     continue;
 
                 relatedObjectName = sceneObject.ObjectName;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryFindExclusionRegion(
+            OrientedBounds candidateBounds,
+            PlacementType placementType,
+            GenerationContext context,
+            out string relatedObjectName)
+        {
+            relatedObjectName = string.Empty;
+
+            if (context?.ExclusionRegions == null || context.ExclusionRegions.Count == 0)
+                return false;
+
+            foreach (PlacementExclusionRegion region in context.ExclusionRegions)
+            {
+                if (!region || !region.Intersects(candidateBounds, placementType))
+                    continue;
+
+                relatedObjectName = region.name;
                 return true;
             }
 
