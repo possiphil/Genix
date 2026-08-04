@@ -43,6 +43,7 @@ namespace Genix.Editor.Windows
             _stylePresetOptions = EditorAssets.CreateAssetOptions(_stylePresets);
             _assetPools = EditorAssets.LoadAssetsFromFolder<AssetPool>(ProjectContentPaths.AssetPools, CompareAssetPools);
             _assetPoolOptions = EditorAssets.CreateAssetOptions(_assetPools);
+            RefreshGenerationPresets();
             RefreshTargetAreas();
 
             ValidateSelectedAssets();
@@ -60,6 +61,8 @@ namespace Genix.Editor.Windows
 
             if (_assetPool && !EditorAssets.ContainsAsset(_assetPools, _assetPool))
                 _assetPool = null;
+
+            ValidateSelectedGenerationPreset();
         }
 
         private void AssignDefaultReferencesIfMissing()

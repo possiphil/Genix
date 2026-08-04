@@ -12,11 +12,70 @@ namespace Genix.Editor.Windows
 {
     public sealed partial class GenixEditorWindow
     {
+        private static readonly GUIContent GenerationPresetLabel = new(
+            "Generation Preset",
+            "Reusable generation configuration. Target Area, Profile Run, and Detailed Diagnostics remain scene- or run-specific and are not stored.");
 
         private GenerationPreset _selectedGenerationPreset;
         private GenerationPreset _defaultGenerationPreset;
         private GenerationPreset[] _generationPresets = Array.Empty<GenerationPreset>();
         private string[] _generationPresetOptions = { "Custom" };
+
+        private void DrawGenerationPresetSection()
+        {
+            int selectedIndex = GetGenerationPresetIndex(_selectedGenerationPreset);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUI.BeginChangeCheck();
+                selectedIndex = EditorGUILayout.Popup(
+                    GenerationPresetLabel,
+                    selectedIndex,
+                    _generationPresetOptions);
+
+                if (EditorGUI.EndChangeCheck())
+                    SelectGenerationPreset(selectedIndex);
+
+                EditorGui.DrawEditAssetButton(_selectedGenerationPreset);
+            }
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Space(EditorGUIUtility.labelWidth);
+
+                if (GUILayout.Button(new GUIContent("Save New", "Create a new preset from the current generator settings.")))
+                    SaveGenerationPresetAsNew();
+
+                using (new EditorGUI.DisabledScope(!_selectedGenerationPreset))
+                {
+                    if (GUILayout.Button(new GUIContent("Update", "Replace the selected preset with the current generator settings.")))
+                        UpdateSelectedGenerationPreset();
+
+                    if (GUILayout.Button(new GUIContent("Reload", "Discard local changes and restore the selected preset.")))
+                        ApplyGenerationPreset(_selectedGenerationPreset);
+                }
+            }
+
+            bool isDefault = _selectedGenerationPreset && _selectedGenerationPreset == _defaultGenerationPreset;
+
+            using (new EditorGUI.DisabledScope(!_selectedGenerationPreset))
+            {
+                EditorGUI.BeginChangeCheck();
+                bool useAsDefault = EditorGUILayout.Toggle(
+                    new GUIContent("Default on Startup", "Load this preset when the Genix Generator window is created after a Unity or domain reload."),
+                    isDefault);
+
+                if (EditorGUI.EndChangeCheck())
+                    SetSelectedGenerationPresetAsDefault(useAsDefault);
+            }
+
+            if (_selectedGenerationPreset && !_selectedGenerationPreset.Matches(CaptureGenerationPresetSettings()))
+            {
+                EditorGUILayout.HelpBox(
+                    "Current settings differ from the selected preset. Update the preset to keep the changes, or Reload to discard them.",
+                    MessageType.Info);
+            }
+        }
 
         private void RefreshGenerationPresets()
         {
@@ -30,6 +89,57 @@ namespace Genix.Editor.Windows
                 _generationPresetOptions[i + 1] = _generationPresets[i].name;
 
             _defaultGenerationPreset = GenerationPresetPreferences.GetDefault();
+        }
+
+        private void ValidateSelectedGenerationPreset()
+        {
+            if (_selectedGenerationPreset &&
+                !EditorAssets.ContainsAsset(_generationPresets, _selectedGenerationPreset))
+            {
+                _selectedGenerationPreset = null;
+            }
+
+            if (_defaultGenerationPreset &&
+                !EditorAssets.ContainsAsset(_generationPresets, _defaultGenerationPreset))
+            {
+                GenerationPresetPreferences.ClearDefault();
+                _defaultGenerationPreset = null;
+            }
+        }
+
+        private void LoadDefaultGenerationPreset()
+        {
+            _defaultGenerationPreset = GenerationPresetPreferences.GetDefault();
+
+            if (!_defaultGenerationPreset)
+                return;
+
+            _selectedGenerationPreset = _defaultGenerationPreset;
+            ApplyGenerationPreset(_selectedGenerationPreset);
+        }
+
+        private void SelectGenerationPreset(int selectedIndex)
+        {
+            _selectedGenerationPreset = selectedIndex > 0 && selectedIndex <= _generationPresets.Length
+                ? _generationPresets[selectedIndex - 1]
+                : null;
+
+            if (_selectedGenerationPreset)
+                ApplyGenerationPreset(_selectedGenerationPreset);
+        }
+
+        private int GetGenerationPresetIndex(GenerationPreset preset)
+        {
+            if (!preset)
+                return 0;
+
+            for (int i = 0; i < _generationPresets.Length; i++)
+            {
+                if (_generationPresets[i] == preset)
+                    return i + 1;
+            }
+
+            return 0;
         }
 
         private GenerationPresetSettings CaptureGenerationPresetSettings()
