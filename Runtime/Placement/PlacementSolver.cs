@@ -563,7 +563,7 @@ namespace Genix.Placement
             long stepStart = StartValidationStep(profiler);
             Bounds axisAlignedBounds = new(seed.Position, dimensions);
 
-            if (!FitsTargetHeight(axisAlignedBounds, context.TargetBounds))
+            if (!PlacementValidator.FitsTargetHeight(axisAlignedBounds, context.TargetBounds))
             {
                 validationMilliseconds = StopAndRecordValidationStep(
                     profiler,
@@ -625,10 +625,5 @@ namespace Genix.Placement
             profiler.RecordPlanningStep(step, milliseconds);
         }
 
-        private static bool FitsTargetHeight(Bounds candidateBounds, Bounds targetBounds)
-        {
-            return candidateBounds.min.y >= targetBounds.min.y &&
-                   candidateBounds.max.y <= targetBounds.max.y;
-        }
     }
 }
