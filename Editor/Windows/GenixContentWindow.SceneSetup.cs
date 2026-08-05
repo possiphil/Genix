@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Core;
 using Genix.Editor.SceneConfiguration;
 using Genix.Extensions;
 using UnityEditor;
@@ -47,6 +48,87 @@ namespace Genix.Editor.Windows
             EditorGUI.LabelField(columns.Tags, "Collider-free", EditorStyles.centeredGreyMiniLabel);
             EditorGUI.LabelField(columns.Capacity, "-", EditorStyles.centeredGreyMiniLabel);
             EditorGUI.LabelField(columns.Forward, "-", EditorStyles.centeredGreyMiniLabel);
+        }
+
+        private static bool HasSceneSetupIssue(
+            SceneSetupObjectEntry entry,
+            LayerMask configuredLayers) =>
+            GetSceneSetupStatus(entry, configuredLayers, out _) != "Ready";
+
+        private static string GetSceneSetupStatus(
+            SceneSetupObjectEntry entry,
+            LayerMask configuredLayers,
+            out MessageType messageType)
+        {
+            messageType = MessageType.None;
+
+            if (!entry.GameObject.activeInHierarchy)
+            {
+                messageType = MessageType.Warning;
+                return "Inactive";
+            }
+
+            if (entry.Type == SceneSetupObjectType.ExclusionRegion)
+            {
+                if (!entry.ExclusionRegion || !entry.ExclusionRegion.enabled)
+                {
+                    messageType = MessageType.Warning;
+                    return "Disabled";
+                }
+
+                if (entry.ExclusionRegion.AffectedTargets == PlacementTarget.None)
+                {
+                    messageType = MessageType.Warning;
+                    return "No affected targets";
+                }
+
+                return "Ready";
+            }
+
+            if (!entry.SurfaceCollider)
+            {
+                messageType = MessageType.Warning;
+                return "No collider";
+            }
+
+            if (!entry.SurfaceCollider.enabled)
+            {
+                messageType = MessageType.Warning;
+                return "Collider disabled";
+            }
+
+            if ((configuredLayers.value & (1 << entry.GameObject.layer)) == 0)
+            {
+                messageType = MessageType.Warning;
+                return "Layer not sampled";
+            }
+
+            if (!entry.SurfaceDescriptor)
+            {
+                messageType = MessageType.Info;
+                return "No semantic descriptor";
+            }
+
+            if (entry.SurfaceDescriptor.LimitCapacity && entry.SurfaceDescriptor.MaxCapacity == 0)
+            {
+                messageType = MessageType.Warning;
+                return "Capacity blocks placement";
+            }
+
+            return "Ready";
+        }
+
+        private static GUIContent GetSceneSetupStatusContent(string status, MessageType messageType)
+        {
+            string iconName = messageType switch
+            {
+                MessageType.Warning => "console.warnicon.sml",
+                MessageType.Error => "console.erroricon.sml",
+                MessageType.Info => "console.infoicon.sml",
+                _ => "TestPassed"
+            };
+            GUIContent icon = EditorGUIUtility.IconContent(iconName);
+            return new GUIContent(string.Empty, icon.image, status);
         }
 
         private void MarkSceneObjectChanged(Component component)

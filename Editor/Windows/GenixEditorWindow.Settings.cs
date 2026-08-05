@@ -145,6 +145,17 @@ namespace Genix.Editor.Windows
             return mask;
         }
 
+        /// <summary>Returns the union of the currently configured floor, wall, and ceiling surface layers.</summary>
+        internal static LayerMask GetConfiguredSurfaceLayerMask()
+        {
+            LayerMask fallback = ResolveDefaultSurfaceMask();
+            LayerMask combined = default;
+            combined.value = LoadSurfaceMask(FloorSurfaceMaskKey, fallback).value |
+                             LoadSurfaceMask(WallSurfaceMaskKey, fallback).value |
+                             LoadSurfaceMask(CeilingSurfaceMaskKey, fallback).value;
+            return combined;
+        }
+
         private void LoadSurfaceClassificationSettings()
         {
             if (_surfaceClassificationSettingsLoaded)
