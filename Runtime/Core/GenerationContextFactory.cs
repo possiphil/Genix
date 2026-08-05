@@ -39,6 +39,18 @@ namespace Genix.Core
             return Create(request, generatedParent, assets, collectTiming: true);
         }
 
+        /// <summary>
+        /// Builds the same generation context without internal timing probes. Use this only when an external
+        /// benchmark timer owns the complete measurement boundary.
+        /// </summary>
+        public static GenerationContext CreateUninstrumented(
+            GenerationRequest request,
+            Transform generatedParent,
+            IReadOnlyList<AssetDefinition> assets)
+        {
+            return Create(request, generatedParent, assets, collectTiming: false);
+        }
+
         private static GenerationContext Create(
             GenerationRequest request,
             Transform generatedParent,
