@@ -69,6 +69,122 @@ namespace Genix.Tests.SpaceFoundation
             Assert.That(Vector3.Distance(plan.RequestedCenter, plan.ActualCenter), Is.LessThanOrEqualTo(3f * 0.8661f));
         }
 
+        [Test]
+        public void StackedGridCreatesOneSharedSeparatorAndTwoAnchors()
+        {
+            SfsAuthoringRequest request = CreateRequest(SfsAuthoringLayoutType.LocationGrid);
+            request.GridCounts = new Vector3Int(1, 2, 1);
+            request.UniformRoomCells = new Vector3Int(4, 3, 5);
+            request.SeparatorCells = Vector3Int.one;
+
+            bool created = SfsAuthoringPlanner.TryCreate(request, 1f, out SfsAuthoringPlan plan, out string error);
+
+            Assert.That(created, Is.True, error);
+            Assert.That(plan.LocationCount, Is.EqualTo(2));
+            Assert.That(plan.Anchors, Has.Count.EqualTo(2));
+            Assert.That(plan.Delimiters, Has.Count.EqualTo(7));
+            Assert.That(plan.ActualSize, Is.EqualTo(new Vector3(4f, 7f, 5f)));
+            Assert.That(plan.Delimiters.Count(value => value.Name.StartsWith("Separator Y")), Is.EqualTo(1));
+            Assert.That(plan.Anchors[1].Cell.y, Is.GreaterThan(plan.Anchors[0].Cell.y));
+        }
+
+        [Test]
+        public void LargeGridUsesSharedAxisSlabsInsteadOfPerRoomWalls()
+        {
+            SfsAuthoringRequest request = CreateRequest(SfsAuthoringLayoutType.LocationGrid);
+            request.GridCounts = new Vector3Int(3, 4, 6);
+            request.UniformRoomCells = new Vector3Int(2, 3, 4);
+            request.SeparatorCells = Vector3Int.one;
+
+            bool created = SfsAuthoringPlanner.TryCreate(request, 1f, out SfsAuthoringPlan plan, out string error);
+
+            Assert.That(created, Is.True, error);
+            Assert.That(plan.LocationCount, Is.EqualTo(72));
+            Assert.That(plan.Delimiters, Has.Count.EqualTo(6 + 2 + 3 + 5));
+            Assert.That(plan.Anchors, Has.Count.EqualTo(72));
+            Assert.That(plan.ActualSize, Is.EqualTo(new Vector3(8f, 15f, 29f)));
+        }
+
+        [Test]
+        public void PerAxisGridSizesPreserveAlignedRowsColumnsAndLevels()
+        {
+            SfsAuthoringRequest request = CreateRequest(SfsAuthoringLayoutType.LocationGrid);
+            request.GridCounts = new Vector3Int(3, 2, 2);
+            request.UsePerAxisRoomSizes = true;
+            Set(request.XRoomCells, 2, 3, 4);
+            Set(request.YRoomCells, 5, 7);
+            Set(request.ZRoomCells, 6, 8);
+            request.SeparatorCells = new Vector3Int(1, 2, 3);
+
+            bool created = SfsAuthoringPlanner.TryCreate(request, 1f, out SfsAuthoringPlan plan, out string error);
+
+            Assert.That(created, Is.True, error);
+            Assert.That(plan.LocationCount, Is.EqualTo(12));
+            Assert.That(plan.ActualSize, Is.EqualTo(new Vector3(11f, 14f, 17f)));
+            Assert.That(plan.InteriorVolumes.Select(value => value.Size.x).Distinct(), Is.EquivalentTo(new[] { 2, 3, 4 }));
+            Assert.That(plan.InteriorVolumes.Select(value => value.Size.y).Distinct(), Is.EquivalentTo(new[] { 5, 7 }));
+            Assert.That(plan.InteriorVolumes.Select(value => value.Size.z).Distinct(), Is.EquivalentTo(new[] { 6, 8 }));
+        }
+
+        [Test]
+        public void GridInteriorNeverOccupiesDelimiterCells()
+        {
+            SfsAuthoringRequest request = CreateRequest(SfsAuthoringLayoutType.LocationGrid);
+            request.GridCounts = new Vector3Int(2, 2, 2);
+            request.UniformRoomCells = new Vector3Int(3, 3, 3);
+            request.SeparatorCells = Vector3Int.one;
+
+            SfsAuthoringPlanner.TryCreate(request, 1f, out SfsAuthoringPlan plan, out string error);
+
+            Assert.That(plan, Is.Not.Null, error);
+            foreach (SfsAuthoringCellVolume interior in plan.InteriorVolumes)
+            foreach (SfsAuthoringCellVolume delimiter in plan.Delimiters)
+                Assert.That(VolumesOverlap(interior, delimiter), Is.False, $"{interior.Name} overlaps {delimiter.Name}");
+        }
+
+        [Test]
+        public void AdjacentGridMatchesSfsVoxelOverlapContract()
+        {
+            SpaceFoundationSystem.SpaceFoundation foundation = CreateFoundation(2f);
+            SfsAuthoringRequest request = CreateRequest(SfsAuthoringLayoutType.LocationGrid);
+            request.Center = Vector3.one * 100000f;
+            request.GridCounts = new Vector3Int(2, 1, 1);
+            request.UniformRoomCells = new Vector3Int(2, 2, 2);
+            request.SeparatorCells = Vector3Int.one;
+            SfsAuthoringPlanner.TryCreate(request, foundation.voxelSize, out SfsAuthoringPlan plan, out _);
+            GameObject root = SfsAuthoringSceneBuilder.CreateLayout(plan, foundation, out string error);
+            _objects.Add(root);
+            Physics.SyncTransforms();
+
+            int layer = LayerMask.NameToLayer(SfsAuthoringSceneBuilder.DelimiterLayerName);
+            int mask = 1 << layer;
+            Vector3 halfVoxel = Vector3.one * (foundation.voxelSize * 0.5f);
+            Collider[] buffer = new Collider[32];
+
+            Assert.That(root, Is.Not.Null, error);
+            foreach (Vector3Int cell in EnumerateCells(plan.InteriorVolumes))
+            {
+                int hits = Physics.OverlapBoxNonAlloc(
+                    (Vector3)cell * foundation.voxelSize,
+                    halfVoxel,
+                    buffer,
+                    Quaternion.identity,
+                    mask);
+                Assert.That(hits, Is.Zero, $"Free cell {cell} was classified as a delimiter cell.");
+            }
+
+            foreach (Vector3Int cell in EnumerateCells(plan.Delimiters))
+            {
+                int hits = Physics.OverlapBoxNonAlloc(
+                    (Vector3)cell * foundation.voxelSize,
+                    halfVoxel,
+                    buffer,
+                    Quaternion.identity,
+                    mask);
+                Assert.That(hits, Is.GreaterThan(0), $"Planned delimiter cell {cell} was not blocked.");
+            }
+        }
+
         private SpaceFoundationSystem.SpaceFoundation CreateFoundation(float voxelSize)
         {
             GameObject gameObject = new("SFS Authoring Test Foundation");
