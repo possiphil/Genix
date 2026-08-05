@@ -6,6 +6,7 @@ using Genix.Core;
 using Genix.Diagnostics;
 using Genix.SpaceFoundation.Editor;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using SfsAnchor = SpaceFoundationSystem.Anchor;
 using SfsFoundation = SpaceFoundationSystem.SpaceFoundation;
@@ -158,6 +159,69 @@ namespace Genix.Tests.SpaceFoundation
                 new Dictionary<Vector3Int, string> { [Vector3Int.zero] = "other" });
 
             Assert.That(first, Is.Not.EqualTo(second));
+        }
+
+        [Test]
+        public void FoundationCacheIdentityUsesPersistentUnityObjectIdentity()
+        {
+            string prefabPath = $"Assets/GenixSfsCacheIdentityTest_{System.Guid.NewGuid():N}.prefab";
+
+            try
+            {
+                GameObject source = CreateGameObject("Persistent SFS Foundation");
+                source.AddComponent<SfsFoundation>().assetName = "Identity Test";
+
+                GameObject prefab = PrefabUtility.SaveAsPrefabAsset(source, prefabPath);
+                SfsFoundation firstFoundation = prefab.GetComponent<SfsFoundation>();
+                string first = PersistentSubspaceCacheKey
+                    .CreateLiveSnapshot(firstFoundation, "a0")
+                    .ToStableString();
+
+                AssetDatabase.ImportAsset(prefabPath, ImportAssetOptions.ForceUpdate);
+                SfsFoundationUtility.ClearCacheIdentitiesForTests();
+                GameObject reloadedPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+                string reloaded = PersistentSubspaceCacheKey
+                    .CreateLiveSnapshot(reloadedPrefab.GetComponent<SfsFoundation>(), "a0")
+                    .ToStableString();
+
+                Assert.That(first, Does.StartWith("global:"));
+                Assert.That(reloaded, Is.EqualTo(first));
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(prefabPath);
+            }
+        }
+
+        [Test]
+        public void PersistentCacheAssetsHaveMonoScriptsAndReloadAsConcreteTypes()
+        {
+            string suffix = System.Guid.NewGuid().ToString("N");
+            string subspacePath = $"Assets/GenixSubspaceCacheAssetTest_{suffix}.asset";
+            string areaPath = $"Assets/GenixAreaCacheAssetTest_{suffix}.asset";
+
+            try
+            {
+                SfsSubspaceCacheAsset subspace = ScriptableObject.CreateInstance<SfsSubspaceCacheAsset>();
+                SfsAreaCacheAsset area = ScriptableObject.CreateInstance<SfsAreaCacheAsset>();
+
+                Assert.That(MonoScript.FromScriptableObject(subspace), Is.Not.Null);
+                Assert.That(MonoScript.FromScriptableObject(area), Is.Not.Null);
+
+                AssetDatabase.CreateAsset(subspace, subspacePath);
+                AssetDatabase.CreateAsset(area, areaPath);
+                AssetDatabase.SaveAssets();
+                AssetDatabase.ImportAsset(subspacePath, ImportAssetOptions.ForceUpdate);
+                AssetDatabase.ImportAsset(areaPath, ImportAssetOptions.ForceUpdate);
+
+                Assert.That(AssetDatabase.LoadAssetAtPath<SfsSubspaceCacheAsset>(subspacePath), Is.Not.Null);
+                Assert.That(AssetDatabase.LoadAssetAtPath<SfsAreaCacheAsset>(areaPath), Is.Not.Null);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(subspacePath);
+                AssetDatabase.DeleteAsset(areaPath);
+            }
         }
 
         [Test]
