@@ -612,6 +612,28 @@ namespace Genix.Editor.Windows
             Repaint();
         }
 
+        private void DrawSelectedSceneSetupValidation()
+        {
+            EnsureSceneSetupEntries();
+            SceneSetupObjectEntry entry = _sceneSetupEntries.FirstOrDefault(candidate =>
+                candidate.DetailTarget == _selectedSceneSetupObject);
+
+            if (entry == null)
+                return;
+
+            string status = GetSceneSetupStatus(
+                entry,
+                GenixEditorWindow.GetConfiguredSurfaceLayerMask(),
+                out MessageType messageType);
+            EditorGUILayout.LabelField("Validation", EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox(
+                status == "Ready"
+                    ? "Ready. This object is active and its current Genix configuration is effective."
+                    : status,
+                messageType == MessageType.None ? MessageType.Info : messageType);
+            EditorGUILayout.Space(4f);
+        }
+
         private void EnsureSceneSetupEntries()
         {
             if (!_sceneSetupDirty)
