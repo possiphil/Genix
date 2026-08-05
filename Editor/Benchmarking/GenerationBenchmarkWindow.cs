@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Genix.Editor.TargetAreas;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -44,6 +45,33 @@ namespace Genix.Editor.Benchmarking
         private void OnDisable()
         {
             GenerationBenchmarkRunner.Changed -= Repaint;
+        }
+
+        private void OnGUI()
+        {
+            DrawToolbar();
+            EditorGUILayout.Space(4f);
+
+            if (!_suite)
+            {
+                EditorGUILayout.HelpBox(
+                    "Create or select a Benchmark Suite. A suite stores explicit scenes, targets, generation settings, object counts, and deterministic seeds.",
+                    MessageType.Info);
+                return;
+            }
+
+            EnsureSerializedSuite();
+            DrawRunPanel();
+            EditorGUILayout.Space(5f);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                DrawScenarioList();
+                DrawScenarioDetails();
+            }
+
+            DrawResults();
+            _serializedSuite.ApplyModifiedProperties();
         }
 
         private void DrawToolbar()
@@ -161,6 +189,156 @@ namespace Genix.Editor.Benchmarking
                     _serializedSuite.FindProperty("seeds"),
                     new GUIContent("Deterministic Seeds"),
                     true);
+            }
+        }
+
+        private void DrawScenarioList()
+        {
+            SerializedProperty scenarios = _serializedSuite.FindProperty("scenarios");
+
+            using (new EditorGUILayout.VerticalScope(GUILayout.Width(ScenarioListWidth)))
+            {
+                EditorGUILayout.LabelField("Scenarios", EditorStyles.boldLabel);
+                _scenarioScroll = EditorGUILayout.BeginScrollView(_scenarioScroll, EditorStyles.helpBox);
+
+                for (int i = 0; i < scenarios.arraySize; i++)
+                {
+                    SerializedProperty scenario = scenarios.GetArrayElementAtIndex(i);
+                    string name = scenario.FindPropertyRelative("displayName").stringValue;
+                    bool enabled = scenario.FindPropertyRelative("enabled").boolValue;
+                    GUIStyle style = i == _selectedScenario ? EditorStyles.miniButtonMid : EditorStyles.miniButton;
+                    string label = $"{(enabled ? "[x]" : "[ ]")} {name}";
+
+                    if (GUILayout.Button(label, style, GUILayout.Height(24f)))
+                        _selectedScenario = i;
+                }
+
+                EditorGUILayout.EndScrollView();
+
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    using (new EditorGUI.DisabledScope(GenerationBenchmarkRunner.IsRunning))
+                    {
+                        if (GUILayout.Button("+"))
+                        {
+                            _serializedSuite.ApplyModifiedProperties();
+                            Undo.RecordObject(_suite, "Added Benchmark Scenario");
+                            _suite.AddScenario("Benchmark Scenario", null);
+                            EditorUtility.SetDirty(_suite);
+                            _selectedScenario = _suite.Scenarios.Count - 1;
+                            EnsureSerializedSuite(force: true);
+                        }
+
+                        using (new EditorGUI.DisabledScope(scenarios.arraySize == 0))
+                        {
+                            if (GUILayout.Button("-"))
+                            {
+                                _serializedSuite.ApplyModifiedProperties();
+                                Undo.RecordObject(_suite, "Removed Benchmark Scenario");
+                                _suite.RemoveScenarioAt(_selectedScenario);
+                                EditorUtility.SetDirty(_suite);
+                                _selectedScenario = Mathf.Clamp(_selectedScenario, 0, Mathf.Max(0, _suite.Scenarios.Count - 1));
+                                EnsureSerializedSuite(force: true);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private void DrawScenarioDetails()
+        {
+            SerializedProperty scenarios = _serializedSuite.FindProperty("scenarios");
+
+            using (new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
+            {
+                EditorGUILayout.LabelField("Configuration", EditorStyles.boldLabel);
+                _detailsScroll = EditorGUILayout.BeginScrollView(_detailsScroll, EditorStyles.helpBox);
+
+                if (scenarios.arraySize == 0)
+                {
+                    EditorGUILayout.HelpBox("Add a scenario or import the evaluation scenes.", MessageType.Info);
+                    EditorGUILayout.EndScrollView();
+                    return;
+                }
+
+                _selectedScenario = Mathf.Clamp(_selectedScenario, 0, scenarios.arraySize - 1);
+                SerializedProperty scenario = scenarios.GetArrayElementAtIndex(_selectedScenario);
+
+                using (new EditorGUI.DisabledScope(GenerationBenchmarkRunner.IsRunning))
+                {
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("enabled"));
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("displayName"), new GUIContent("Name"));
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("scene"));
+                    DrawTargetFields(scenario);
+                    EditorGUILayout.Space(4f);
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("assetPool"));
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("stylePreset"));
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("placementTargets"));
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("targetDistributionMode"));
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("targetDistributionWeights"), true);
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("areaBuildSettings"), true);
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("relativePlacement"), true);
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("bestEffort"));
+                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("objectCounts"), true);
+                }
+
+                EditorGUILayout.EndScrollView();
+            }
+        }
+
+        private void DrawTargetFields(SerializedProperty scenario)
+        {
+            SerializedProperty sceneProperty = scenario.FindPropertyRelative("scene");
+            SerializedProperty providerProperty = scenario.FindPropertyRelative("areaProviderId");
+            SerializedProperty targetProperty = scenario.FindPropertyRelative("targetId");
+            IReadOnlyList<IBenchmarkAreaResolver> resolvers = BenchmarkAreaResolverRegistry.CreateResolvers();
+            string[] providerNames = resolvers.Select(resolver => resolver.DisplayName).ToArray();
+            int providerIndex = Mathf.Max(0, resolvers.ToList().FindIndex(resolver => resolver.ProviderId == providerProperty.stringValue));
+
+            if (providerNames.Length > 0)
+            {
+                int newIndex = EditorGUILayout.Popup(
+                    new GUIContent("Area Provider", "Spatial integration used to resolve the target after each scene switch."),
+                    providerIndex,
+                    providerNames);
+                providerProperty.stringValue = resolvers[Mathf.Clamp(newIndex, 0, resolvers.Count - 1)].ProviderId;
+            }
+            else
+            {
+                EditorGUILayout.HelpBox("No benchmark target provider is installed.", MessageType.Error);
+            }
+
+            SceneAsset sceneAsset = sceneProperty.objectReferenceValue as SceneAsset;
+            string scenePath = sceneAsset ? AssetDatabase.GetAssetPath(sceneAsset) : string.Empty;
+            Scene activeScene = SceneManager.GetActiveScene();
+
+            if (sceneAsset && string.Equals(activeScene.path, scenePath, StringComparison.Ordinal))
+            {
+                IBenchmarkAreaResolver resolver = resolvers.FirstOrDefault(item => item.ProviderId == providerProperty.stringValue);
+                IReadOnlyList<BenchmarkAreaTarget> targets = resolver?.FindTargets(activeScene) ?? Array.Empty<BenchmarkAreaTarget>();
+
+                if (targets.Count > 0)
+                {
+                    int targetIndex = Mathf.Max(0, targets.ToList().FindIndex(target => target.Id == targetProperty.stringValue));
+                    int newTargetIndex = EditorGUILayout.Popup(
+                        new GUIContent("Target Area", "Stable scene target resolved for every automated run."),
+                        targetIndex,
+                        targets.Select(target => target.DisplayName).ToArray());
+                    targetProperty.stringValue = targets[Mathf.Clamp(newTargetIndex, 0, targets.Count - 1)].Id;
+                    return;
+                }
+            }
+
+            EditorGUILayout.PropertyField(targetProperty, new GUIContent("Target ID"));
+
+            using (new EditorGUI.DisabledScope(!sceneAsset))
+            {
+                if (GUILayout.Button("Open Scene to Select Target", GUILayout.Width(190f)) &&
+                    EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                {
+                    EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+                }
             }
         }
 
