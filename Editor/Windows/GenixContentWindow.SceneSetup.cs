@@ -4,6 +4,7 @@ using System.Linq;
 using Genix.Core;
 using Genix.Editor.SceneConfiguration;
 using Genix.Extensions;
+using Genix.Placement;
 using Genix.Semantics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -228,6 +229,50 @@ namespace Genix.Editor.Windows
             Undo.RecordObject(descriptor, "Change Surface Capacity");
             descriptor.SetCapacity(limited, capacity);
             MarkSceneObjectChanged(descriptor);
+        }
+
+        private void SetSceneObjectLayer(GameObject gameObject, int layer)
+        {
+            Undo.RecordObject(gameObject, "Change Placement Surface Layer");
+            gameObject.layer = layer;
+            EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            PlacementSolver.ClearCandidateCache();
+            MarkSceneSetupDirty();
+        }
+
+        private void AddSurfaceDescriptor(GameObject gameObject)
+        {
+            if (!gameObject || gameObject.GetComponentInParent<PlacementSurfaceDescriptor>())
+                return;
+
+            PlacementSurfaceDescriptor descriptor = Undo.AddComponent<PlacementSurfaceDescriptor>(gameObject);
+            EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            _selectedSceneSetupObject = descriptor;
+            MarkSceneSetupDirty();
+        }
+
+        private void AddMissingSurfaceDescriptors(IEnumerable<SceneSetupObjectEntry> entries)
+        {
+            Undo.IncrementCurrentGroup();
+            int undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("Add Placement Surface Descriptors");
+
+            foreach (SceneSetupObjectEntry entry in entries)
+            {
+                if (entry.Type != SceneSetupObjectType.Surface ||
+                    !entry.SurfaceCollider ||
+                    entry.SurfaceDescriptor ||
+                    entry.GameObject.GetComponentInParent<PlacementSurfaceDescriptor>())
+                {
+                    continue;
+                }
+
+                Undo.AddComponent<PlacementSurfaceDescriptor>(entry.GameObject);
+                EditorSceneManager.MarkSceneDirty(entry.GameObject.scene);
+            }
+
+            Undo.CollapseUndoOperations(undoGroup);
+            MarkSceneSetupDirty();
         }
 
         private static void SelectVisibleSceneObjects(IEnumerable<SceneSetupObjectEntry> entries)
