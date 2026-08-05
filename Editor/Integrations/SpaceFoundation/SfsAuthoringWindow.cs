@@ -53,6 +53,70 @@ namespace Genix.SpaceFoundation.Editor
             window.Show();
         }
 
+        private void DrawCenterFields()
+        {
+            _centerMode = (SfsAuthoringCenterMode)EditorGUILayout.EnumPopup(
+                new GUIContent("Center Source", "Manual position, current Scene view pivot, or bounds of the selected objects."),
+                _centerMode);
+
+            if (_centerMode == SfsAuthoringCenterMode.Manual)
+            {
+                _manualCenter = EditorGUILayout.Vector3Field("Center", _manualCenter);
+            }
+            else
+            {
+                using (new EditorGUI.DisabledScope(true))
+                    EditorGUILayout.Vector3Field("Resolved Center", ResolveCenter());
+            }
+        }
+
+        private void DrawBoundedFields()
+        {
+            _sizeMode = (SfsAuthoringSizeMode)EditorGUILayout.EnumPopup(
+                new GUIContent("Size Input", "World units round up to full cells; voxel counts specify exact free cells; Fit Selection uses selected geometry bounds."),
+                _sizeMode);
+
+            if (_sizeMode == SfsAuthoringSizeMode.WorldUnits)
+                _worldSize = EditorGUILayout.Vector3Field("Requested Size", _worldSize);
+            else if (_sizeMode == SfsAuthoringSizeMode.VoxelCounts)
+                _voxelCounts = EditorGUILayout.Vector3IntField("Free Voxel Cells", _voxelCounts);
+            else
+                DrawSelectionBoundsStatus();
+        }
+
+        private void DrawGridFields()
+        {
+            _gridCounts = EditorGUILayout.Vector3IntField(
+                new GUIContent("Grid Counts", "Number of locations on X, Y, and Z. For example, 1 x 2 x 1 creates two stacked locations."),
+                _gridCounts);
+            _separatorCells = EditorGUILayout.Vector3IntField(
+                new GUIContent("Separator Cells", "Blocked voxel bands between neighbouring locations. One cell is the safe default."),
+                _separatorCells);
+            _usePerAxisRoomSizes = EditorGUILayout.Toggle(
+                new GUIContent("Per-Axis Sizes", "Use a separate cell count for each X column, Y level, and Z row."),
+                _usePerAxisRoomSizes);
+
+            if (!_usePerAxisRoomSizes)
+            {
+                _sizeMode = (SfsAuthoringSizeMode)EditorGUILayout.EnumPopup(
+                    new GUIContent("Room Size Input", "Uniform room size in world units or exact voxel counts."),
+                    _sizeMode == SfsAuthoringSizeMode.FitSelection ? SfsAuthoringSizeMode.WorldUnits : _sizeMode);
+                if (_sizeMode == SfsAuthoringSizeMode.WorldUnits)
+                    _worldSize = EditorGUILayout.Vector3Field("Room Size", _worldSize);
+                else
+                    _voxelCounts = EditorGUILayout.Vector3IntField("Room Voxel Cells", _voxelCounts);
+            }
+            else
+            {
+                EditorGUILayout.HelpBox(
+                    "Per-axis sizes keep every row and column aligned. Values are exact free voxel counts.",
+                    MessageType.Info);
+                DrawAxisList("X Column Cells", _xRoomCells, _gridCounts.x);
+                DrawAxisList("Y Level Cells", _yRoomCells, _gridCounts.y);
+                DrawAxisList("Z Row Cells", _zRoomCells, _gridCounts.z);
+            }
+        }
+
         private void DrawFootprintFields()
         {
             _footprintTemplate = (SfsFootprintTemplate)EditorGUILayout.EnumPopup(
@@ -108,6 +172,20 @@ namespace Genix.SpaceFoundation.Editor
 
             if (_footprintDimensions.x > 16 || _footprintDimensions.y > 16)
                 EditorGUILayout.HelpBox("The editor displays the first 16 x 16 modules; the planner supports up to 64 x 64.", MessageType.Info);
+        }
+
+        private static void DrawAxisList(string label, IList<int> values, int count)
+        {
+            count = Mathf.Max(1, count);
+            EditorGUILayout.LabelField(label, EditorStyles.miniBoldLabel);
+            for (int i = 0; i < count; i++)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Space(16f);
+                    values[i] = EditorGUILayout.IntField($"{i + 1}", values[i]);
+                }
+            }
         }
 
         private void DrawSelectionBoundsStatus()
@@ -221,6 +299,24 @@ namespace Genix.SpaceFoundation.Editor
             {
                 result.Encapsulate(value);
             }
+        }
+
+        private static void ResizeList(List<int> values, int count, int fallback)
+        {
+            count = Mathf.Max(1, count);
+            while (values.Count < count)
+                values.Add(Mathf.Max(1, values.Count > 0 ? values[^1] : fallback));
+            while (values.Count > count)
+                values.RemoveAt(values.Count - 1);
+            for (int i = 0; i < values.Count; i++)
+                values[i] = Mathf.Max(1, values[i]);
+        }
+
+        private static void CopyList(IReadOnlyList<int> source, List<int> target)
+        {
+            target.Clear();
+            for (int i = 0; i < source.Count; i++)
+                target.Add(source[i]);
         }
 
         private void AddCustomCell(Vector2Int cell)
