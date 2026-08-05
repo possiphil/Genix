@@ -42,6 +42,104 @@ namespace Genix.SpaceFoundation.Editor
             return foundation;
         }
 
+        public static GameObject CreateLayout(
+            SfsAuthoringPlan plan,
+            SpaceFoundationSystem.SpaceFoundation foundation,
+            out string error)
+        {
+            if (plan == null)
+            {
+                error = "No valid SFS authoring plan is available.";
+                return null;
+            }
+
+            if (!foundation)
+            {
+                error = "Select or create a Space Foundation before creating a layout.";
+                return null;
+            }
+
+            if (!EnsureLayer(DelimiterLayerName, out int delimiterLayer, out error))
+                return null;
+
+            ConfigureFoundationLayerMask(foundation, out _);
+
+            int undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName($"Create {plan.Name}");
+
+            GameObject root = new(plan.Name);
+            Undo.RegisterCreatedObjectUndo(root, $"Create {plan.Name}");
+            root.transform.position = plan.ActualCenter;
+            GameObject delimiterRoot = CreateChild("Delimiters", root.transform);
+            GameObject anchorRoot = CreateChild("Anchors", root.transform);
+
+            foreach (SfsAuthoringCellVolume delimiterPlan in plan.Delimiters)
+                CreateDelimiter(delimiterPlan, plan.VoxelSize, delimiterLayer, delimiterRoot.transform);
+
+            foreach (SfsAuthoringAnchorPlan anchorPlan in plan.Anchors)
+                CreateAnchor(anchorPlan, plan.VoxelSize, foundation, anchorRoot.transform);
+
+            Selection.activeGameObject = root;
+            EditorGUIUtility.PingObject(root);
+            Undo.CollapseUndoOperations(undoGroup);
+            error = string.Empty;
+            return root;
+        }
+
+        public static Anchor CreateAnchor(
+            Vector3 position,
+            SpaceFoundationSystem.SpaceFoundation foundation,
+            float range,
+            Transform parent = null,
+            string name = "SFS Anchor")
+        {
+            GameObject gameObject = new(name);
+            Undo.RegisterCreatedObjectUndo(gameObject, "Create SFS Anchor");
+            gameObject.transform.position = position;
+            parent = SanitizeAuthoringParent(parent);
+            if (parent)
+                gameObject.transform.SetParent(parent, true);
+
+            Anchor anchor = Undo.AddComponent<Anchor>(gameObject);
+            anchor.correspondingSpaceFoundation = foundation;
+            SetAnchorRange(anchor, range);
+            EditorUtility.SetDirty(anchor);
+            Selection.activeGameObject = gameObject;
+            return anchor;
+        }
+
+        public static Delimiter CreateBoxDelimiter(
+            Vector3 center,
+            Vector3 size,
+            SpaceFoundationSystem.SpaceFoundation foundation,
+            Transform parent = null,
+            string name = "SFS Box Delimiter")
+        {
+            if (!EnsureLayer(DelimiterLayerName, out int layer, out string error))
+            {
+                Debug.LogError(error);
+                return null;
+            }
+
+            ConfigureFoundationLayerMask(foundation, out _);
+            GameObject gameObject = new(name);
+            Undo.RegisterCreatedObjectUndo(gameObject, "Create SFS Box Delimiter");
+            gameObject.layer = layer;
+            gameObject.transform.position = center;
+            parent = SanitizeAuthoringParent(parent);
+            if (parent)
+                gameObject.transform.SetParent(parent, true);
+
+            BoxCollider collider = Undo.AddComponent<BoxCollider>(gameObject);
+            collider.size = new Vector3(
+                Mathf.Max(0.001f, size.x),
+                Mathf.Max(0.001f, size.y),
+                Mathf.Max(0.001f, size.z));
+            Delimiter delimiter = Undo.AddComponent<Delimiter>(gameObject);
+            Selection.activeGameObject = gameObject;
+            return delimiter;
+        }
+
         public static bool ConfigureFoundationLayerMask(
             SpaceFoundationSystem.SpaceFoundation foundation,
             out string error)
@@ -106,6 +204,73 @@ namespace Genix.SpaceFoundation.Editor
         {
             if (!EditorApplication.ExecuteMenuItem("SFS/Compute Graph"))
                 Debug.LogError("The SFS Compute Graph command is unavailable.");
+        }
+
+        private static GameObject CreateChild(string name, Transform parent)
+        {
+            GameObject child = new(name);
+            Undo.RegisterCreatedObjectUndo(child, $"Create {name}");
+            child.transform.SetParent(parent, false);
+            return child;
+        }
+
+        private static void CreateDelimiter(
+            SfsAuthoringCellVolume plan,
+            float voxelSize,
+            int layer,
+            Transform parent)
+        {
+            Bounds bounds = plan.ToWorldBounds(voxelSize);
+            float clearance = Mathf.Max(0.0001f, voxelSize * 0.08f);
+
+            GameObject gameObject = new(plan.Name);
+            Undo.RegisterCreatedObjectUndo(gameObject, $"Create {plan.Name}");
+            gameObject.layer = layer;
+            gameObject.transform.SetParent(parent, false);
+            gameObject.transform.position = bounds.center;
+
+            BoxCollider collider = Undo.AddComponent<BoxCollider>(gameObject);
+            collider.size = new Vector3(
+                Mathf.Max(0.001f, bounds.size.x - clearance),
+                Mathf.Max(0.001f, bounds.size.y - clearance),
+                Mathf.Max(0.001f, bounds.size.z - clearance));
+            Undo.AddComponent<Delimiter>(gameObject);
+        }
+
+        private static void CreateAnchor(
+            SfsAuthoringAnchorPlan plan,
+            float voxelSize,
+            SpaceFoundationSystem.SpaceFoundation foundation,
+            Transform parent)
+        {
+            GameObject gameObject = new(plan.Name);
+            Undo.RegisterCreatedObjectUndo(gameObject, $"Create {plan.Name}");
+            gameObject.transform.SetParent(parent, false);
+            gameObject.transform.position = plan.ToWorldPosition(voxelSize);
+            Anchor anchor = Undo.AddComponent<Anchor>(gameObject);
+            anchor.correspondingSpaceFoundation = foundation;
+            SetAnchorRange(anchor, plan.Range);
+            EditorUtility.SetDirty(anchor);
+        }
+
+        private static void SetAnchorRange(Anchor anchor, float range)
+        {
+            SerializedObject serializedAnchor = new(anchor);
+            SerializedProperty maxDistance = serializedAnchor.FindProperty("maxAnchorDistance");
+            if (maxDistance != null)
+            {
+                maxDistance.floatValue = Mathf.Max(0.01f, range);
+                serializedAnchor.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
+
+        private static Transform SanitizeAuthoringParent(Transform parent)
+        {
+            if (!parent)
+                return null;
+
+            SpaceFoundationSystem.SpaceFoundation foundation = parent.GetComponentInParent<SpaceFoundationSystem.SpaceFoundation>();
+            return foundation ? foundation.transform.parent : parent;
         }
     }
 }
