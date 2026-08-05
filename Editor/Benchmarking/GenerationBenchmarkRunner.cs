@@ -4,6 +4,8 @@ using System.Linq;
 using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
+using Genix.Editor.Genix.Editor.Assets;
+using Genix.Editor.Profiling;
 using Genix.Editor.TargetAreas;
 using UnityEditor;
 using UnityEditor.Compilation;
@@ -83,6 +85,69 @@ namespace Genix.Editor.Benchmarking
         public static double EstimatedRemainingSeconds => Records.Count == 0
             ? 0d
             : Math.Max(0d, ElapsedSeconds / Records.Count * (WorkItems.Count - Records.Count));
+
+        public static bool Start(GenerationBenchmarkSuite suite, int selectedScenario = -1)
+        {
+            if (IsRunning)
+                return false;
+
+            List<string> errors = Validate(suite, selectedScenario);
+
+            if (errors.Count > 0)
+            {
+                _lastError = string.Join("\n", errors);
+                _status = "Validation failed";
+                Changed?.Invoke();
+                return false;
+            }
+
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            {
+                _status = "Benchmark cancelled before scene loading.";
+                Changed?.Invoke();
+                return false;
+            }
+
+            AssetDatabase.SaveAssets();
+
+            _profilingWasEnabled = GenerationProfilerService.ProfilingEnabled;
+
+            try
+            {
+                _suite = suite;
+                _catalog = AssetCatalogService.GetOrCreate();
+                _originalScenePath = SceneManager.GetActiveScene().path;
+                _originalSceneSetup = EditorSceneManager.GetSceneManagerSetup();
+                BuildWorkItems(suite, selectedScenario);
+                Records.Clear();
+                PrimaryHashes.Clear();
+                _campaign = CreateCampaign(suite);
+                GenerationProfilerService.SetProfilingEnabled(false);
+                EditorApplication.LockReloadAssemblies();
+                _assembliesLocked = true;
+            }
+            catch (Exception exception)
+            {
+                GenerationProfilerService.SetProfilingEnabled(_profilingWasEnabled);
+                _lastError = exception.ToString();
+                _status = "Benchmark could not start.";
+                Changed?.Invoke();
+                return false;
+            }
+
+            _workIndex = 0;
+            _loadedScenarioPath = string.Empty;
+            _currentBlockKey = string.Empty;
+            _cancelRequested = false;
+            _lastError = string.Empty;
+            _lastOutputDirectory = string.Empty;
+            _startedAt = EditorApplication.timeSinceStartup;
+            _state = RunnerState.LoadScene;
+            _status = $"Starting {WorkItems.Count:N0} measured runs";
+            SessionState.SetBool(InterruptedSessionKey, true);
+            Changed?.Invoke();
+            return true;
+        }
 
         public static void RequestStop()
         {
