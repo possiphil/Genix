@@ -506,6 +506,54 @@ namespace Genix.Editor.Benchmarking
             };
         }
 
+        private static void Finish()
+        {
+            DestroyTemporaryParent();
+
+            try
+            {
+                if (_campaign != null && _campaign.runs.Count > 0)
+                {
+                    _lastOutputDirectory = GenerationBenchmarkExporter.Export(_campaign);
+                    _status = _cancelRequested
+                        ? $"Cancelled after {Records.Count:N0} runs. Partial results exported."
+                        : $"Completed {Records.Count:N0} runs.";
+                }
+                else if (string.IsNullOrEmpty(_lastError))
+                {
+                    _status = "No measured runs were completed.";
+                }
+
+                RestoreOriginalScenes();
+            }
+            catch (Exception exception)
+            {
+                _lastError = exception.ToString();
+                _status = "Benchmark cleanup or result export failed.";
+            }
+            finally
+            {
+                GenerationProfilerService.SetProfilingEnabled(_profilingWasEnabled);
+                SessionState.SetBool(InterruptedSessionKey, false);
+                _state = RunnerState.Idle;
+                _suite = null;
+                _catalog = null;
+                _areaSource = null;
+                _areaResolver = null;
+                _campaign = null;
+                _currentBlockKey = string.Empty;
+                _originalSceneSetup = Array.Empty<SceneSetup>();
+
+                if (_assembliesLocked)
+                {
+                    _assembliesLocked = false;
+                    EditorApplication.UnlockReloadAssemblies();
+                }
+            }
+
+            Changed?.Invoke();
+        }
+
         private static void RestoreOriginalScenes()
         {
             if (_originalSceneSetup.Length > 0 &&
