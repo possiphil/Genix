@@ -160,6 +160,65 @@ namespace Genix.Editor.Benchmarking
             return errors;
         }
 
+        private static void BuildWorkItems(GenerationBenchmarkSuite suite, int selectedScenario)
+        {
+            WorkItems.Clear();
+            BenchmarkMeasurementKind[] measurements = Values(suite.Measurements).ToArray();
+            BenchmarkCacheCondition[] caches = Values(suite.CacheConditions).ToArray();
+
+            for (int scenarioIndex = 0; scenarioIndex < suite.Scenarios.Count; scenarioIndex++)
+            {
+                GenerationBenchmarkScenario scenario = suite.Scenarios[scenarioIndex];
+
+                if (scenario == null || !scenario.Enabled || selectedScenario >= 0 && scenarioIndex != selectedScenario)
+                    continue;
+
+                foreach (int count in scenario.ObjectCounts.Where(value => value > 0).Distinct().OrderBy(value => value))
+                {
+                    foreach (BenchmarkCacheCondition cache in caches)
+                    {
+                        int seedCount = cache == BenchmarkCacheCondition.Cold ? suite.ColdSeedCount : suite.WarmSeedCount;
+
+                        foreach (BenchmarkMeasurementKind measurement in measurements)
+                        {
+                            for (int seedIndex = 0; seedIndex < seedCount; seedIndex++)
+                            {
+                                for (int repetition = 0; repetition < suite.Repetitions; repetition++)
+                                {
+                                    WorkItems.Add(new GenerationBenchmarkWorkItem
+                                    {
+                                        ScenarioIndex = scenarioIndex,
+                                        Scenario = scenario,
+                                        CacheCondition = cache,
+                                        Measurement = measurement,
+                                        ObjectCount = count,
+                                        Seed = suite.Seeds[seedIndex],
+                                        Repetition = repetition
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private static IEnumerable<BenchmarkMeasurementKind> Values(BenchmarkMeasurementKind values)
+        {
+            if ((values & BenchmarkMeasurementKind.Primary) != 0)
+                yield return BenchmarkMeasurementKind.Primary;
+            if ((values & BenchmarkMeasurementKind.Diagnostic) != 0)
+                yield return BenchmarkMeasurementKind.Diagnostic;
+        }
+
+        private static IEnumerable<BenchmarkCacheCondition> Values(BenchmarkCacheCondition values)
+        {
+            if ((values & BenchmarkCacheCondition.Cold) != 0)
+                yield return BenchmarkCacheCondition.Cold;
+            if ((values & BenchmarkCacheCondition.Warm) != 0)
+                yield return BenchmarkCacheCondition.Warm;
+        }
+
         private static GenerationBenchmarkCampaignResult CreateCampaign(GenerationBenchmarkSuite suite)
         {
             string suitePath = AssetDatabase.GetAssetPath(suite);
