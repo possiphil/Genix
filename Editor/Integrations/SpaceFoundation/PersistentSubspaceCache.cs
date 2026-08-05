@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Genix.Extensions;
 using UnityEditor;
 using UnityEngine;
 using SfsFoundation = SpaceFoundationSystem.SpaceFoundation;
@@ -341,9 +340,7 @@ namespace Genix.SpaceFoundation.Editor
         }
 
         private static string CreateFoundationId(SfsFoundation foundation) =>
-            foundation
-                ? $"{foundation.GetLocalObjectId()}:{foundation.assetName}"
-                : string.Empty;
+            SfsFoundationUtility.CreateCacheIdentity(foundation);
     }
 
     /// <summary>Serialized LRU store for run-length encoded SFS subspace cells.</summary>

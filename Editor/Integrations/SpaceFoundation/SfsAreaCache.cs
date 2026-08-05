@@ -4,7 +4,6 @@ using System.IO;
 using Genix.Areas;
 using Genix.Core;
 using Genix.Diagnostics;
-using Genix.Extensions;
 using UnityEditor;
 using UnityEngine;
 using SfsAnchor = SpaceFoundationSystem.Anchor;
@@ -16,7 +15,7 @@ namespace Genix.SpaceFoundation.Editor
     /// <summary>Caches fully built placement areas in memory and as compressed project-local assets.</summary>
     internal static class SfsAreaCache
     {
-        private const int CacheVersion = 6;
+        private const int CacheVersion = 7;
         private const int MaxEntries = 2;
         private const int MaxPersistentEntries = 8;
         private const int MaxPersistentSurfaceCells = 500_000;
@@ -233,9 +232,11 @@ namespace Genix.SpaceFoundation.Editor
             float voxelSize)
         {
             SfsFoundation foundation = SfsFoundationUtility.Find(space, anchor);
-            string foundationId = foundation
-                ? $"{foundation.GetLocalObjectId()}:{foundation.assetName}"
-                : "missing-foundation";
+            string foundationId = SfsFoundationUtility.CreateCacheIdentity(foundation);
+
+            if (string.IsNullOrWhiteSpace(foundationId))
+                foundationId = "missing-foundation";
+
             string anchorId = anchor ? anchor.GetUniqueId() : string.Empty;
 
             return $"{foundationId}|{anchorId}|live|{subspaceCellCount}|{Mathf.RoundToInt(voxelSize * 100_000f)}";
