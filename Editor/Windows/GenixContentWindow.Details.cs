@@ -142,6 +142,7 @@ namespace Genix.Editor.Windows
                 ContentTab.Locations => false,
                 ContentTab.AssetPools => _selectedPool,
                 ContentTab.Layouts => _selectedLayout,
+                ContentTab.SceneSetup => _selectedSceneSetupObject,
                 _ => false
             };
         }
@@ -176,6 +177,7 @@ namespace Genix.Editor.Windows
                 ContentTab.Locations => "Select a location.",
                 ContentTab.AssetPools => "Select an asset pool.",
                 ContentTab.Layouts => "Select a layout.",
+                ContentTab.SceneSetup => "Select a scene surface or exclusion region.",
                 _ => "Select an item."
             };
         }

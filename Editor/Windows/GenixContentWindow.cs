@@ -25,7 +25,8 @@ namespace Genix.Editor.Windows
             Tags,
             Locations,
             AssetPools,
-            Layouts
+            Layouts,
+            SceneSetup
         }
 
         private enum AssetSortMode
@@ -100,6 +101,7 @@ namespace Genix.Editor.Windows
         private SemanticTag _selectedSemanticTag;
         private AssetPool _selectedPool;
         private SavedLayout _selectedLayout;
+        private Object _selectedSceneSetupObject;
 
         private Object _selectedObjectEditorTarget;
         private UnityEditor.Editor _selectedObjectEditor;
@@ -155,10 +157,15 @@ namespace Genix.Editor.Windows
             AssetCatalogService.Refresh();
             _locationPanel.Refresh();
             _layoutTargetAreaSelector.Refresh();
+            EditorApplication.hierarchyChanged += MarkSceneSetupDirty;
+            Undo.undoRedoPerformed += MarkSceneSetupDirty;
+            MarkSceneSetupDirty();
         }
 
         private void OnDisable()
         {
+            EditorApplication.hierarchyChanged -= MarkSceneSetupDirty;
+            Undo.undoRedoPerformed -= MarkSceneSetupDirty;
             DestroySelectedObjectEditor();
         }
 
@@ -167,6 +174,7 @@ namespace Genix.Editor.Windows
             AssetCatalogService.Refresh();
             _locationPanel.Refresh();
             _layoutTargetAreaSelector.Refresh();
+            MarkSceneSetupDirty();
             Repaint();
         }
 
@@ -226,8 +234,8 @@ namespace Genix.Editor.Windows
 
                 _tab = (ContentTab)DrawToolbarTabsWithRightBorder(
                     (int)_tab,
-                    new[] { "Assets", "Tags", "Locations", "Asset Pools", "Layouts" },
-                    390f);
+                    new[] { "Assets", "Tags", "Locations", "Asset Pools", "Layouts", "Scene Setup" },
+                    500f);
 
                 if (_tab != previousTab)
                 {
