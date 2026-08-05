@@ -53,6 +53,194 @@ namespace Genix.SpaceFoundation.Editor
             window.Show();
         }
 
+        private void OnEnable()
+        {
+            if (!_foundation)
+                _foundation = SfsAuthoringSceneBuilder.FindSingleFoundation();
+
+            SceneView.duringSceneGui += DrawScenePreview;
+            Selection.selectionChanged += OnSelectionChanged;
+            RebuildPlan();
+        }
+
+        private void OnDisable()
+        {
+            SceneView.duringSceneGui -= DrawScenePreview;
+            Selection.selectionChanged -= OnSelectionChanged;
+        }
+
+        private void OnSelectionChanged()
+        {
+            if (_centerMode == SfsAuthoringCenterMode.SelectionBounds || _sizeMode == SfsAuthoringSizeMode.FitSelection)
+                RebuildPlan();
+            Repaint();
+        }
+
+        private void OnGUI()
+        {
+            EditorGUI.BeginChangeCheck();
+            _scroll = EditorGUILayout.BeginScrollView(_scroll);
+
+            DrawFoundationSection();
+            EditorGUILayout.Space(8f);
+            DrawElementActions();
+            EditorGUILayout.Space(8f);
+            DrawLayoutSection();
+            EditorGUILayout.Space(8f);
+            DrawPlanSummary();
+            EditorGUILayout.Space(8f);
+            DrawCreateActions();
+            EditorGUILayout.Space(8f);
+            DrawValidation();
+
+            EditorGUILayout.EndScrollView();
+            if (EditorGUI.EndChangeCheck())
+            {
+                NormalizeState();
+                RebuildPlan();
+                SceneView.RepaintAll();
+            }
+        }
+
+        private void DrawFoundationSection()
+        {
+            EditorGUILayout.LabelField("Space Foundation", EditorStyles.boldLabel);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                _foundation = (SpaceFoundationSystem.SpaceFoundation)EditorGUILayout.ObjectField(
+                    new GUIContent(
+                        "Foundation",
+                        "The Space Foundation that owns the generated anchors and defines voxel size and delimiter layers."),
+                    _foundation,
+                    typeof(SpaceFoundationSystem.SpaceFoundation),
+                    true);
+
+                if (_foundation)
+                {
+                    using (new EditorGUI.DisabledScope(true))
+                        EditorGUILayout.FloatField(new GUIContent("Voxel Size", "The selected Foundation's voxel size is preserved."), _foundation.voxelSize);
+                }
+                else
+                {
+                    _newFoundationVoxelSize = EditorGUILayout.FloatField(
+                        new GUIContent("New Voxel Size", "Voxel size used only when this window creates a new Foundation."),
+                        _newFoundationVoxelSize);
+                }
+
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button(_foundation ? "Select Foundation" : "Create Foundation"))
+                    {
+                        if (_foundation)
+                        {
+                            Selection.activeObject = _foundation.gameObject;
+                            EditorGUIUtility.PingObject(_foundation.gameObject);
+                        }
+                        else
+                        {
+                            _foundation = SfsAuthoringSceneBuilder.CreateFoundation(_newFoundationVoxelSize);
+                            RebuildPlan();
+                        }
+                    }
+
+                    using (new EditorGUI.DisabledScope(!_foundation))
+                    {
+                        if (GUILayout.Button(new GUIContent("Configure Layer", "Adds the SFS Delimiter layer to this Foundation's delimiting mask.")))
+                            SfsAuthoringSceneBuilder.ConfigureFoundationLayerMask(_foundation, out _);
+                    }
+                }
+            }
+        }
+
+        private void DrawElementActions()
+        {
+            EditorGUILayout.LabelField("Basic Elements", EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button(new GUIContent("Anchor", "Creates an SFS Anchor at the current layout center.")))
+                {
+                    SpaceFoundationSystem.SpaceFoundation foundation = EnsureFoundation();
+                    if (foundation)
+                    {
+                        float range = Mathf.Max(40f, foundation.voxelSize * 8f);
+                        SfsAuthoringSceneBuilder.CreateAnchor(ResolveCenter(), foundation, range);
+                    }
+                }
+
+                if (GUILayout.Button(new GUIContent("Box Delimiter", "Creates a collider-backed SFS Delimiter at the current layout center.")))
+                {
+                    SpaceFoundationSystem.SpaceFoundation foundation = EnsureFoundation();
+                    if (foundation)
+                    {
+                        float voxelSize = foundation.voxelSize;
+                        SfsAuthoringSceneBuilder.CreateBoxDelimiter(
+                            ResolveCenter(),
+                            new Vector3(voxelSize * 4f, voxelSize * 4f, voxelSize * 0.92f),
+                            foundation);
+                    }
+                }
+
+                using (new EditorGUI.DisabledScope(!Selection.gameObjects.Any(value => value.GetComponent<Collider>())))
+                {
+                    if (GUILayout.Button(new GUIContent("Convert Colliders", "Adds Delimiter components and the correct layer to selected collider objects.")))
+                    {
+                        SpaceFoundationSystem.SpaceFoundation foundation = EnsureFoundation();
+                        if (foundation)
+                            SfsAuthoringSceneBuilder.ConvertSelectedColliders(foundation, out _);
+                    }
+                }
+            }
+        }
+
+        private void DrawLayoutSection()
+        {
+            EditorGUILayout.LabelField("Layout", EditorStyles.boldLabel);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                _layoutType = (SfsAuthoringLayoutType)EditorGUILayout.EnumPopup(
+                    new GUIContent("Layout Type", GetLayoutTooltip(_layoutType)),
+                    _layoutType);
+                _layoutName = EditorGUILayout.TextField(
+                    new GUIContent("Name", "Name of the generated scene hierarchy."),
+                    _layoutName);
+
+                DrawCenterFields();
+                EditorGUILayout.Space(3f);
+
+                switch (_layoutType)
+                {
+                    case SfsAuthoringLayoutType.BoundedLocation:
+                        DrawBoundedFields();
+                        break;
+                    case SfsAuthoringLayoutType.LocationGrid:
+                        DrawGridFields();
+                        break;
+                    case SfsAuthoringLayoutType.FootprintLocation:
+                        DrawFootprintFields();
+                        break;
+                }
+
+                EditorGUILayout.Space(4f);
+                _showAdvanced = EditorGUILayout.Foldout(_showAdvanced, "Advanced", true);
+                if (_showAdvanced)
+                {
+                    _automaticAnchorRange = EditorGUILayout.Toggle(
+                        new GUIContent("Automatic Anchor Range", "Covers the generated location plus a two-voxel safety margin."),
+                        _automaticAnchorRange);
+                    if (!_automaticAnchorRange)
+                    {
+                        _anchorRangeOverride = EditorGUILayout.FloatField(
+                            new GUIContent("Anchor Range", "Maximum world-space distance that SFS may explore from every generated anchor."),
+                            _anchorRangeOverride);
+                    }
+
+                    _showPreview = EditorGUILayout.Toggle(
+                        new GUIContent("Scene Preview", "Shows planned interiors, delimiters, and anchors before scene objects are created."),
+                        _showPreview);
+                }
+            }
+        }
+
         private void DrawCenterFields()
         {
             _centerMode = (SfsAuthoringCenterMode)EditorGUILayout.EnumPopup(
@@ -240,6 +428,21 @@ namespace Genix.SpaceFoundation.Editor
             }
         }
 
+        private void DrawCreateActions()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                using (new EditorGUI.DisabledScope(_plan == null))
+                {
+                    if (GUILayout.Button("Create Layout", GUILayout.Height(32f)))
+                        CreateLayout(computeAfterCreation: false);
+
+                    if (GUILayout.Button(new GUIContent("Create + Compute", "Creates the layout, validates the scene, then runs the installed SFS Compute Graph command."), GUILayout.Height(32f)))
+                        CreateLayout(computeAfterCreation: true);
+                }
+            }
+        }
+
         private void DrawValidation()
         {
             _showValidation = EditorGUILayout.Foldout(_showValidation, "Scene Validation", true);
@@ -254,6 +457,143 @@ namespace Genix.SpaceFoundation.Editor
                 foreach (SfsAuthoringValidationMessage message in _sceneMessages)
                     EditorGUILayout.HelpBox(message.Text, message.Type);
             }
+        }
+
+        private void CreateLayout(bool computeAfterCreation)
+        {
+            SpaceFoundationSystem.SpaceFoundation foundation = EnsureFoundation();
+            if (!foundation)
+                return;
+
+            GameObject created = SfsAuthoringSceneBuilder.CreateLayout(_plan, foundation, out string error);
+            if (!created)
+            {
+                EditorUtility.DisplayDialog("SFS Authoring", error, "OK");
+                return;
+            }
+
+            _sceneMessages = SfsAuthoringValidator.ValidateScene(foundation);
+            if (!computeAfterCreation)
+                return;
+
+            SfsAuthoringValidationMessage firstError = _sceneMessages.FirstOrDefault(value => value.Type == MessageType.Error);
+            if (!string.IsNullOrEmpty(firstError.Text))
+            {
+                _showValidation = true;
+                EditorUtility.DisplayDialog(
+                    "SFS Compute Blocked",
+                    $"The layout was created, but Compute was not started:\n\n{firstError.Text}",
+                    "OK");
+                return;
+            }
+
+            Physics.SyncTransforms();
+            EditorApplication.delayCall += SfsAuthoringSceneBuilder.RunCompute;
+        }
+
+        private SpaceFoundationSystem.SpaceFoundation EnsureFoundation()
+        {
+            if (_foundation)
+                return _foundation;
+
+            SpaceFoundationSystem.SpaceFoundation existing = SfsAuthoringSceneBuilder.FindSingleFoundation();
+            if (existing)
+            {
+                _foundation = existing;
+            }
+            else
+            {
+                SpaceFoundationSystem.SpaceFoundation[] foundations = SfsAuthoringSceneBuilder.FindFoundations();
+                if (foundations.Length > 1)
+                {
+                    EditorUtility.DisplayDialog(
+                        "Select a Space Foundation",
+                        "Multiple Space Foundations exist. Assign the intended one in the Foundation field before creating content.",
+                        "OK");
+                    return null;
+                }
+
+                _foundation = SfsAuthoringSceneBuilder.CreateFoundation(_newFoundationVoxelSize);
+            }
+            RebuildPlan();
+            return _foundation;
+        }
+
+        private void NormalizeState()
+        {
+            _newFoundationVoxelSize = Mathf.Max(0.001f, _newFoundationVoxelSize);
+            _worldSize = Max(_worldSize, 0.001f);
+            _voxelCounts = Max(_voxelCounts, 1);
+            _gridCounts = Max(_gridCounts, 1);
+            _separatorCells = Max(_separatorCells, 1);
+            _footprintDimensions = new Vector2Int(
+                Mathf.Clamp(_footprintDimensions.x, 1, 64),
+                Mathf.Clamp(_footprintDimensions.y, 1, 64));
+            _footprintTileCells = new Vector2Int(
+                Mathf.Max(1, _footprintTileCells.x),
+                Mathf.Max(1, _footprintTileCells.y));
+            _footprintHeightCells = Mathf.Max(1, _footprintHeightCells);
+            _anchorRangeOverride = Mathf.Max(0.01f, _anchorRangeOverride);
+            if (_layoutType == SfsAuthoringLayoutType.LocationGrid && _sizeMode == SfsAuthoringSizeMode.FitSelection)
+                _sizeMode = SfsAuthoringSizeMode.WorldUnits;
+
+            ResizeList(_xRoomCells, _gridCounts.x, _voxelCounts.x);
+            ResizeList(_yRoomCells, _gridCounts.y, _voxelCounts.y);
+            ResizeList(_zRoomCells, _gridCounts.z, _voxelCounts.z);
+            _customFootprint.RemoveAll(value =>
+                value.x < 0 || value.y < 0 ||
+                value.x >= _footprintDimensions.x || value.y >= _footprintDimensions.y);
+            if (_footprintTemplate == SfsFootprintTemplate.Custom && _customFootprint.Count == 0)
+                _customFootprint.Add(Vector2Int.zero);
+        }
+
+        private void RebuildPlan()
+        {
+            float voxelSize = _foundation ? _foundation.voxelSize : Mathf.Max(0.001f, _newFoundationVoxelSize);
+            SfsAuthoringRequest request = BuildRequest(voxelSize);
+            SfsAuthoringPlanner.TryCreate(request, voxelSize, out _plan, out _planError);
+        }
+
+        private SfsAuthoringRequest BuildRequest(float voxelSize)
+        {
+            Vector3 center = ResolveCenter();
+            Vector3 worldSize = _worldSize;
+            if (_sizeMode == SfsAuthoringSizeMode.FitSelection && TryGetSelectionBounds(out Bounds selectionBounds))
+            {
+                center = selectionBounds.center;
+                worldSize = selectionBounds.size;
+            }
+
+            Vector3Int uniformCells = _sizeMode == SfsAuthoringSizeMode.WorldUnits
+                ? SfsAuthoringPlanner.WorldSizeToCells(_worldSize, voxelSize)
+                : _voxelCounts;
+
+            SfsAuthoringRequest request = new()
+            {
+                Name = _layoutName,
+                LayoutType = _layoutType,
+                SizeMode = _sizeMode,
+                Center = center,
+                WorldSize = worldSize,
+                VoxelCounts = _voxelCounts,
+                GridCounts = _gridCounts,
+                UniformRoomCells = uniformCells,
+                SeparatorCells = _separatorCells,
+                UsePerAxisRoomSizes = _usePerAxisRoomSizes,
+                FootprintTemplate = _footprintTemplate,
+                FootprintDimensions = _footprintDimensions,
+                FootprintTileCells = _footprintTileCells,
+                FootprintHeightCells = _footprintHeightCells,
+                AutomaticAnchorRange = _automaticAnchorRange,
+                AnchorRangeOverride = _anchorRangeOverride
+            };
+
+            CopyList(_xRoomCells, request.XRoomCells);
+            CopyList(_yRoomCells, request.YRoomCells);
+            CopyList(_zRoomCells, request.ZRoomCells);
+            foreach (Vector2Int cell in _customFootprint)
+                request.CustomFootprint.Add(cell);
+            return request;
         }
 
         private Vector3 ResolveCenter()
