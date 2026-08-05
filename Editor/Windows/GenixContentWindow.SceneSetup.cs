@@ -30,6 +30,59 @@ namespace Genix.Editor.Windows
         private bool _sceneSetupIssuesOnly;
         private bool _sceneSetupDirty = true;
 
+        private void DrawSceneSetupTab(AssetCatalog catalog)
+        {
+            EnsureSceneSetupEntries();
+
+            EditorGUILayout.HelpBox(
+                "Review semantic placement surfaces and collider-free exclusion regions in the loaded scenes. Use the table for common edits and select a row for complete settings.",
+                MessageType.Info);
+
+            DrawSceneSetupFilters();
+            EditorGUILayout.Space(6f);
+
+            LayerMask configuredLayers = GenixEditorWindow.GetConfiguredSurfaceLayerMask();
+            List<SceneSetupObjectEntry> visibleEntries = GetVisibleSceneSetupEntries(configuredLayers);
+            int issueCount = visibleEntries.Count(entry => HasSceneSetupIssue(entry, configuredLayers));
+            int missingDescriptorCount = visibleEntries.Count(entry =>
+                entry.Type == SceneSetupObjectType.Surface &&
+                entry.SurfaceCollider &&
+                !entry.SurfaceDescriptor);
+
+            DrawSectionHeader($"Scene Objects ({visibleEntries.Count})", () =>
+            {
+                using (new EditorGUI.DisabledScope(visibleEntries.Count == 0))
+                {
+                    if (GUILayout.Button("Select Visible", GUILayout.Width(94f)))
+                        SelectVisibleSceneObjects(visibleEntries);
+                }
+
+                using (new EditorGUI.DisabledScope(missingDescriptorCount == 0))
+                {
+                    if (GUILayout.Button(
+                            new GUIContent(
+                                $"Add Descriptors ({missingDescriptorCount})",
+                                "Add an empty Placement Surface Descriptor to each visible surface that does not inherit one."),
+                            GUILayout.Width(132f)))
+                    {
+                        AddMissingSurfaceDescriptors(visibleEntries);
+                    }
+                }
+
+                if (GUILayout.Button("Refresh", GUILayout.Width(68f)))
+                    RefreshSceneSetupEntries();
+            });
+
+            if (issueCount > 0)
+            {
+                EditorGUILayout.HelpBox(
+                    $"{issueCount} visible object{(issueCount == 1 ? string.Empty : "s")} need attention. Informational notes can describe optional semantic setup; warnings indicate ineffective configuration.",
+                    MessageType.Warning);
+            }
+
+            DrawSceneSetupTable(catalog, visibleEntries, configuredLayers);
+        }
+
         private void DrawSceneSetupFilters()
         {
             DrawSectionHeader("Scene Filters", () =>
@@ -57,6 +110,57 @@ namespace Genix.Editor.Windows
             }
         }
 
+        private void DrawSceneSetupTable(
+            AssetCatalog catalog,
+            IReadOnlyList<SceneSetupObjectEntry> entries,
+            LayerMask configuredLayers)
+        {
+            float tableHeight = Mathf.Clamp(48f + entries.Count * 24f, 110f, 420f);
+            float tableWidth = Mathf.Max(SceneSetupMinimumTableWidth, position.width - 38f);
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                _sceneSetupScroll = EditorGUILayout.BeginScrollView(
+                    _sceneSetupScroll,
+                    false,
+                    true,
+                    GUILayout.Height(tableHeight));
+
+                Rect headerRect = GUILayoutUtility.GetRect(
+                    tableWidth,
+                    22f,
+                    GUILayout.Width(tableWidth));
+                DrawSceneSetupHeader(headerRect);
+
+                if (entries.Count == 0)
+                {
+                    Rect emptyRect = GUILayoutUtility.GetRect(
+                        tableWidth,
+                        42f,
+                        GUILayout.Width(tableWidth));
+                    EditorGUI.HelpBox(
+                        emptyRect,
+                        _sceneSetupEntries.Count == 0
+                            ? "No placement surfaces or exclusion regions were found in the loaded scenes."
+                            : "No scene objects match the current filters.",
+                        MessageType.Info);
+                }
+                else
+                {
+                    foreach (SceneSetupObjectEntry entry in entries)
+                    {
+                        Rect rowRect = GUILayoutUtility.GetRect(
+                            tableWidth,
+                            24f,
+                            GUILayout.Width(tableWidth));
+                        DrawSceneSetupRow(catalog, entry, configuredLayers, rowRect);
+                    }
+                }
+
+                EditorGUILayout.EndScrollView();
+            }
+        }
+
         private static void DrawSceneSetupHeader(Rect rowRect)
         {
             EditorGUI.DrawRect(rowRect, EditorGUIUtility.isProSkin
@@ -70,6 +174,42 @@ namespace Genix.Editor.Windows
             EditorGUI.LabelField(columns.Capacity, new GUIContent("Cap.", "Maximum placements supported by this surface."), EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Forward, new GUIContent("Fwd", "Whether this surface provides a preferred forward direction."), EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Status, new GUIContent("", "Validation status. Select the row for the complete message."), EditorStyles.miniBoldLabel);
+        }
+
+        private void DrawSceneSetupRow(
+            AssetCatalog catalog,
+            SceneSetupObjectEntry entry,
+            LayerMask configuredLayers,
+            Rect rowRect)
+        {
+            if (!entry.GameObject)
+                return;
+
+            bool selected = _selectedSceneSetupObject == entry.DetailTarget;
+            if (selected)
+                EditorGUI.DrawRect(rowRect, new Color(0.18f, 0.48f, 0.82f, 0.22f));
+
+            SceneSetupColumns columns = new(rowRect);
+            string objectTooltip = $"Select {entry.GameObject.name} in {entry.GameObject.scene.name}.";
+
+            if (GUI.Button(
+                    columns.Object,
+                    new GUIContent(entry.GameObject.name, objectTooltip),
+                    selected ? EditorStyles.miniButtonMid : EditorStyles.miniButton))
+            {
+                Selection.activeGameObject = entry.GameObject;
+                EditorGUIUtility.PingObject(entry.GameObject);
+                SelectObject(entry.DetailTarget);
+            }
+
+            if (entry.Type == SceneSetupObjectType.Surface)
+                DrawSurfaceEntryFields(catalog, entry, columns);
+            else
+                DrawUnavailableSceneSetupFields(columns);
+
+            string status = GetSceneSetupStatus(entry, configuredLayers, out MessageType statusType);
+            GUIContent statusContent = GetSceneSetupStatusContent(status, statusType);
+            GUI.Label(columns.Status, statusContent, EditorStyles.centeredGreyMiniLabel);
         }
 
         private void DrawSurfaceEntryFields(
@@ -469,6 +609,31 @@ namespace Genix.Editor.Windows
         private void MarkSceneSetupDirty()
         {
             _sceneSetupDirty = true;
+            Repaint();
+        }
+
+        private void EnsureSceneSetupEntries()
+        {
+            if (!_sceneSetupDirty)
+                return;
+
+            RefreshSceneSetupEntries();
+        }
+
+        private void RefreshSceneSetupEntries()
+        {
+            _sceneSetupEntries.Clear();
+            _sceneSetupEntries.AddRange(SceneSetupObjectDiscovery.Collect(
+                GenixEditorWindow.GetConfiguredSurfaceLayerMask()));
+            _sceneSetupDirty = false;
+
+            if (_selectedSceneSetupObject &&
+                _sceneSetupEntries.All(entry => entry.DetailTarget != _selectedSceneSetupObject))
+            {
+                _selectedSceneSetupObject = null;
+                DestroySelectedObjectEditor();
+            }
+
             Repaint();
         }
 

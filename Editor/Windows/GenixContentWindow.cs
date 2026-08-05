@@ -217,6 +217,10 @@ namespace Genix.Editor.Windows
                 case ContentTab.Layouts:
                     DrawLayoutsTab();
                     break;
+
+                case ContentTab.SceneSetup:
+                    DrawSceneSetupTab(catalog);
+                    break;
             }
 
             EditorGUILayout.Space(8f);
