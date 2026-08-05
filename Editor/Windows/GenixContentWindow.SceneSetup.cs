@@ -4,6 +4,7 @@ using System.Linq;
 using Genix.Core;
 using Genix.Editor.SceneConfiguration;
 using Genix.Extensions;
+using Genix.Semantics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -194,6 +195,39 @@ namespace Genix.Editor.Windows
             };
             GUIContent icon = EditorGUIUtility.IconContent(iconName);
             return new GUIContent(string.Empty, icon.image, status);
+        }
+
+        private void ShowCapacityMenu(PlacementSurfaceDescriptor descriptor)
+        {
+            GenericMenu menu = new();
+            menu.AddItem(
+                new GUIContent("Unlimited"),
+                !descriptor.LimitCapacity,
+                () => SetSurfaceCapacity(descriptor, false, descriptor.MaxCapacity));
+            menu.AddSeparator(string.Empty);
+
+            foreach (int capacity in new[] { 0, 1, 2, 4, 8, 16 })
+            {
+                int capturedCapacity = capacity;
+                menu.AddItem(
+                    new GUIContent($"Maximum/{capturedCapacity}"),
+                    descriptor.LimitCapacity && descriptor.MaxCapacity == capturedCapacity,
+                    () => SetSurfaceCapacity(descriptor, true, capturedCapacity));
+            }
+
+            menu.AddSeparator(string.Empty);
+            menu.AddItem(new GUIContent("Edit Custom Value in Details"), false, () => SelectObject(descriptor));
+            menu.ShowAsContext();
+        }
+
+        private void SetSurfaceCapacity(
+            PlacementSurfaceDescriptor descriptor,
+            bool limited,
+            int capacity)
+        {
+            Undo.RecordObject(descriptor, "Change Surface Capacity");
+            descriptor.SetCapacity(limited, capacity);
+            MarkSceneObjectChanged(descriptor);
         }
 
         private static void SelectVisibleSceneObjects(IEnumerable<SceneSetupObjectEntry> entries)
