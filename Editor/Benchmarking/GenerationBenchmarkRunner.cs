@@ -226,6 +226,72 @@ namespace Genix.Editor.Benchmarking
             return errors;
         }
 
+        private static void RunCurrentItem()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+            {
+                _status = "Waiting for Unity compilation or asset import";
+                return;
+            }
+
+            if (_workIndex >= WorkItems.Count)
+            {
+                _state = RunnerState.RestoreScene;
+                return;
+            }
+
+            GenerationBenchmarkWorkItem item = WorkItems[_workIndex];
+
+            if (!string.Equals(AssetDatabase.GetAssetPath(item.Scenario.Scene), _loadedScenarioPath, StringComparison.Ordinal))
+            {
+                _state = RunnerState.LoadScene;
+                return;
+            }
+
+            PrepareCacheState(item);
+            GenerationRequest request = CreateRequest(item);
+
+            if (!GenerationPreflight.IsValid(request, out string preflightError))
+                throw new InvalidOperationException(preflightError);
+
+            RuntimeSnapshot before = RuntimeSnapshot.Capture();
+            GenerationBenchmarkExecutionResult execution = GenerationBenchmarkExecutor.Execute(
+                request,
+                _catalog,
+                _generatedParent.transform,
+                item.Measurement);
+            RuntimeSnapshot after = RuntimeSnapshot.Capture();
+            GenerationBenchmarkRunRecord record = GenerationBenchmarkRunRecord.Create(
+                item,
+                execution,
+                _loadedScenarioPath,
+                _resolvedTargetId,
+                before,
+                after);
+
+            if (item.Measurement == BenchmarkMeasurementKind.Primary)
+            {
+                PrimaryHashes[item.ResultKey] = record.resultHash;
+            }
+            else
+            {
+                record.hasPrimaryReference = PrimaryHashes.TryGetValue(item.ResultKey, out string primaryHash) &&
+                                             !string.IsNullOrEmpty(primaryHash);
+                record.resultMatchesPrimary = record.hasPrimaryReference &&
+                                              string.Equals(primaryHash, record.resultHash, StringComparison.Ordinal);
+            }
+
+            Records.Add(record);
+            _campaign.runs.Add(record);
+            _workIndex++;
+            _status = $"{Records.Count:N0}/{WorkItems.Count:N0} runs, {item.Scenario.DisplayName}, {item.CacheCondition}, {item.Measurement}";
+
+            if (_workIndex >= WorkItems.Count)
+                _state = RunnerState.RestoreScene;
+            else if (WorkItems[_workIndex].ScenarioIndex != item.ScenarioIndex)
+                _state = RunnerState.LoadScene;
+        }
+
         private static void PrepareCacheState(GenerationBenchmarkWorkItem item)
         {
             bool blockChanged = !string.Equals(_currentBlockKey, item.BlockKey, StringComparison.Ordinal);
@@ -373,6 +439,14 @@ namespace Genix.Editor.Benchmarking
                     ? string.Empty
                     : AssetDatabase.GetAssetDependencyHash(suitePath).ToString()
             };
+        }
+
+        private static void DestroyTemporaryParent()
+        {
+            if (_generatedParent)
+                Object.DestroyImmediate(_generatedParent);
+
+            _generatedParent = null;
         }
     }
 }
