@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Assets;
 using Genix.Core;
 using Genix.Editor.SceneConfiguration;
 using Genix.Extensions;
@@ -69,6 +70,68 @@ namespace Genix.Editor.Windows
             EditorGUI.LabelField(columns.Capacity, new GUIContent("Cap.", "Maximum placements supported by this surface."), EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Forward, new GUIContent("Fwd", "Whether this surface provides a preferred forward direction."), EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Status, new GUIContent("", "Validation status. Select the row for the complete message."), EditorStyles.miniBoldLabel);
+        }
+
+        private void DrawSurfaceEntryFields(
+            AssetCatalog catalog,
+            SceneSetupObjectEntry entry,
+            SceneSetupColumns columns)
+        {
+            if (entry.SurfaceCollider)
+            {
+                EditorGUI.BeginChangeCheck();
+                int newLayer = EditorGUI.LayerField(columns.Layer, entry.GameObject.layer);
+                if (EditorGUI.EndChangeCheck())
+                    SetSceneObjectLayer(entry.GameObject, newLayer);
+            }
+            else
+            {
+                EditorGUI.LabelField(columns.Layer, "No collider", EditorStyles.centeredGreyMiniLabel);
+            }
+
+            PlacementSurfaceDescriptor descriptor = entry.SurfaceDescriptor;
+
+            if (!descriptor)
+            {
+                using (new EditorGUI.DisabledScope(!entry.SurfaceCollider))
+                {
+                    if (GUI.Button(columns.Tags, "Add Descriptor", EditorStyles.miniButton))
+                        AddSurfaceDescriptor(entry.GameObject);
+                }
+
+                EditorGUI.LabelField(columns.Capacity, "-", EditorStyles.centeredGreyMiniLabel);
+                EditorGUI.LabelField(columns.Forward, "-", EditorStyles.centeredGreyMiniLabel);
+                return;
+            }
+
+            if (GUI.Button(
+                    columns.Tags,
+                    new GUIContent(GetSurfaceTagSummary(descriptor), GetSurfaceTagTooltip(descriptor)),
+                    EditorStyles.miniButton))
+            {
+                ShowSurfaceTagMenu(catalog, descriptor);
+            }
+
+            if (GUI.Button(
+                    columns.Capacity,
+                    new GUIContent(
+                        descriptor.LimitCapacity ? descriptor.MaxCapacity.ToString() : "∞",
+                        descriptor.LimitCapacity
+                            ? $"Maximum {descriptor.MaxCapacity} placements on this surface."
+                            : "Unlimited placement capacity."),
+                    EditorStyles.miniButton))
+            {
+                ShowCapacityMenu(descriptor);
+            }
+
+            EditorGUI.BeginChangeCheck();
+            bool useForward = EditorGUI.Toggle(columns.Forward, descriptor.UsePreferredForward);
+            if (EditorGUI.EndChangeCheck())
+            {
+                Undo.RecordObject(descriptor, "Change Preferred Surface Forward");
+                descriptor.SetPreferredForwardEnabled(useForward);
+                MarkSceneObjectChanged(descriptor);
+            }
         }
 
         private static void DrawUnavailableSceneSetupFields(SceneSetupColumns columns)
@@ -196,6 +259,118 @@ namespace Genix.Editor.Windows
             };
             GUIContent icon = EditorGUIUtility.IconContent(iconName);
             return new GUIContent(string.Empty, icon.image, status);
+        }
+
+        private static string GetSurfaceTagSummary(PlacementSurfaceDescriptor descriptor)
+        {
+            List<SemanticTag> tags = descriptor.SurfaceTags.Where(tag => tag).ToList();
+            List<TagCategory> noneCategories = descriptor.NoneTagCategories.Where(category => category).ToList();
+
+            if (tags.Count == 0)
+                return noneCategories.Count == 0 ? "Any" : $"None ({noneCategories.Count})";
+
+            if (tags.Count <= 2)
+                return string.Join(", ", tags.Select(tag => tag.DisplayName));
+
+            return $"{tags[0].DisplayName}, {tags[1].DisplayName} +{tags.Count - 2}";
+        }
+
+        private static string GetSurfaceTagTooltip(PlacementSurfaceDescriptor descriptor)
+        {
+            List<string> tags = descriptor.SurfaceTags
+                .Where(tag => tag)
+                .Select(tag => tag.Category
+                    ? $"{tag.Category.DisplayName}: {tag.DisplayName}"
+                    : tag.DisplayName)
+                .ToList();
+            tags.AddRange(descriptor.NoneTagCategories
+                .Where(category => category)
+                .Select(category => $"{category.DisplayName}: None"));
+            tags.Add("Categories not listed here use Any.");
+            return string.Join("\n", tags);
+        }
+
+        private void ShowSurfaceTagMenu(AssetCatalog catalog, PlacementSurfaceDescriptor descriptor)
+        {
+            GenericMenu menu = new();
+            List<TagCategory> categories = catalog.Categories
+                .Where(category => category && category.SupportsSurfaces)
+                .OrderBy(category => category.DisplayName)
+                .ToList();
+
+            foreach (TagCategory category in categories)
+            {
+                List<SemanticTag> tags = catalog.Tags
+                    .Where(tag => tag && tag.Category == category)
+                    .OrderBy(tag => tag.DisplayName)
+                    .ToList();
+
+                TagCategory capturedCategory = category;
+                menu.AddItem(
+                    new GUIContent($"{category.DisplayName}/Any"),
+                    descriptor.AcceptsAnyTag(category),
+                    () => SetSurfaceCategorySelection(
+                        descriptor,
+                        capturedCategory,
+                        Array.Empty<SemanticTag>(),
+                        false));
+                menu.AddItem(
+                    new GUIContent($"{category.DisplayName}/None"),
+                    descriptor.AcceptsNoTag(category),
+                    () => SetSurfaceCategorySelection(
+                        descriptor,
+                        capturedCategory,
+                        Array.Empty<SemanticTag>(),
+                        true));
+
+                if (tags.Count > 0)
+                    menu.AddSeparator($"{category.DisplayName}/");
+
+                foreach (SemanticTag tag in tags)
+                {
+                    SemanticTag capturedTag = tag;
+                    bool selected = descriptor.HasTag(capturedTag);
+                    menu.AddItem(
+                        new GUIContent($"{category.DisplayName}/{capturedTag.DisplayName}"),
+                        selected && !descriptor.AcceptsAnyTag(category),
+                        () => ToggleSurfaceTag(descriptor, capturedTag));
+                }
+            }
+
+            if (categories.Count == 0)
+                menu.AddDisabledItem(new GUIContent("No Surface tag categories"));
+
+            menu.AddSeparator(string.Empty);
+            menu.AddItem(new GUIContent("Reset All to Any"), false, () => ResetSurfaceTags(descriptor));
+            menu.ShowAsContext();
+        }
+
+        private void ToggleSurfaceTag(PlacementSurfaceDescriptor descriptor, SemanticTag tag)
+        {
+            List<SemanticTag> tags = descriptor.SurfaceTags
+                .Where(existing => existing && existing.Category == tag.Category)
+                .ToList();
+            if (!tags.Remove(tag))
+                tags.Add(tag);
+            SetSurfaceCategorySelection(descriptor, tag.Category, tags, false);
+        }
+
+        private void SetSurfaceCategorySelection(
+            PlacementSurfaceDescriptor descriptor,
+            TagCategory category,
+            IEnumerable<SemanticTag> tags,
+            bool selectNone)
+        {
+            Undo.RecordObject(descriptor, "Change Surface Tags");
+            descriptor.SetCategorySelection(category, tags, selectNone);
+            MarkSceneObjectChanged(descriptor);
+        }
+
+        private void ResetSurfaceTags(PlacementSurfaceDescriptor descriptor)
+        {
+            Undo.RecordObject(descriptor, "Reset Surface Tags");
+            descriptor.ResetTagSelections();
+            MarkSceneObjectChanged(descriptor);
         }
 
         private void ShowCapacityMenu(PlacementSurfaceDescriptor descriptor)
