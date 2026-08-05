@@ -46,6 +46,39 @@ namespace Genix.Editor.Benchmarking
             GenerationBenchmarkRunner.Changed -= Repaint;
         }
 
+        private void DrawToolbar()
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                EditorGUI.BeginChangeCheck();
+                GenerationBenchmarkSuite selected = (GenerationBenchmarkSuite)EditorGUILayout.ObjectField(
+                    _suite,
+                    typeof(GenerationBenchmarkSuite),
+                    false,
+                    GUILayout.MinWidth(220f));
+
+                if (EditorGUI.EndChangeCheck())
+                    SetSuite(selected);
+
+                if (GUILayout.Button("Create Suite", EditorStyles.toolbarButton, GUILayout.Width(88f)))
+                    CreateSuite();
+
+                using (new EditorGUI.DisabledScope(!_suite || GenerationBenchmarkRunner.IsRunning))
+                {
+                    if (GUILayout.Button("Add Evaluation Scenes", EditorStyles.toolbarButton, GUILayout.Width(145f)))
+                        AddEvaluationScenes();
+                }
+
+                GUILayout.FlexibleSpace();
+
+                using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(GenerationBenchmarkRunner.LastOutputDirectory)))
+                {
+                    if (GUILayout.Button("Results", EditorStyles.toolbarButton, GUILayout.Width(62f)))
+                        EditorUtility.RevealInFinder(GenerationBenchmarkRunner.LastOutputDirectory);
+                }
+            }
+        }
+
         private void DrawRunPanel()
         {
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -191,6 +224,40 @@ namespace Genix.Editor.Benchmarking
             AssetDatabase.SaveAssets();
             SetSuite(suite);
             Selection.activeObject = suite;
+        }
+
+        private void AddEvaluationScenes()
+        {
+            _serializedSuite.ApplyModifiedProperties();
+            HashSet<SceneAsset> existing = _suite.Scenarios
+                .Where(scenario => scenario?.Scene)
+                .Select(scenario => scenario.Scene)
+                .Aggregate(new HashSet<SceneAsset>(), (set, scene) =>
+                {
+                    set.Add(scene);
+                    return set;
+                });
+            string[] guids = AssetDatabase.FindAssets("t:SceneAsset");
+            List<SceneAsset> scenes = guids
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(path => path.IndexOf("/Evaluation/Scenes/Performance/", StringComparison.Ordinal) >= 0 ||
+                               path.IndexOf("/Evaluation/Scenes/RealWorld/", StringComparison.Ordinal) >= 0)
+                .Select(AssetDatabase.LoadAssetAtPath<SceneAsset>)
+                .Where(scene => scene && !existing.Contains(scene))
+                .OrderBy(scene => AssetDatabase.GetAssetPath(scene), StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            Undo.RecordObject(_suite, "Added Evaluation Benchmark Scenes");
+
+            foreach (SceneAsset scene in scenes)
+                _suite.AddScenario(ObjectNames.NicifyVariableName(scene.name), scene);
+
+            EditorUtility.SetDirty(_suite);
+            EnsureSerializedSuite(force: true);
+            _validationMessage = scenes.Count == 0
+                ? "All Performance and RealWorld evaluation scenes are already present."
+                : $"Added {scenes.Count} evaluation scenes. Assign a pool, style, and target for each scenario.";
+            _validationMessageType = MessageType.Info;
         }
 
         private void SetSuite(GenerationBenchmarkSuite suite)
