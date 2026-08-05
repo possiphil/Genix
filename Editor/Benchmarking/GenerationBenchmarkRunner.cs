@@ -73,6 +73,17 @@ namespace Genix.Editor.Benchmarking
         private static string _lastError = string.Empty;
         private static string _lastOutputDirectory = string.Empty;
 
+        static GenerationBenchmarkRunner()
+        {
+            EditorApplication.update += Update;
+
+            if (SessionState.GetBool(InterruptedSessionKey, false))
+            {
+                SessionState.SetBool(InterruptedSessionKey, false);
+                _status = "The previous benchmark was interrupted by a domain reload or editor restart.";
+            }
+        }
+
         public static event Action Changed;
 
         public static bool IsRunning => _state != RunnerState.Idle;
@@ -224,6 +235,45 @@ namespace Genix.Editor.Benchmarking
                 errors.Add($"The first {requiredSeeds} deterministic seeds must be unique.");
 
             return errors;
+        }
+
+        private static void Update()
+        {
+            if (_state == RunnerState.Idle)
+                return;
+
+            try
+            {
+                if (_cancelRequested && _state != RunnerState.RestoreScene)
+                {
+                    _status = "Benchmark cancelled";
+                    _state = RunnerState.RestoreScene;
+                }
+
+                switch (_state)
+                {
+                    case RunnerState.LoadScene:
+                        LoadCurrentScene();
+                        break;
+                    case RunnerState.SettleScene:
+                        SettleCurrentScene();
+                        break;
+                    case RunnerState.Run:
+                        RunCurrentItem();
+                        break;
+                    case RunnerState.RestoreScene:
+                        Finish();
+                        break;
+                }
+            }
+            catch (Exception exception)
+            {
+                _lastError = exception.ToString();
+                _status = "Benchmark stopped because of an unexpected error.";
+                _state = RunnerState.RestoreScene;
+            }
+
+            Changed?.Invoke();
         }
 
         private static void LoadCurrentScene()
