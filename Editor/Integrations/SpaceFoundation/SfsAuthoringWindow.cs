@@ -273,6 +273,36 @@ namespace Genix.SpaceFoundation.Editor
                 _customFootprint);
         }
 
+        private void DrawScenePreview(SceneView sceneView)
+        {
+            if (!_showPreview || _plan == null)
+                return;
+
+            CompareFunction previousZTest = Handles.zTest;
+            Handles.zTest = CompareFunction.LessEqual;
+
+            Handles.color = new Color(0.2f, 0.85f, 0.55f, 0.8f);
+            foreach (SfsAuthoringCellVolume interior in _plan.InteriorVolumes.Take(PreviewVolumeLimit))
+            {
+                Bounds bounds = interior.ToWorldBounds(_plan.VoxelSize);
+                Handles.DrawWireCube(bounds.center, bounds.size);
+            }
+
+            Handles.color = new Color(1f, 0.55f, 0.18f, 0.9f);
+            foreach (SfsAuthoringCellVolume delimiter in _plan.Delimiters.Take(PreviewVolumeLimit))
+            {
+                Bounds bounds = delimiter.ToWorldBounds(_plan.VoxelSize);
+                Handles.DrawWireCube(bounds.center, bounds.size);
+            }
+
+            Handles.color = new Color(0.2f, 0.65f, 1f, 1f);
+            float anchorSize = HandleUtility.GetHandleSize(_plan.ActualCenter) * 0.08f;
+            foreach (SfsAuthoringAnchorPlan anchor in _plan.Anchors.Take(PreviewVolumeLimit))
+                Handles.SphereHandleCap(0, anchor.ToWorldPosition(_plan.VoxelSize), Quaternion.identity, anchorSize, EventType.Repaint);
+
+            Handles.zTest = previousZTest;
+        }
+
         private static bool TryGetSelectionBounds(out Bounds bounds)
         {
             bounds = default;
