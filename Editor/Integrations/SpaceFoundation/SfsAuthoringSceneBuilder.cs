@@ -140,6 +140,39 @@ namespace Genix.SpaceFoundation.Editor
             return delimiter;
         }
 
+        public static int ConvertSelectedColliders(
+            SpaceFoundationSystem.SpaceFoundation foundation,
+            out string error)
+        {
+            if (!EnsureLayer(DelimiterLayerName, out int layer, out error))
+                return 0;
+
+            ConfigureFoundationLayerMask(foundation, out _);
+            Collider[] colliders = Selection.gameObjects
+                .SelectMany(value => value.GetComponents<Collider>())
+                .Distinct()
+                .ToArray();
+
+            int converted = 0;
+            foreach (Collider collider in colliders)
+            {
+                Undo.RecordObject(collider.gameObject, "Convert Collider to SFS Delimiter");
+                collider.gameObject.layer = layer;
+                if (!collider.TryGetComponent(out Delimiter _))
+                {
+                    Undo.AddComponent<Delimiter>(collider.gameObject);
+                    converted++;
+                }
+
+                EditorUtility.SetDirty(collider.gameObject);
+            }
+
+            error = colliders.Length == 0
+                ? "Select at least one GameObject with a Collider."
+                : string.Empty;
+            return converted;
+        }
+
         public static bool ConfigureFoundationLayerMask(
             SpaceFoundationSystem.SpaceFoundation foundation,
             out string error)
