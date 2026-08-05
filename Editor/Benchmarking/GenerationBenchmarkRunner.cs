@@ -7,6 +7,7 @@ using Genix.Core;
 using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Profiling;
 using Genix.Editor.TargetAreas;
+using Genix.Placement;
 using UnityEditor;
 using UnityEditor.Compilation;
 using UnityEditor.SceneManagement;
@@ -223,6 +224,76 @@ namespace Genix.Editor.Benchmarking
                 errors.Add($"The first {requiredSeeds} deterministic seeds must be unique.");
 
             return errors;
+        }
+
+        private static void PrepareCacheState(GenerationBenchmarkWorkItem item)
+        {
+            bool blockChanged = !string.Equals(_currentBlockKey, item.BlockKey, StringComparison.Ordinal);
+
+            if (blockChanged)
+            {
+                ClearAllCaches();
+                _currentBlockKey = item.BlockKey;
+
+                for (int warmup = 0; warmup < _suite.WarmupRuns; warmup++)
+                {
+                    int seed = _suite.Seeds[warmup % _suite.Seeds.Count];
+                    GenerationBenchmarkWorkItem warmupItem = new()
+                    {
+                        ScenarioIndex = item.ScenarioIndex,
+                        Scenario = item.Scenario,
+                        CacheCondition = item.CacheCondition,
+                        Measurement = item.Measurement,
+                        ObjectCount = item.ObjectCount,
+                        Seed = seed,
+                        Repetition = -1
+                    };
+                    GenerationBenchmarkExecutor.Execute(
+                        CreateRequest(warmupItem),
+                        _catalog,
+                        _generatedParent.transform,
+                        item.Measurement);
+                }
+            }
+
+            if (item.CacheCondition == BenchmarkCacheCondition.Cold)
+            {
+                // Warm code paths above, then restore a cold data-cache state for every sample.
+                ClearAllCaches();
+                return;
+            }
+
+            // Repetitions estimate timing noise, not fixed-seed candidate-cache speedups.
+            PlacementSolver.ClearCandidateCache();
+        }
+
+        private static void ClearAllCaches()
+        {
+            if (_areaSource is IAreaCacheControl cacheControl)
+                cacheControl.ClearCache();
+
+            PlacementSolver.ClearCandidateCache();
+            PlacementSolver.ClearSceneObjectCache();
+        }
+
+        private static GenerationRequest CreateRequest(GenerationBenchmarkWorkItem item)
+        {
+            GenerationBenchmarkScenario scenario = item.Scenario;
+            return new GenerationRequest(
+                _areaSource,
+                scenario.AssetPool,
+                item.ObjectCount,
+                scenario.PlacementTargets,
+                scenario.TargetDistributionMode,
+                scenario.TargetDistributionWeights,
+                scenario.StylePreset.Settings,
+                scenario.AreaBuildSettings,
+                scenario.RelativePlacement,
+                scenario.StylePreset.name,
+                useFixedSeed: true,
+                randomSeed: item.Seed,
+                bestEffort: scenario.BestEffort,
+                detailedDiagnostics: false);
         }
 
         private static void BuildWorkItems(GenerationBenchmarkSuite suite, int selectedScenario)
