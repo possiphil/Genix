@@ -108,14 +108,7 @@ namespace Genix.SpaceFoundation.Editor
         public static void Clear()
         {
             ClearMemory();
-            SfsSubspaceCacheAsset store = LoadPersistentStore(false);
-
-            if (!store)
-                return;
-
-            store.Clear();
-            EditorUtility.SetDirty(store);
-            AssetDatabase.SaveAssets();
+            DeletePersistentStore();
         }
 
         private static void ClearMemory()
@@ -159,10 +152,16 @@ namespace Genix.SpaceFoundation.Editor
                 return store;
 
             EnsureFolder(CacheFolderPath);
+            DeletePersistentStore();
             store = ScriptableObject.CreateInstance<SfsSubspaceCacheAsset>();
             AssetDatabase.CreateAsset(store, CacheAssetPath);
             AssetDatabase.SaveAssets();
             return store;
+        }
+
+        private static void DeletePersistentStore()
+        {
+            AssetDatabase.DeleteAsset(CacheAssetPath);
         }
 
         private static void EnsureFolder(string folderPath)
