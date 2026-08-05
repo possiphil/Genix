@@ -27,6 +27,33 @@ namespace Genix.Editor.Windows
         private bool _sceneSetupIssuesOnly;
         private bool _sceneSetupDirty = true;
 
+        private void DrawSceneSetupFilters()
+        {
+            DrawSectionHeader("Scene Filters", () =>
+            {
+                if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                {
+                    _sceneSetupSearch = string.Empty;
+                    _sceneSetupTypeFilter = SceneSetupTypeFilter.All;
+                    _sceneSetupIssuesOnly = false;
+                    GUI.FocusControl(null);
+                }
+            });
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                _sceneSetupSearch = EditorGUILayout.TextField(
+                    new GUIContent("Search", "Filter by object, scene, tag, or configuration status."),
+                    _sceneSetupSearch);
+                _sceneSetupTypeFilter = (SceneSetupTypeFilter)EditorGUILayout.EnumPopup(
+                    new GUIContent("Type", "Show surfaces, exclusion regions, or both."),
+                    _sceneSetupTypeFilter);
+                _sceneSetupIssuesOnly = EditorGUILayout.Toggle(
+                    new GUIContent("Needs Attention", "Hide objects whose current configuration is ready."),
+                    _sceneSetupIssuesOnly);
+            }
+        }
+
         private static void DrawSceneSetupHeader(Rect rowRect)
         {
             EditorGUI.DrawRect(rowRect, EditorGUIUtility.isProSkin
@@ -48,6 +75,44 @@ namespace Genix.Editor.Windows
             EditorGUI.LabelField(columns.Tags, "Collider-free", EditorStyles.centeredGreyMiniLabel);
             EditorGUI.LabelField(columns.Capacity, "-", EditorStyles.centeredGreyMiniLabel);
             EditorGUI.LabelField(columns.Forward, "-", EditorStyles.centeredGreyMiniLabel);
+        }
+
+        private List<SceneSetupObjectEntry> GetVisibleSceneSetupEntries(LayerMask configuredLayers)
+        {
+            IEnumerable<SceneSetupObjectEntry> entries = _sceneSetupEntries.Where(entry =>
+                entry != null && entry.GameObject);
+
+            entries = _sceneSetupTypeFilter switch
+            {
+                SceneSetupTypeFilter.Surfaces => entries.Where(entry => entry.Type == SceneSetupObjectType.Surface),
+                SceneSetupTypeFilter.ExclusionRegions => entries.Where(entry => entry.Type == SceneSetupObjectType.ExclusionRegion),
+                _ => entries
+            };
+
+            if (_sceneSetupIssuesOnly)
+                entries = entries.Where(entry => HasSceneSetupIssue(entry, configuredLayers));
+
+            string search = _sceneSetupSearch?.Trim();
+            if (!string.IsNullOrEmpty(search))
+            {
+                entries = entries.Where(entry =>
+                    entry.GameObject.name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    entry.GameObject.scene.name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    GetSceneSetupSearchText(entry, configuredLayers)
+                        .IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0);
+            }
+
+            return entries.ToList();
+        }
+
+        private static string GetSceneSetupSearchText(
+            SceneSetupObjectEntry entry,
+            LayerMask configuredLayers)
+        {
+            string tags = entry.SurfaceDescriptor
+                ? string.Join(" ", entry.SurfaceDescriptor.SurfaceTags.Where(tag => tag).Select(tag => tag.DisplayName))
+                : string.Empty;
+            return $"{entry.Type} {tags} {GetSceneSetupStatus(entry, configuredLayers, out _)}";
         }
 
         private static bool HasSceneSetupIssue(
@@ -129,6 +194,15 @@ namespace Genix.Editor.Windows
             };
             GUIContent icon = EditorGUIUtility.IconContent(iconName);
             return new GUIContent(string.Empty, icon.image, status);
+        }
+
+        private static void SelectVisibleSceneObjects(IEnumerable<SceneSetupObjectEntry> entries)
+        {
+            Selection.objects = entries
+                .Where(entry => entry.GameObject)
+                .Select(entry => (UnityEngine.Object)entry.GameObject)
+                .Distinct()
+                .ToArray();
         }
 
         private void MarkSceneObjectChanged(Component component)
