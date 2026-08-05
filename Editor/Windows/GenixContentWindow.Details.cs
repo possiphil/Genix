@@ -38,6 +38,9 @@ namespace Genix.Editor.Windows
                 if (_tab == ContentTab.Layouts && selectedObject is SavedLayout selectedLayout)
                     DrawLayoutDetails(selectedLayout);
 
+                if (_tab == ContentTab.SceneSetup)
+                    DrawSelectedSceneSetupValidation();
+
                 if (_selectedObjectEditorTarget != selectedObject)
                 {
                     DestroySelectedObjectEditor();
