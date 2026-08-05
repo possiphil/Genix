@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Areas;
 using Genix.Assets;
+using Genix.Core;
 using Genix.Editor.TargetAreas;
 using UnityEditor;
 using UnityEditor.Compilation;
@@ -91,6 +92,72 @@ namespace Genix.Editor.Benchmarking
             _cancelRequested = true;
             _status = "Stopping after the current synchronous run";
             Changed?.Invoke();
+        }
+
+        public static List<string> Validate(GenerationBenchmarkSuite suite, int selectedScenario = -1)
+        {
+            List<string> errors = new();
+
+            if (!suite)
+            {
+                errors.Add("Select or create a Benchmark Suite.");
+                return errors;
+            }
+
+            if (CompilationPipeline.codeOptimization != CodeOptimization.Release)
+                errors.Add("Unity Code Optimization must be set to Release before performance measurement.");
+            if (Profiler.enabled)
+                errors.Add("Disable the Unity Profiler before running Primary benchmarks.");
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+                errors.Add("Wait until Unity has finished compiling and importing assets.");
+            if ((suite.CacheConditions & (BenchmarkCacheCondition.Cold | BenchmarkCacheCondition.Warm)) == 0)
+                errors.Add("Select at least one cache condition.");
+            if ((suite.Measurements & (BenchmarkMeasurementKind.Primary | BenchmarkMeasurementKind.Diagnostic)) == 0)
+                errors.Add("Select at least one measurement kind.");
+            if ((suite.Measurements & BenchmarkMeasurementKind.Diagnostic) != 0 &&
+                (suite.Measurements & BenchmarkMeasurementKind.Primary) == 0)
+            {
+                errors.Add("Diagnostic measurement requires Primary so instrumented plans can be checked against the authoritative run.");
+            }
+
+            IReadOnlyList<IBenchmarkAreaResolver> resolvers = BenchmarkAreaResolverRegistry.CreateResolvers();
+            IEnumerable<(GenerationBenchmarkScenario Scenario, int Index)> scenarios = suite.Scenarios
+                .Select((scenario, index) => (scenario, index))
+                .Where(item => item.scenario != null && item.scenario.Enabled)
+                .Where(item => selectedScenario < 0 || item.index == selectedScenario);
+            int scenarioCount = 0;
+
+            foreach ((GenerationBenchmarkScenario scenario, int index) in scenarios)
+            {
+                scenarioCount++;
+                string label = $"Scenario {index + 1} ({scenario.DisplayName})";
+
+                if (!scenario.Scene)
+                    errors.Add($"{label}: Scene is missing.");
+                if (!scenario.AssetPool)
+                    errors.Add($"{label}: Asset Pool is missing.");
+                if (!scenario.StylePreset)
+                    errors.Add($"{label}: Style Preset is missing.");
+                if (scenario.PlacementTargets == PlacementTarget.None)
+                    errors.Add($"{label}: Select at least one Placement Target.");
+                if (scenario.ObjectCounts == null || !scenario.ObjectCounts.Any(count => count > 0))
+                    errors.Add($"{label}: Add at least one positive Object Count.");
+                if (!resolvers.Any(resolver => resolver.ProviderId == scenario.AreaProviderId))
+                    errors.Add($"{label}: Target provider '{scenario.AreaProviderId}' is not installed.");
+                if (scenario.RelativePlacement.Source == RelativePlacementSource.SelectedObjects)
+                    errors.Add($"{label}: Selected Objects cannot be restored across automatic scene switches. Use scene-layer anchors instead.");
+            }
+
+            if (scenarioCount == 0)
+                errors.Add(selectedScenario >= 0 ? "The selected scenario is disabled or missing." : "Enable at least one benchmark scenario.");
+
+            int requiredSeeds = Math.Max(suite.ColdSeedCount, suite.WarmSeedCount);
+            if (suite.Seeds == null || suite.Seeds.Count < requiredSeeds)
+                errors.Add($"The suite needs at least {requiredSeeds} deterministic seeds.");
+            else if (suite.Seeds.Take(requiredSeeds).Distinct().Count() != requiredSeeds)
+                errors.Add($"The first {requiredSeeds} deterministic seeds must be unique.");
+
+            return errors;
         }
 
         private static GenerationBenchmarkCampaignResult CreateCampaign(GenerationBenchmarkSuite suite)
