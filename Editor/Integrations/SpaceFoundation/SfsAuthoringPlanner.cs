@@ -19,6 +19,42 @@ namespace Genix.SpaceFoundation.Editor
                 Mathf.Max(1, Mathf.CeilToInt(worldSize.z / voxelSize)));
         }
 
+        public static bool TryCreate(
+            SfsAuthoringRequest request,
+            float voxelSize,
+            out SfsAuthoringPlan plan,
+            out string error)
+        {
+            plan = null;
+            error = string.Empty;
+
+            if (request == null)
+            {
+                error = "The authoring request is missing.";
+                return false;
+            }
+
+            if (!IsFinitePositive(voxelSize))
+            {
+                error = "Voxel size must be a finite value greater than zero.";
+                return false;
+            }
+
+            if (!IsFinite(request.Center))
+            {
+                error = "The requested center contains an invalid value.";
+                return false;
+            }
+
+            return request.LayoutType switch
+            {
+                SfsAuthoringLayoutType.BoundedLocation => TryCreateBounded(request, voxelSize, out plan, out error),
+                SfsAuthoringLayoutType.LocationGrid => TryCreateGrid(request, voxelSize, out plan, out error),
+                SfsAuthoringLayoutType.FootprintLocation => TryCreateFootprint(request, voxelSize, out plan, out error),
+                _ => Fail("Unsupported authoring layout.", out plan, out error)
+            };
+        }
+
         public static HashSet<Vector2Int> CreateFootprintMask(
             SfsFootprintTemplate template,
             Vector2Int dimensions,
@@ -117,6 +153,81 @@ namespace Genix.SpaceFoundation.Editor
             AddOuterShell(plan, start, cells, "Boundary");
             AddLocation(plan, request, start, cells, "Location 1", plan.Name, voxelSize);
             SetActualMetrics(plan, start, cells, voxelSize);
+            error = string.Empty;
+            return true;
+        }
+
+        private static bool TryCreateGrid(
+            SfsAuthoringRequest request,
+            float voxelSize,
+            out SfsAuthoringPlan plan,
+            out string error)
+        {
+            if (!ValidateGridCounts(request.GridCounts, out error))
+            {
+                plan = null;
+                return false;
+            }
+
+            Vector3Int separator = request.SeparatorCells;
+            if (separator.x < 1 || separator.y < 1 || separator.z < 1)
+            {
+                plan = null;
+                error = "Every grid separator must reserve at least one blocked voxel cell.";
+                return false;
+            }
+
+            int[] xSizes = ResolveAxisSizes(request.XRoomCells, request.GridCounts.x, request.UniformRoomCells.x, request.UsePerAxisRoomSizes);
+            int[] ySizes = ResolveAxisSizes(request.YRoomCells, request.GridCounts.y, request.UniformRoomCells.y, request.UsePerAxisRoomSizes);
+            int[] zSizes = ResolveAxisSizes(request.ZRoomCells, request.GridCounts.z, request.UniformRoomCells.z, request.UsePerAxisRoomSizes);
+
+            if (!ValidateAxisSizes(xSizes, "X", out error) ||
+                !ValidateAxisSizes(ySizes, "Y", out error) ||
+                !ValidateAxisSizes(zSizes, "Z", out error))
+            {
+                plan = null;
+                return false;
+            }
+
+            Vector3Int total = new(
+                xSizes.Sum() + separator.x * (xSizes.Length - 1),
+                ySizes.Sum() + separator.y * (ySizes.Length - 1),
+                zSizes.Sum() + separator.z * (zSizes.Length - 1));
+
+            if (!ValidateCells(total, out error))
+            {
+                plan = null;
+                return false;
+            }
+
+            Vector3Int start = CenteredStart(request.Center, total, voxelSize);
+            int[] xStarts = BuildAxisStarts(start.x, xSizes, separator.x);
+            int[] yStarts = BuildAxisStarts(start.y, ySizes, separator.y);
+            int[] zStarts = BuildAxisStarts(start.z, zSizes, separator.z);
+
+            plan = CreateBasePlan(request, voxelSize, total);
+            AddOuterShell(plan, start, total, "Boundary");
+            AddGridSeparators(plan, start, total, xStarts, xSizes, separator.x, 0);
+            AddGridSeparators(plan, start, total, yStarts, ySizes, separator.y, 1);
+            AddGridSeparators(plan, start, total, zStarts, zSizes, separator.z, 2);
+
+            int index = 1;
+            int locationCount = xSizes.Length * ySizes.Length * zSizes.Length;
+            for (int y = 0; y < ySizes.Length; y++)
+            for (int z = 0; z < zSizes.Length; z++)
+            for (int x = 0; x < xSizes.Length; x++)
+            {
+                Vector3Int roomStart = new(xStarts[x], yStarts[y], zStarts[z]);
+                Vector3Int roomSize = new(xSizes[x], ySizes[y], zSizes[z]);
+                string anchorName = locationCount == 1 ? plan.Name : $"{plan.Name} {index}";
+                AddLocation(plan, request, roomStart, roomSize, $"Location {index++}", anchorName, voxelSize);
+            }
+
+            plan.SeparatorCellCount =
+                (xSizes.Length - 1) * separator.x +
+                (ySizes.Length - 1) * separator.y +
+                (zSizes.Length - 1) * separator.z;
+            SetActualMetrics(plan, start, total, voxelSize);
             error = string.Empty;
             return true;
         }
@@ -269,6 +380,43 @@ namespace Genix.SpaceFoundation.Editor
             plan.Delimiters.Add(new SfsAuthoringCellVolume($"{prefix} Front", new Vector3Int(outerMin.x, outerMin.y, min.z + size.z), new Vector3Int(outerSize.x, outerSize.y, 1)));
         }
 
+        private static void AddGridSeparators(
+            SfsAuthoringPlan plan,
+            Vector3Int innerMin,
+            Vector3Int total,
+            IReadOnlyList<int> starts,
+            IReadOnlyList<int> sizes,
+            int separator,
+            int axis)
+        {
+            Vector3Int outerMin = innerMin - Vector3Int.one;
+            Vector3Int outerSize = total + Vector3Int.one * 2;
+            for (int i = 0; i < sizes.Count - 1; i++)
+            {
+                int separatorStart = starts[i] + sizes[i];
+                Vector3Int min = outerMin;
+                Vector3Int size = outerSize;
+                if (axis == 0)
+                {
+                    min.x = separatorStart;
+                    size.x = separator;
+                }
+                else if (axis == 1)
+                {
+                    min.y = separatorStart;
+                    size.y = separator;
+                }
+                else
+                {
+                    min.z = separatorStart;
+                    size.z = separator;
+                }
+
+                string axisName = axis == 0 ? "X" : axis == 1 ? "Y" : "Z";
+                plan.Delimiters.Add(new SfsAuthoringCellVolume($"Separator {axisName} {i + 1}", min, size));
+            }
+        }
+
         private static void AddFootprintHorizontalBoundaries(
             SfsAuthoringPlan plan,
             HashSet<Vector2Int> mask,
@@ -403,6 +551,30 @@ namespace Genix.SpaceFoundation.Editor
                 : WorldSizeToCells(request.WorldSize, voxelSize);
         }
 
+        private static int[] ResolveAxisSizes(
+            IReadOnlyList<int> values,
+            int count,
+            int uniform,
+            bool perAxis)
+        {
+            int[] result = new int[count];
+            for (int i = 0; i < count; i++)
+                result[i] = perAxis && values != null && i < values.Count ? values[i] : uniform;
+            return result;
+        }
+
+        private static int[] BuildAxisStarts(int start, IReadOnlyList<int> sizes, int separator)
+        {
+            int[] result = new int[sizes.Count];
+            int cursor = start;
+            for (int i = 0; i < sizes.Count; i++)
+            {
+                result[i] = cursor;
+                cursor += sizes[i] + (i < sizes.Count - 1 ? separator : 0);
+            }
+            return result;
+        }
+
         private static Vector3Int CenteredStart(Vector3 center, Vector3Int totalCells, float voxelSize)
         {
             return new Vector3Int(
@@ -424,6 +596,37 @@ namespace Genix.SpaceFoundation.Editor
         private static float ResolveAnchorRange(SfsAuthoringRequest request, float automatic)
         {
             return request.AutomaticAnchorRange ? automatic : Mathf.Max(0.01f, request.AnchorRangeOverride);
+        }
+
+        private static bool ValidateGridCounts(Vector3Int counts, out string error)
+        {
+            long total = (long)counts.x * counts.y * counts.z;
+            if (counts.x < 1 || counts.y < 1 || counts.z < 1)
+            {
+                error = "Grid counts must be at least one on every axis.";
+                return false;
+            }
+
+            if (total > MaxGridLocations)
+            {
+                error = $"The grid contains {total} locations. The authoring limit is {MaxGridLocations}.";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+
+        private static bool ValidateAxisSizes(IReadOnlyList<int> sizes, string axis, out string error)
+        {
+            if (sizes.Any(value => value < 1))
+            {
+                error = $"Every {axis}-axis room size must contain at least one voxel cell.";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
         }
 
         private static bool ValidateCells(Vector3Int cells, out string error)
