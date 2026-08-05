@@ -53,6 +53,63 @@ namespace Genix.SpaceFoundation.Editor
             window.Show();
         }
 
+        private void DrawFootprintFields()
+        {
+            _footprintTemplate = (SfsFootprintTemplate)EditorGUILayout.EnumPopup(
+                new GUIContent("Footprint", "Choose a connected horizontal shape. Custom supports an editable occupancy mask."),
+                _footprintTemplate);
+            _footprintDimensions = EditorGUILayout.Vector2IntField(
+                new GUIContent("Module Grid", "Width and depth of the footprint mask in modules."),
+                _footprintDimensions);
+            _footprintTileCells = EditorGUILayout.Vector2IntField(
+                new GUIContent("Cells Per Module", "Free voxel cells represented by each occupied footprint module."),
+                _footprintTileCells);
+            _footprintHeightCells = EditorGUILayout.IntField(
+                new GUIContent("Height Cells", "Free vertical voxel cells in the location."),
+                _footprintHeightCells);
+
+            DrawFootprintMask();
+        }
+
+        private void DrawFootprintMask()
+        {
+            HashSet<Vector2Int> mask = ResolveFootprintMask();
+            bool editable = _footprintTemplate == SfsFootprintTemplate.Custom;
+            EditorGUILayout.LabelField(
+                new GUIContent("Occupancy Mask", "X marks occupied modules. The final mask must be 4-neighbour connected."),
+                EditorStyles.miniBoldLabel);
+
+            int width = Mathf.Clamp(_footprintDimensions.x, 1, 16);
+            int depth = Mathf.Clamp(_footprintDimensions.y, 1, 16);
+            using (new EditorGUI.DisabledScope(!editable))
+            {
+                for (int z = depth - 1; z >= 0; z--)
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(LabelWidth);
+                        for (int x = 0; x < width; x++)
+                        {
+                            Vector2Int cell = new(x, z);
+                            bool active = mask.Contains(cell);
+                            bool next = GUILayout.Toggle(active, active ? "X" : ".", EditorStyles.miniButton, GUILayout.Width(24f));
+                            if (editable && next != active)
+                            {
+                                if (next)
+                                    AddCustomCell(cell);
+                                else
+                                    _customFootprint.Remove(cell);
+                            }
+                        }
+                        GUILayout.FlexibleSpace();
+                    }
+                }
+            }
+
+            if (_footprintDimensions.x > 16 || _footprintDimensions.y > 16)
+                EditorGUILayout.HelpBox("The editor displays the first 16 x 16 modules; the planner supports up to 64 x 64.", MessageType.Info);
+        }
+
         private void DrawSelectionBoundsStatus()
         {
             if (TryGetSelectionBounds(out Bounds bounds))
@@ -164,6 +221,12 @@ namespace Genix.SpaceFoundation.Editor
             {
                 result.Encapsulate(value);
             }
+        }
+
+        private void AddCustomCell(Vector2Int cell)
+        {
+            if (!_customFootprint.Contains(cell))
+                _customFootprint.Add(cell);
         }
 
         private static Vector3 Max(Vector3 value, float minimum) =>
