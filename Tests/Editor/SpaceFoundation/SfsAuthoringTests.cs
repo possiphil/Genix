@@ -192,6 +192,88 @@ namespace Genix.Tests.SpaceFoundation
         }
 
         [Test]
+        public void SceneBuilderCreatesExpectedComponentsLayersAndAnchorRanges()
+        {
+            SpaceFoundationSystem.SpaceFoundation foundation = CreateFoundation(2f);
+            SfsAuthoringRequest request = CreateRequest(SfsAuthoringLayoutType.LocationGrid);
+            request.GridCounts = new Vector3Int(2, 1, 1);
+            request.UniformRoomCells = new Vector3Int(3, 3, 3);
+            SfsAuthoringPlanner.TryCreate(request, foundation.voxelSize, out SfsAuthoringPlan plan, out string planError);
+
+            GameObject root = SfsAuthoringSceneBuilder.CreateLayout(plan, foundation, out string error);
+            _objects.Add(root);
+
+            Assert.That(root, Is.Not.Null, error + planError);
+            Assert.That(root.transform.position, Is.EqualTo(plan.ActualCenter));
+            Assert.That(root.GetComponentsInChildren<Delimiter>(), Has.Length.EqualTo(plan.Delimiters.Count));
+            Assert.That(root.GetComponentsInChildren<Anchor>(), Has.Length.EqualTo(plan.Anchors.Count));
+            Assert.That(root.GetComponentsInChildren<BoxCollider>(), Has.Length.EqualTo(plan.Delimiters.Count));
+
+            int layer = LayerMask.NameToLayer(SfsAuthoringSceneBuilder.DelimiterLayerName);
+            Assert.That(layer, Is.GreaterThanOrEqualTo(0));
+            Assert.That(root.GetComponentsInChildren<Delimiter>().All(value => value.gameObject.layer == layer), Is.True);
+            Assert.That((foundation.delimitingLayerMask.value & (1 << layer)) != 0, Is.True);
+
+            Anchor[] anchors = root.GetComponentsInChildren<Anchor>();
+            Assert.That(anchors.All(value => value.correspondingSpaceFoundation == foundation), Is.True);
+            Assert.That(anchors.Select(value => value.GetMaxDistance()), Is.All.GreaterThan(0f));
+            Assert.That(anchors.Select(value => value.name), Is.EquivalentTo(new[] { "Test Layout 1", "Test Layout 2" }));
+
+            for (int i = 0; i < anchors.Length; i++)
+            {
+                SfsAuthoringAnchorPlan anchorPlan = plan.Anchors.Single(value => value.Name == anchors[i].name);
+                Vector3 expectedWorldPosition = anchorPlan.ToWorldPosition(plan.VoxelSize);
+                Assert.That(anchors[i].transform.position, Is.EqualTo(expectedWorldPosition));
+                Assert.That(anchors[i].transform.localPosition, Is.EqualTo(expectedWorldPosition - plan.ActualCenter));
+            }
+        }
+
+        [Test]
+        public void BoundedLocationAnchorUsesLayoutName()
+        {
+            AssertSingleLocationAnchorUsesLayoutName(SfsAuthoringLayoutType.BoundedLocation);
+        }
+
+        [Test]
+        public void FootprintLocationAnchorUsesLayoutName()
+        {
+            AssertSingleLocationAnchorUsesLayoutName(SfsAuthoringLayoutType.FootprintLocation);
+        }
+
+        private static void AssertSingleLocationAnchorUsesLayoutName(SfsAuthoringLayoutType layoutType)
+        {
+            SfsAuthoringRequest request = CreateRequest(layoutType);
+
+            bool created = SfsAuthoringPlanner.TryCreate(request, 1f, out SfsAuthoringPlan plan, out string error);
+
+            Assert.That(created, Is.True, error);
+            Assert.That(plan.Anchors, Has.Count.EqualTo(1));
+            Assert.That(plan.Anchors[0].Name, Is.EqualTo("Test Layout"));
+        }
+
+        [Test]
+        public void GeneratedColliderOccupiesPlannedCellCentersWithoutTouchingAdjacentCenters()
+        {
+            SpaceFoundationSystem.SpaceFoundation foundation = CreateFoundation(2f);
+            SfsAuthoringRequest request = CreateRequest(SfsAuthoringLayoutType.BoundedLocation);
+            request.SizeMode = SfsAuthoringSizeMode.VoxelCounts;
+            request.VoxelCounts = new Vector3Int(2, 2, 2);
+            SfsAuthoringPlanner.TryCreate(request, foundation.voxelSize, out SfsAuthoringPlan plan, out _);
+            GameObject root = SfsAuthoringSceneBuilder.CreateLayout(plan, foundation, out string error);
+            _objects.Add(root);
+
+            SfsAuthoringCellVolume leftPlan = plan.Delimiters.Single(value => value.Name.EndsWith("Left"));
+            BoxCollider left = root.GetComponentsInChildren<BoxCollider>().Single(value => value.name.EndsWith("Left"));
+            Bounds plannedBounds = leftPlan.ToWorldBounds(foundation.voxelSize);
+
+            Assert.That(root, Is.Not.Null, error);
+            Assert.That(left.bounds.center, Is.EqualTo(plannedBounds.center));
+            Assert.That(left.bounds.Contains((Vector3)leftPlan.Min * foundation.voxelSize), Is.True);
+            Vector3 adjacentInteriorCenter = (Vector3)(leftPlan.Min + Vector3Int.right) * foundation.voxelSize;
+            Assert.That(left.bounds.Contains(adjacentInteriorCenter), Is.False);
+        }
+
+        [Test]
         public void AdjacentGridMatchesSfsVoxelOverlapContract()
         {
             SpaceFoundationSystem.SpaceFoundation foundation = CreateFoundation(2f);
