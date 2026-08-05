@@ -142,6 +142,55 @@ namespace Genix.Tests.SpaceFoundation
                 Assert.That(VolumesOverlap(interior, delimiter), Is.False, $"{interior.Name} overlaps {delimiter.Name}");
         }
 
+        [TestCase((int)SfsFootprintTemplate.Rectangle)]
+        [TestCase((int)SfsFootprintTemplate.LShape)]
+        [TestCase((int)SfsFootprintTemplate.UShape)]
+        [TestCase((int)SfsFootprintTemplate.TShape)]
+        [TestCase((int)SfsFootprintTemplate.Courtyard)]
+        public void BuiltInFootprintTemplatesAreConnected(int templateValue)
+        {
+            HashSet<Vector2Int> mask = SfsAuthoringPlanner.CreateFootprintMask(
+                (SfsFootprintTemplate)templateValue,
+                new Vector2Int(5, 5),
+                null);
+
+            Assert.That(mask, Is.Not.Empty);
+            Assert.That(SfsAuthoringPlanner.IsConnected(mask), Is.True);
+        }
+
+        [Test]
+        public void CustomFootprintRejectsDisconnectedModules()
+        {
+            SfsAuthoringRequest request = CreateRequest(SfsAuthoringLayoutType.FootprintLocation);
+            request.FootprintTemplate = SfsFootprintTemplate.Custom;
+            request.CustomFootprint.Add(Vector2Int.zero);
+            request.CustomFootprint.Add(new Vector2Int(2, 0));
+
+            bool created = SfsAuthoringPlanner.TryCreate(request, 1f, out _, out string error);
+
+            Assert.That(created, Is.False);
+            Assert.That(error, Does.Contain("connected"));
+        }
+
+        [Test]
+        public void LFootprintCreatesOneLocationAndOnlyOccupiedInteriorModules()
+        {
+            SfsAuthoringRequest request = CreateRequest(SfsAuthoringLayoutType.FootprintLocation);
+            request.FootprintTemplate = SfsFootprintTemplate.LShape;
+            request.FootprintDimensions = new Vector2Int(4, 4);
+            request.FootprintTileCells = new Vector2Int(2, 3);
+            request.FootprintHeightCells = 5;
+
+            bool created = SfsAuthoringPlanner.TryCreate(request, 2f, out SfsAuthoringPlan plan, out string error);
+
+            Assert.That(created, Is.True, error);
+            Assert.That(plan.LocationCount, Is.EqualTo(1));
+            Assert.That(plan.InteriorVolumes, Has.Count.EqualTo(7));
+            Assert.That(plan.Anchors, Has.Count.EqualTo(1));
+            Assert.That(plan.Delimiters, Is.Not.Empty);
+            Assert.That(plan.ActualSize, Is.EqualTo(new Vector3(16f, 10f, 24f)));
+        }
+
         [Test]
         public void AdjacentGridMatchesSfsVoxelOverlapContract()
         {
