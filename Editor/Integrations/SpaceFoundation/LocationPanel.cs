@@ -21,8 +21,6 @@ namespace Genix.SpaceFoundation.Editor
         private enum LocationSortMode
         {
             AlphabeticalAscending,
-            AlphabeticalDescending,
-            TagCountDescending,
             TagCountAscending,
             Hierarchy
         }
@@ -184,18 +182,14 @@ namespace Genix.SpaceFoundation.Editor
             LocationSortMode[] modes =
             {
                 LocationSortMode.AlphabeticalAscending,
-                LocationSortMode.AlphabeticalDescending,
-                LocationSortMode.TagCountDescending,
                 LocationSortMode.TagCountAscending,
                 LocationSortMode.Hierarchy
             };
 
             string[] labels =
             {
-                "Alphabetical Ascending",
-                "Alphabetical Descending",
-                "Tag Count Descending",
-                "Tag Count Ascending",
+                "Name (A-Z)",
+                "Fewest Tags First",
                 "Hierarchy"
             };
 
@@ -502,15 +496,6 @@ namespace Genix.SpaceFoundation.Editor
         {
             return _locationSortMode switch
             {
-                LocationSortMode.AlphabeticalDescending => anchors
-                    .OrderByDescending(anchor => anchor.name, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
-                LocationSortMode.TagCountDescending => anchors
-                    .OrderByDescending(anchor => GetLocationTagCount(catalog, anchor))
-                    .ThenBy(anchor => anchor.name, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
                 LocationSortMode.TagCountAscending => anchors
                     .OrderBy(anchor => GetLocationTagCount(catalog, anchor))
                     .ThenBy(anchor => anchor.name, StringComparer.OrdinalIgnoreCase)
