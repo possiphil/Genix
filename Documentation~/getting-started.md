@@ -29,3 +29,16 @@ Inside Space assets use valid volume cells and do not require a surface collider
 
 Enable **Use Seed** to repeat the same random sequence while the request, scene, area data, and assets remain unchanged. A fixed seed also permits candidate-cache reuse. Changing geometry or relevant settings may invalidate other caches even when the seed remains fixed.
 
+## Reuse a generation configuration
+
+Use **Generation Preset > Save New** to capture the current asset pool, style, object count,
+placement targets, target distribution, surface settings, relative-placement settings, seed, and
+Best Effort choice. Selecting a preset immediately restores those values. **Update** overwrites the
+selected preset, while **Reload** discards local changes.
+
+Enable **Default on Startup** to load the selected preset whenever the Generator window is created
+after a Unity or domain reload. The default is stored per project and per editor user.
+
+Target Area is intentionally not captured, so one preset can be reused across evaluation scenes.
+Profile Run and Detailed Diagnostics are also excluded because they are measurement and debugging
+controls that can add runtime or memory overhead.
