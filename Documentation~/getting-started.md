@@ -25,3 +25,7 @@ Floor, wall, and ceiling assets require matching physical surfaces unless **SFS 
 
 Inside Space assets use valid volume cells and do not require a surface collider. They still undergo height, volume, overlap, clearance, and relative-placement checks.
 
+## Reproducible runs
+
+Enable **Use Seed** to repeat the same random sequence while the request, scene, area data, and assets remain unchanged. A fixed seed also permits candidate-cache reuse. Changing geometry or relevant settings may invalidate other caches even when the seed remains fixed.
+
