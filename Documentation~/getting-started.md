@@ -19,3 +19,9 @@
 7. Inspect accepted positions and rejection summaries in Genix Diagnostics.
 8. Choose **Apply Preview** to instantiate the exact accepted plan.
 
+## Surface setup
+
+Floor, wall, and ceiling assets require matching physical surfaces unless **SFS Boundaries** is selected. Assign those colliders to the corresponding Floor, Wall, or Ceiling layer masks. A surface is classified by its normal and the Floor/Ceiling Angle thresholds.
+
+Inside Space assets use valid volume cells and do not require a surface collider. They still undergo height, volume, overlap, clearance, and relative-placement checks.
+
