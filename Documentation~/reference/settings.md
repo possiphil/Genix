@@ -52,3 +52,20 @@ When multiple targets are selected, **Random** uses any available target, **Bala
 
 Candidate multiplier and minimum candidate count trade additional search coverage for generation time. Poisson attempts control how thoroughly the sampler fills difficult regions; they do not replace the minimum-distance validation.
 
+## Asset placement
+
+| Setting | Behavior |
+|---|---|
+| Placement Type | Restricts the asset to Floor, Wall, Ceiling, or Inside Space seeds. |
+| Strict Surface Fit | Requires the asset footprint to fit the discovered surface directly. |
+| Adaptive Surface Fit | Probes the footprint and derives a supported height and normal. |
+| Align To Surface | Tilts the asset with the fitted surface normal. |
+| Keep Upright | Uses surface height but preserves an upright orientation. |
+| Average/Lowest/Highest Height | Chooses how adaptive support heights produce the final placement height. |
+| Minimum Support | Required supported fraction of adaptive footprint probes. |
+| Maximum Height Difference | Maximum allowed height range among support probes. |
+| Sink Offset | Moves a fitted asset into the support surface by a small distance. |
+| Wall Placement Height | Adds clearance between a wall asset's rotated lower bound and the wall baseline. Zero places it flush. |
+| Wall Random Roll | Tries deterministic rotations around the wall normal without tilting the asset away from the wall. |
+| Face Target | Rotates the asset toward the nearest active relative-placement anchor. |
+
