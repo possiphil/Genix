@@ -40,3 +40,15 @@ Floor and Ceiling Angle define the maximum slope from upward and downward horizo
 
 When multiple targets are selected, **Random** uses any available target, **Balanced** aims for equal counts, and **Weighted** uses relative target weights. A zero weight disables that target for the weighted run.
 
+## Sampling styles
+
+| Algorithm | Pattern | Main controls |
+|---|---|---|
+| Random | Independent random candidates. | Candidate multiplier, minimum candidates, shuffle. |
+| Grid | Regular rows and columns. | Cell size. |
+| Jittered Grid | Grid with bounded random offsets. | Cell size, jitter amount. |
+| Cluster | Candidates grouped around centers. | Cluster count, radius, optional center spacing. |
+| Bridson Poisson Disk | Even organic spacing with a minimum distance. | Minimum distance, attempts. |
+
+Candidate multiplier and minimum candidate count trade additional search coverage for generation time. Poisson attempts control how thoroughly the sampler fills difficult regions; they do not replace the minimum-distance validation.
+
