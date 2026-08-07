@@ -25,3 +25,6 @@ A `CandidateSeed` is an inexpensive potential position with a placement type and
 
 For each seed, Genix creates an asset order and tries compatible assets. Early spacing checks reject asset-independent failures before rotations and surface fitting. Geometry-dependent rejections do not prune differently shaped assets, because orientation, center offsets, and adaptive fitting can make a nominally larger asset valid where another failed.
 
+## Preview ownership
+
+Preview plans are retained by `GenerationWorkflow` and replace the previous preview. Releasing the old plan before a new run limits managed-memory growth. Detailed diagnostics are separate from object naming and random state, so enabling explainability does not alter accepted object identities.
