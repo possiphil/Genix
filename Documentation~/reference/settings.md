@@ -31,3 +31,12 @@ Diagnostics are not captured because they are scene- or run-specific.
 
 Floor and Ceiling Angle define the maximum slope from upward and downward horizontal. Normals between the thresholds are walls.
 
+## Placement targets
+
+- **Floor** projects onto upward-facing surfaces.
+- **Wall** projects onto near-vertical surfaces or wall boundary regions.
+- **Ceiling** projects onto downward-facing surfaces.
+- **Inside Space** samples valid volume cells without requiring a support surface.
+
+When multiple targets are selected, **Random** uses any available target, **Balanced** aims for equal counts, and **Weighted** uses relative target weights. A zero weight disables that target for the weighted run.
+
