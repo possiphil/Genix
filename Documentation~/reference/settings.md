@@ -19,3 +19,15 @@ binding them to an asset. A notice appears when bound settings differ from the s
 renaming the asset does not break startup loading. Target Area, Profile Run, and Detailed
 Diagnostics are not captured because they are scene- or run-specific.
 
+## Surface discovery
+
+| Setting | Behavior | Recommended use |
+|---|---|---|
+| All Matching Surfaces | Searches matching physics layers throughout the SFS volume. | Default; interior floors, terrain, and surfaces at arbitrary heights. |
+| Near SFS Boundaries | Searches matching physics surfaces near voxel-derived boundary regions. | Spaces where only boundary-adjacent geometry should receive objects. |
+| SFS Boundaries | Uses voxel-derived SFS regions without physics projection. | Fully voxel-defined spaces or scenes without suitable surface colliders. |
+
+**Boundary Regions** appears only for boundary-based floor or ceiling generation. **Layer Bounds** is faster but approximates irregular layers. **Cell-Preserving** keeps holes and outlines more accurately.
+
+Floor and Ceiling Angle define the maximum slope from upward and downward horizontal. Normals between the thresholds are walls.
+
