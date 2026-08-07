@@ -19,3 +19,9 @@
 
 The area caches are independent of the random seed. Candidate seeds may also be cached for fixed-seed requests, but their key includes all settings that change candidate generation, including target distribution and sampling parameters.
 
+## Candidate generation and validation
+
+A `CandidateSeed` is an inexpensive potential position with a placement type and optional surface information. It is not yet tied to an asset. This keeps sampling reusable and prevents costly surface-fit or overlap checks from running for every raw sample.
+
+For each seed, Genix creates an asset order and tries compatible assets. Early spacing checks reject asset-independent failures before rotations and surface fitting. Geometry-dependent rejections do not prune differently shaped assets, because orientation, center offsets, and adaptive fitting can make a nominally larger asset valid where another failed.
+
