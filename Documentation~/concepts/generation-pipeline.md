@@ -13,3 +13,9 @@
 9. Accepted attempts enter `GenerationPlan`; rejected attempts update diagnostics and profiling.
 10. `SceneGenerationService` applies an accepted plan through Unity's Undo-aware editor workflow.
 
+## Areas and surfaces
+
+`IAreaSource` isolates Genix from a concrete spatial system. The SFS implementation resolves subspace data, creates voxel masks and regions when needed, and exposes source-collider ownership. `PlacementArea` combines world bounds, valid volume cells, optional floor/ceiling regions, wall regions, and surface-projection settings.
+
+The area caches are independent of the random seed. Candidate seeds may also be cached for fixed-seed requests, but their key includes all settings that change candidate generation, including target distribution and sampling parameters.
+
