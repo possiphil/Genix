@@ -39,3 +39,10 @@ Generated colliders occupy the planned blocked cells with a small inset. This le
 
 Automatic range is the default. It covers the generated location's half diagonal plus a two-voxel margin. Manual range is available for experiments, but a value that is too small can truncate a location before its delimiters are reached.
 
+## Validation and compute
+
+**Validate Scene** checks Foundation count, voxel size, delimiter layer and mask, collider state, anchor references and ranges, anchor/delimiter overlap, and unsafe parenting below a Foundation.
+
+**Create Layout** only creates editable scene objects. **Create + Compute** creates the layout, validates it, synchronizes physics transforms, and then invokes the installed SFS Compute Graph command. With multiple Foundations loaded, compute is blocked because the current SFS backend resolves its Foundation globally.
+
+The Scene preview is capped for large grids to keep authoring responsive. This cap affects only visualization, not layout creation.
