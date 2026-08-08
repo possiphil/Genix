@@ -87,3 +87,9 @@ Radius is the maximum three-dimensional world-space distance from the nearest po
 anchor's bounds. This prevents objects on different floors from qualifying only because their
 horizontal positions overlap. `Face Target` uses the same active anchor source for orientation.
 
+## Workflow controls
+
+- **Best Effort** keeps a valid partial plan when the requested count cannot be reached.
+- **Use Seed** makes random decisions reproducible and enables candidate-cache reuse.
+- **Detailed Diagnostics** stores per-attempt geometry and should be enabled only while investigating a run.
+- **Profile Run** records timing, memory, cache, and rejection counters and adds measurement overhead.
