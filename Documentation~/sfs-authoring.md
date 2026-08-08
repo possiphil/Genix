@@ -29,3 +29,13 @@ Creates one connected non-rectangular location by extruding a two-dimensional oc
 
 `Cells Per Module` controls horizontal footprint resolution, while `Height Cells` controls vertical free space.
 
+## Voxel alignment
+
+World-space sizes always round up to whole voxel cells and never become smaller than requested. The preview reports both requested and actual center and size. The center can move by up to half a voxel per axis because SFS voxel centers lie on integer multiples of the Foundation's voxel size.
+
+Generated colliders occupy the planned blocked cells with a small inset. This leaves a numerical gap to neighbouring free cells while retaining overlap with the voxel probe used by SFS.
+
+## Anchor range
+
+Automatic range is the default. It covers the generated location's half diagonal plus a two-voxel margin. Manual range is available for experiments, but a value that is too small can truncate a location before its delimiters are reached.
+
