@@ -75,3 +75,15 @@ Candidate multiplier and minimum candidate count trade additional search coverag
 - **Dynamic** pools resolve current catalog assets through placement, orientation, and semantic-tag filters. Use them for reusable content rules.
 - Concrete target-area tags require an asset to match at least one tag in each tagged category. **Any** on an asset accepts every target tag in that category; **Any** on the area removes the concrete requirement for that category.
 
+## Relative placement
+
+- **None** disables anchor proximity.
+- **Generated Objects** uses placements already accepted by Genix.
+- **Scene Objects** uses existing objects on the selected layers.
+- **Any** combines generated and matching scene objects.
+- **Selected Objects** uses the current editor selection captured when the run starts.
+
+Radius is the maximum three-dimensional world-space distance from the nearest point on an
+anchor's bounds. This prevents objects on different floors from qualifying only because their
+horizontal positions overlap. `Face Target` uses the same active anchor source for orientation.
+
