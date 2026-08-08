@@ -69,3 +69,9 @@ Candidate multiplier and minimum candidate count trade additional search coverag
 | Wall Random Roll | Tries deterministic rotations around the wall normal without tilting the asset away from the wall. |
 | Face Target | Rotates the asset toward the nearest active relative-placement anchor. |
 
+## Asset pools and semantics
+
+- **Static** pools contain an explicit curated asset list. Use them when membership must remain stable.
+- **Dynamic** pools resolve current catalog assets through placement, orientation, and semantic-tag filters. Use them for reusable content rules.
+- Concrete target-area tags require an asset to match at least one tag in each tagged category. **Any** on an asset accepts every target tag in that category; **Any** on the area removes the concrete requirement for that category.
+
