@@ -67,3 +67,15 @@ The command first runs the adapter's NUnit tests, then creates HTML and JSON rep
 
 The adapter is intentionally narrow. Expanding mutation scope to Unity-dependent assemblies requires a separate compiled adapter and should be done only when the added maintenance cost is justified.
 
+## What the suite does not claim
+
+EditMode tests cover deterministic logic and editor orchestration without loading full gameplay scenes. Broad PlayMode tests are omitted because Genix is an editor planning tool and its runtime behavior is already exercised through EditMode-compatible APIs. Evaluation scenes remain necessary for perceptual placement quality, Space Foundation interoperability, large real-world terrains, and designer workflow studies.
+
+For a defensible evaluation, report all of the following rather than one aggregate pass count:
+
+1. Quick, Full, and Stress pass/fail totals with exported dashboard JSON.
+2. Property case counts and replay seeds for any failures.
+3. Statement and branch coverage for Genix-owned assemblies.
+4. Performance distributions on fixed evaluation hardware and scenes.
+5. Mutation score, mutation scope, exclusions, and reviewed equivalent mutants.
+6. Separate manual or scene-based evaluation results for visual and interaction quality.
