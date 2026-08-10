@@ -30,3 +30,15 @@ The script compiles the Runtime, Editor.Common, Space Foundation integration, an
 
 DocFX may report `InvalidAssemblyReference` warnings for optional or transitive Unity editor dependencies such as Burst or Microsoft Extensions assemblies. These warnings are acceptable when all Genix assemblies compile, the expected Genix API pages are generated, and their signatures render correctly. Missing `Genix.*` references or missing API pages are build failures and must not be ignored.
 
+## Documentation standard
+
+Use XML comments for contracts that a caller needs while writing code:
+
+- `<summary>` states purpose or observable behavior rather than repeating the identifier.
+- `<param>` explains units, accepted ranges, ownership, and `null` behavior when those matter.
+- `<returns>` describes success conditions or the meaning of the returned value.
+- `<exception>` lists intentionally thrown exceptions and their conditions.
+- `<remarks>` captures lifecycle, caching, performance, or ordering constraints that do not fit in the summary.
+
+Internal types and methods need comments only when an invariant, algorithm, cache lifetime, or ownership rule is not clear from the code. Inline comments should explain why a non-obvious step exists, not narrate individual statements.
+
