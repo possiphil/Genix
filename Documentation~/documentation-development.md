@@ -42,3 +42,20 @@ Use XML comments for contracts that a caller needs while writing code:
 
 Internal types and methods need comments only when an invariant, algorithm, cache lifetime, or ownership rule is not clear from the code. Inline comments should explain why a non-obvious step exists, not narrate individual statements.
 
+## Coverage check
+
+The compiler can reject missing or malformed XML comments on publicly visible members. Run the following commands from the Unity project directory; `%3B` is the MSBuild-escaped semicolon:
+
+```sh
+dotnet build Genix.Runtime.csproj --no-restore -t:Rebuild \
+  -p:DocumentationFile=/tmp/Genix.Runtime.xml \
+  -p:WarningsAsErrors=1591%3B1570%3B1587
+
+dotnet build Genix.Editor.csproj --no-restore -t:Rebuild \
+  -p:DocumentationFile=/tmp/Genix.Editor.xml \
+  -p:WarningsAsErrors=1591%3B1570%3B1587
+```
+
+Apply the same check to `Genix.Editor.Common.csproj` and `Genix.SpaceFoundation.Editor.csproj`. `CS1591` catches missing public documentation, `CS1570` catches malformed XML, and `CS1587` catches comments that are not attached to a valid language element.
+
+Treat the generated API pages as verification, not as the only developer guidance. Architectural rationale belongs in the conceptual documentation, while designer-facing behavior belongs in the settings reference and editor tooltips.
