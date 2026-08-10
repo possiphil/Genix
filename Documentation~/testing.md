@@ -53,3 +53,17 @@ Use **Coverage** in the dashboard to open **Window > Analysis > Code Coverage**.
 
 For thesis evaluation, retain the generated HTML report and record statement and branch coverage separately. Exclude generated code, third-party packages, and Unity framework assemblies from the denominator.
 
+## Mutation testing
+
+Mutation testing checks assertion strength by making temporary changes and measuring whether tests detect them. Genix runs Stryker in the Unity-ignored `Mutation~` folder against a small, explicitly linked pure-C# core. It never rewrites the Runtime files: the runner hashes every linked source before execution and verifies the hashes again through an exit trap, including failed runs.
+
+From the package root, run:
+
+```sh
+Mutation~/run-mutation.sh
+```
+
+The command first runs the adapter's NUnit tests, then creates HTML and JSON reports under `Mutation~/StrykerOutput`. Mutants marked `CompileError` are excluded. Inspect surviving mutants before interpreting the score; equivalent mutations, such as two identical shift operators for an unsigned operand, cannot be killed by a meaningful test.
+
+The adapter is intentionally narrow. Expanding mutation scope to Unity-dependent assemblies requires a separate compiled adapter and should be done only when the added maintenance cost is justified.
+
