@@ -31,3 +31,15 @@ Projects that install Space Foundation System also compile the optional
 surface extraction at the production adapter boundary without making SFS a dependency of the
 core test assembly.
 
+## Property and robustness tests
+
+FsCheck generates deterministic streams of inputs and shrinks a failure toward a smaller counterexample. Genix uses properties for invariants such as deterministic random streams, symmetric oriented-bounds intersection, voxel-mask equivalence, bounded sampling, minimum Poisson spacing, and spatial-index completeness.
+
+Property tests normally run in Full with 250 generated cases per property and in Stress with 2,000. A property rerun under Quick uses 32 cases for focused debugging. Each property expresses one invariant and generates many input combinations for that invariant; it is still one test definition, while its case counter reports the explored inputs. The dashboard reports the cases actually attempted, so a property that fails early can show fewer cases than its configured maximum. Set `GENIX_PROPERTY_TESTS` before launching Unity to override the count for a dedicated experiment. Preserve FsCheck's reported replay seed when filing a failure so it can be reproduced.
+
+Targeted fuzzing is represented by robustness properties rather than a second random framework. This keeps shrinking, replay, categories, and reporting consistent. Stress tests are intentionally excluded from Full because they optimize confidence per overnight or evaluation run rather than feedback speed.
+
+## Golden tests
+
+Golden tests are deliberately limited to stable compatibility boundaries. The SavedLayout schema test records only top-level serialized field names, not complete object data or generated placements. A failure means the persistence contract changed; review migration compatibility before updating the approved value. Do not approve snapshots merely to make a run green.
+
