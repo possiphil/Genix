@@ -1,0 +1,33 @@
+# Testing and verification
+
+Genix combines several test techniques because no single technique establishes correctness on its own. Deterministic examples protect known contracts, property tests explore broad input spaces, integration tests cover editor workflows and serialization boundaries, and robustness tests exercise hostile inputs.
+
+## Prerequisites
+
+The host Unity project needs these packages:
+
+- Unity Test Framework (`com.unity.test-framework`)
+- Code Coverage (`com.unity.testtools.codecoverage`)
+- FsCheck and FSharp.Core, installed through NuGetForUnity
+
+Mutation testing is optional for package users. Contributors who run it need the .NET 9 SDK and the repository-local `dotnet-stryker` tool declared in `.config/dotnet-tools.json`.
+
+## Test Dashboard
+
+Open **Tools > Genix > Test Dashboard**. The preset starts at **Quick** for fast feedback. Opening the window never launches tests automatically.
+
+| Preset | Intended use | Included checks |
+|---|---|---|
+| Quick | Frequent feedback while editing | Fast unit and regression smoke tests |
+| Full | Normal pre-commit verification | Quick tests, property tests, EditMode integration tests, approved snapshots, and standard robustness checks |
+| Stress | Deliberate high-volume verification | Full plus long property runs and large data structures |
+
+Results are grouped by subsystem. Green means every completed test in the group passed, yellow means the group contains skipped or inconclusive results, red means at least one test failed, and gray means no result exists. Expand a group for individual duration, output, failure message, stack trace, source navigation, and targeted reruns. The summary reports conventional **NUnit** tests, **Properties**, and **Property Cases** separately. Every property row shows its own executed and configured cases, for example `2,000/2,000 cases`, instead of hiding them in one aggregate check count. Search and type, status, and subsystem filters change both the visible rows and the accompanying filtered totals. **Export** writes these per-property counts and the versioned detailed result set as JSON for evaluation evidence.
+
+The dashboard delegates execution to Unity's `TestRunnerApi`; the built-in Test Runner remains the source of truth. Runs started in either interface are collected by the dashboard.
+
+Projects that install Space Foundation System also compile the optional
+`Genix.Tests.SpaceFoundation.Editor` assembly. Its focused tests cover voxel flood fill and
+surface extraction at the production adapter boundary without making SFS a dependency of the
+core test assembly.
+
