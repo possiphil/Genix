@@ -1,0 +1,32 @@
+# Documentation development
+
+Genix uses three complementary documentation layers:
+
+1. C# XML comments on public APIs provide IntelliSense and machine-readable API text.
+2. Markdown in `Documentation~` is the offline Unity package manual.
+3. DocFX turns the Markdown manual and XML comments into a browsable HTML site with a generated API reference.
+
+The manual follows the Diátaxis distinction between learning-oriented guides, task-oriented how-to material, factual reference, and conceptual explanation. Keep procedural instructions out of reference tables and keep implementation rationale out of the getting-started path.
+
+## Build HTML documentation
+
+DocFX is distributed as a .NET tool. On macOS, install the .NET SDK and then install DocFX globally:
+
+```sh
+dotnet tool install -g docfx
+```
+
+Homebrew can install the .NET SDK, but DocFX itself should be installed through `dotnet tool`. If the command is not on `PATH`, invoke it as `~/.dotnet/tools/docfx`.
+
+Open the Unity project at least once after changing assembly definitions so Unity regenerates its `.csproj` files. Then run the package documentation build:
+
+```sh
+Tools/Documentation/build.sh
+```
+
+The generated manual is written to `Documentation~/_site`; generated API metadata is written to `Documentation~/api`. Both are build output rather than authored package source. DocFX is optional for package users because Unity opens the Markdown manual directly from Package Manager.
+
+The script compiles the Runtime, Editor.Common, Space Foundation integration, and main Editor assemblies with XML output enabled. DocFX reflects those assemblies and reads their side-by-side XML files. This assembly-based approach avoids requiring Mono-MSBuild to interpret Unity's generated projects on macOS. DocFX then writes YAML metadata and renders it together with the conceptual manual.
+
+DocFX may report `InvalidAssemblyReference` warnings for optional or transitive Unity editor dependencies such as Burst or Microsoft Extensions assemblies. These warnings are acceptable when all Genix assemblies compile, the expected Genix API pages are generated, and their signatures render correctly. Missing `Genix.*` references or missing API pages are build failures and must not be ignored.
+
