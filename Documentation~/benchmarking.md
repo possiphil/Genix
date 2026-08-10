@@ -9,3 +9,10 @@ Open **Tools > Genix > Performance Benchmarks** to configure and run unattended,
 
 Primary and Diagnostic plans are hashed outside the timed section. The export reports mismatches, making profiler-induced semantic changes visible.
 
+## Cache conditions
+
+- **Cold** clears Genix area, candidate, and scene-object caches before every measured sample. Unmeasured code warm-ups run first, and the caches are cleared again afterward.
+- **Warm** primes reusable data once per scenario, measurement variant, and object count. Independent seeds model repeated designer previews; the candidate cache is cleared between equal-seed repetitions so repetitions estimate timing noise instead of cache lookup speed.
+
+Scene loading and a configurable number of settle frames happen before measurements. Unity must use **Release** code optimization and the Unity Profiler must be disabled for a campaign.
+
