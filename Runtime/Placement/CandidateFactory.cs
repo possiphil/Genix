@@ -191,7 +191,7 @@ namespace Genix.Placement
             {
                 PlacementSurfaceDescriptor descriptor = PlacementSupportRules.GetDescriptor(seed.SurfaceCollider);
 
-                if (PlacementSupportRules.TryGetPreferredForward(seed, descriptor, out Vector3 supportForward))
+                if (PlacementSupportRules.TryGetSupportForward(seed, descriptor, out Vector3 supportForward))
                 {
                     Vector3 normal = seed.SurfaceNormal.sqrMagnitude > 0.001f
                         ? seed.SurfaceNormal.normalized

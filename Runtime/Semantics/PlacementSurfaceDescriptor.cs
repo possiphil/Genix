@@ -113,7 +113,8 @@ namespace Genix.Semantics
     {
         [SerializeField] private List<SemanticTag> surfaceTags = new();
         [SerializeField] private List<TagCategory> noneTagCategories = new();
-        [SerializeField] private bool usePreferredForward;
+        [SerializeField] private List<SemanticTag> allowedAssetTags = new();
+        [SerializeField] private List<SemanticTag> forbiddenAssetTags = new();
         [SerializeField] private bool limitCapacity;
         [SerializeField, Min(0)] private int maxCapacity = 1;
         [SerializeField] private List<PlacementSurfaceCapacityRule> assetCapacityRules = new();
@@ -122,10 +123,12 @@ namespace Genix.Semantics
         public IReadOnlyList<SemanticTag> SurfaceTags => surfaceTags;
         /// <summary>Gets categories explicitly configured as None instead of their default Any state.</summary>
         public IReadOnlyList<TagCategory> NoneTagCategories => noneTagCategories;
-        /// <summary>Indicates whether assets may align to this object's forward direction.</summary>
-        public bool UsePreferredForward => usePreferredForward;
-        /// <summary>Gets the preferred world-space forward direction.</summary>
-        public Vector3 PreferredForward => transform.forward;
+        /// <summary>Gets asset tags of which at least one must match when the collection is not empty.</summary>
+        public IReadOnlyList<SemanticTag> AllowedAssetTags => allowedAssetTags;
+        /// <summary>Gets asset tags that reject matching assets before allowed tags are considered.</summary>
+        public IReadOnlyList<SemanticTag> ForbiddenAssetTags => forbiddenAssetTags;
+        /// <summary>Gets the world-space direction used by assets that match their support orientation.</summary>
+        public Vector3 SupportForward => transform.forward;
         /// <summary>Indicates whether the number of supported generated objects is limited.</summary>
         public bool LimitCapacity => limitCapacity;
         /// <summary>Gets the maximum supported object count when <see cref="LimitCapacity"/> is enabled.</summary>
@@ -154,6 +157,30 @@ namespace Genix.Semantics
         /// <summary>Indicates whether the category explicitly accepts no tags.</summary>
         public bool AcceptsNoTag(TagCategory category) =>
             category && category.SupportsSurfaces && noneTagCategories.Contains(category);
+
+        /// <summary>Determines whether an asset satisfies this surface's allow and deny rules.</summary>
+        public bool AcceptsAsset(AssetDefinition asset)
+        {
+            if (!asset)
+                return false;
+
+            foreach (SemanticTag tag in forbiddenAssetTags)
+            {
+                if (IsAssetTag(tag) && asset.HasTag(tag))
+                    return false;
+            }
+
+            if (allowedAssetTags.Count == 0)
+                return true;
+
+            foreach (SemanticTag tag in allowedAssetTags)
+            {
+                if (IsAssetTag(tag) && asset.HasTag(tag))
+                    return true;
+            }
+
+            return false;
+        }
 
         /// <summary>Replaces the semantic tags with a normalized, duplicate-free collection.</summary>
         public void SetSurfaceTags(IEnumerable<SemanticTag> tags)
@@ -196,8 +223,13 @@ namespace Genix.Semantics
             noneTagCategories.Clear();
         }
 
-        /// <summary>Configures whether this transform provides a preferred forward direction.</summary>
-        public void SetPreferredForwardEnabled(bool enabled) => usePreferredForward = enabled;
+        /// <summary>Replaces the tags accepted by this surface. An empty collection accepts every asset.</summary>
+        public void SetAllowedAssetTags(IEnumerable<SemanticTag> tags) =>
+            allowedAssetTags = NormalizeAssetTags(tags);
+
+        /// <summary>Replaces tags rejected by this surface. Forbidden matches take precedence.</summary>
+        public void SetForbiddenAssetTags(IEnumerable<SemanticTag> tags) =>
+            forbiddenAssetTags = NormalizeAssetTags(tags);
 
         /// <summary>Configures the optional placement capacity. A limited capacity of zero rejects all placements.</summary>
         public void SetCapacity(bool limited, int capacity)
@@ -220,6 +252,8 @@ namespace Genix.Semantics
             NormalizeCapacityRules();
             surfaceTags.RemoveAll(tag => !tag || !tag.Category || !tag.Category.SupportsSurfaces);
             noneTagCategories.RemoveAll(category => !category || !category.SupportsSurfaces);
+            allowedAssetTags = NormalizeAssetTags(allowedAssetTags);
+            forbiddenAssetTags = NormalizeAssetTags(forbiddenAssetTags);
 
             for (int i = surfaceTags.Count - 1; i >= 0; i--)
             {
@@ -269,7 +303,7 @@ namespace Genix.Semantics
         private void OnDrawGizmosSelected()
         {
             Vector3 origin = transform.position;
-            Vector3 direction = PreferredForward.normalized;
+            Vector3 direction = SupportForward.normalized;
             float length = 1.25f;
             Gizmos.color = new Color(0.15f, 0.75f, 1f, 0.95f);
             Gizmos.DrawLine(origin, origin + direction * length);
