@@ -20,10 +20,11 @@ namespace Genix.Editor.Windows
         {
             All,
             Surfaces,
+            RelationAnchors,
             ExclusionRegions
         }
 
-        private const float SceneSetupMinimumTableWidth = 600f;
+        private const float SceneSetupMinimumTableWidth = 720f;
         private readonly List<SceneSetupObjectEntry> _sceneSetupEntries = new();
         private Vector2 _sceneSetupScroll;
         private string _sceneSetupSearch = string.Empty;
@@ -132,7 +133,7 @@ namespace Genix.Editor.Windows
                     new GUIContent("Search", "Filter by object, scene, tag, or configuration status."),
                     _sceneSetupSearch);
                 _sceneSetupTypeFilter = (SceneSetupTypeFilter)EditorGUILayout.EnumPopup(
-                    new GUIContent("Type", "Show surfaces, exclusion regions, or both."),
+                    new GUIContent("Type", "Show surfaces, fixed relation anchors, exclusion regions, or all scene setup objects."),
                     _sceneSetupTypeFilter);
                 _sceneSetupIssuesOnly = EditorGUILayout.Toggle(
                     new GUIContent("Needs Attention", "Hide objects whose current configuration is ready."),
@@ -164,16 +165,10 @@ namespace Genix.Editor.Windows
 
                 if (entries.Count == 0)
                 {
-                    Rect emptyRect = GUILayoutUtility.GetRect(
+                    GUILayoutUtility.GetRect(
                         tableWidth,
-                        42f,
+                        EditorGUIUtility.singleLineHeight,
                         GUILayout.Width(tableWidth));
-                    EditorGUI.HelpBox(
-                        emptyRect,
-                        _sceneSetupEntries.Count == 0
-                            ? "No placement surfaces or exclusion regions were found in the loaded scenes."
-                            : "No scene objects match the current filters.",
-                        MessageType.Info);
                 }
                 else
                 {
@@ -200,9 +195,9 @@ namespace Genix.Editor.Windows
             SceneSetupColumns columns = new(rowRect);
             EditorGUI.LabelField(columns.Object, "Object", EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Layer, "Layer", EditorStyles.miniBoldLabel);
-            EditorGUI.LabelField(columns.Tags, "Surface Tags", EditorStyles.miniBoldLabel);
+            EditorGUI.LabelField(columns.Tags, "Tags", EditorStyles.miniBoldLabel);
+            EditorGUI.LabelField(columns.Relation, "Relation Asset", EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Capacity, new GUIContent("Cap.", "Maximum placements supported by this surface."), EditorStyles.miniBoldLabel);
-            EditorGUI.LabelField(columns.Forward, new GUIContent("Fwd", "Whether this surface provides a preferred forward direction."), EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Status, new GUIContent("", "Validation status. Select the row for the complete message."), EditorStyles.miniBoldLabel);
         }
 
@@ -215,7 +210,7 @@ namespace Genix.Editor.Windows
             if (!entry.GameObject)
                 return;
 
-            bool selected = _selectedSceneSetupObject == entry.DetailTarget;
+            bool selected = entry.MatchesDetailTarget(_selectedSceneSetupObject);
             if (selected)
                 EditorGUI.DrawRect(rowRect, new Color(0.18f, 0.48f, 0.82f, 0.22f));
 
@@ -234,6 +229,8 @@ namespace Genix.Editor.Windows
 
             if (entry.Type == SceneSetupObjectType.Surface)
                 DrawSurfaceEntryFields(catalog, entry, columns);
+            else if (entry.Type == SceneSetupObjectType.RelationAnchor)
+                DrawRelationAnchorEntryFields(catalog, entry.RelationAnchor, columns);
             else
                 DrawUnavailableSceneSetupFields(columns);
 
@@ -294,22 +291,85 @@ namespace Genix.Editor.Windows
                 ShowCapacityMenu(descriptor);
             }
 
-            EditorGUI.BeginChangeCheck();
-            bool useForward = EditorGUI.Toggle(columns.Forward, descriptor.UsePreferredForward);
-            if (EditorGUI.EndChangeCheck())
+            DrawSurfaceRelationField(catalog, entry, columns.Relation);
+        }
+
+        private void DrawSurfaceRelationField(
+            AssetCatalog catalog,
+            SceneSetupObjectEntry entry,
+            Rect fieldRect)
+        {
+            AssetRelationAnchor anchor = entry.GameObject.GetComponentInParent<AssetRelationAnchor>();
+
+            if (anchor)
             {
-                Undo.RecordObject(descriptor, "Change Preferred Surface Forward");
-                descriptor.SetPreferredForwardEnabled(useForward);
-                MarkSceneObjectChanged(descriptor);
+                string summary = anchor.RepresentedAsset
+                    ? anchor.RepresentedAsset.AssetName
+                    : anchor.AssetTags.Count > 0
+                        ? GetRelationAnchorTagSummary(anchor)
+                        : "Configure";
+                if (GUI.Button(
+                        fieldRect,
+                        new GUIContent(
+                            summary,
+                            $"Uses the Asset Relation Anchor on {anchor.gameObject.name}. Click to change its represented asset."),
+                        EditorStyles.miniButton))
+                {
+                    ShowRelationAnchorAssetMenu(catalog, anchor);
+                    _selectedSceneSetupObject = anchor;
+                }
+
+                return;
             }
+
+            if (GUI.Button(
+                    fieldRect,
+                    new GUIContent(
+                        "Add Anchor",
+                        "Add an Asset Relation Anchor to this object and optionally assign its represented asset."),
+                    EditorStyles.miniButton))
+            {
+                ShowAddRelationAnchorMenu(
+                    catalog,
+                    new[] { entry.GameObject },
+                    entry.SurfaceDescriptor);
+            }
+        }
+
+        private void DrawRelationAnchorEntryFields(
+            AssetCatalog catalog,
+            AssetRelationAnchor anchor,
+            SceneSetupColumns columns)
+        {
+            EditorGUI.LabelField(columns.Layer, "-", EditorStyles.centeredGreyMiniLabel);
+
+            if (GUI.Button(
+                    columns.Tags,
+                    new GUIContent(GetRelationAnchorTagSummary(anchor), GetRelationAnchorTagTooltip(anchor)),
+                    EditorStyles.miniButton))
+            {
+                ShowRelationAnchorTagMenu(catalog, anchor);
+            }
+
+            if (GUI.Button(
+                    columns.Relation,
+                    new GUIContent(
+                        anchor.RepresentedAsset ? anchor.RepresentedAsset.AssetName : "None",
+                        "Concrete Asset Definition represented by this fixed scene object. Front starts at local +Z and may be corrected through Front Yaw Offset in Details."),
+                    EditorStyles.miniButton))
+            {
+                ShowRelationAnchorAssetMenu(catalog, anchor);
+            }
+
+            EditorGUI.LabelField(columns.Capacity, "-", EditorStyles.centeredGreyMiniLabel);
         }
 
         private static void DrawUnavailableSceneSetupFields(SceneSetupColumns columns)
         {
             EditorGUI.LabelField(columns.Layer, "-", EditorStyles.centeredGreyMiniLabel);
             EditorGUI.LabelField(columns.Tags, "Collider-free", EditorStyles.centeredGreyMiniLabel);
+            EditorGUI.LabelField(columns.Relation, "-", EditorStyles.centeredGreyMiniLabel);
             EditorGUI.LabelField(columns.Capacity, "-", EditorStyles.centeredGreyMiniLabel);
-            EditorGUI.LabelField(columns.Forward, "-", EditorStyles.centeredGreyMiniLabel);
         }
 
         private List<SceneSetupObjectEntry> GetVisibleSceneSetupEntries(LayerMask configuredLayers)
@@ -320,6 +380,7 @@ namespace Genix.Editor.Windows
             entries = _sceneSetupTypeFilter switch
             {
                 SceneSetupTypeFilter.Surfaces => entries.Where(entry => entry.Type == SceneSetupObjectType.Surface),
+                SceneSetupTypeFilter.RelationAnchors => entries.Where(entry => entry.RelationAnchor),
                 SceneSetupTypeFilter.ExclusionRegions => entries.Where(entry => entry.Type == SceneSetupObjectType.ExclusionRegion),
                 _ => entries
             };
@@ -344,16 +405,25 @@ namespace Genix.Editor.Windows
             SceneSetupObjectEntry entry,
             LayerMask configuredLayers)
         {
-            string tags = entry.SurfaceDescriptor
+            string surfaceTags = entry.SurfaceDescriptor
                 ? string.Join(" ", entry.SurfaceDescriptor.SurfaceTags.Where(tag => tag).Select(tag => tag.DisplayName))
                 : string.Empty;
-            return $"{entry.Type} {tags} {GetSceneSetupStatus(entry, configuredLayers, out _)}";
+            string anchorTags = entry.RelationAnchor
+                ? string.Join(" ", entry.RelationAnchor.AssetTags.Where(tag => tag).Select(tag => tag.DisplayName))
+                : string.Empty;
+            string representedAsset = entry.RelationAnchor && entry.RelationAnchor.RepresentedAsset
+                ? entry.RelationAnchor.RepresentedAsset.AssetName
+                : string.Empty;
+            return $"{entry.Type} {surfaceTags} {anchorTags} {representedAsset} {GetSceneSetupStatus(entry, configuredLayers, out _)}";
         }
 
         private static bool HasSceneSetupIssue(
             SceneSetupObjectEntry entry,
-            LayerMask configuredLayers) =>
-            GetSceneSetupStatus(entry, configuredLayers, out _) != "Ready";
+            LayerMask configuredLayers)
+        {
+            GetSceneSetupStatus(entry, configuredLayers, out MessageType messageType);
+            return messageType is MessageType.Warning or MessageType.Error;
+        }
 
         private static string GetSceneSetupStatus(
             SceneSetupObjectEntry entry,
@@ -366,6 +436,24 @@ namespace Genix.Editor.Windows
             {
                 messageType = MessageType.Warning;
                 return "Inactive";
+            }
+
+            if (entry.RelationAnchor)
+            {
+                if (!entry.RelationAnchor || !entry.RelationAnchor.enabled)
+                {
+                    messageType = MessageType.Warning;
+                    return "Anchor disabled";
+                }
+
+                if (!entry.RelationAnchor.RepresentedAsset && entry.RelationAnchor.AssetTags.Count == 0)
+                {
+                    messageType = MessageType.Warning;
+                    return "No relation identity";
+                }
+
+                if (entry.Type == SceneSetupObjectType.RelationAnchor)
+                    return "Ready";
             }
 
             if (entry.Type == SceneSetupObjectType.ExclusionRegion)
@@ -512,6 +600,30 @@ namespace Genix.Editor.Windows
 
             if (firstAnchor)
                 _selectedSceneSetupObject = firstAnchor;
+        }
+
+        private static string GetRelationAnchorTagSummary(AssetRelationAnchor anchor)
+        {
+            List<SemanticTag> tags = anchor.AssetTags.Where(tag => tag).ToList();
+            return tags.Count switch
+            {
+                0 => "None",
+                <= 2 => string.Join(", ", tags.Select(tag => tag.DisplayName)),
+                _ => $"{tags[0].DisplayName}, {tags[1].DisplayName} +{tags.Count - 2}"
+            };
+        }
+
+        private static string GetRelationAnchorTagTooltip(AssetRelationAnchor anchor)
+        {
+            List<string> tags = anchor.AssetTags
+                .Where(tag => tag)
+                .Select(tag => tag.Category
+                    ? $"{tag.Category.DisplayName}: {tag.DisplayName}"
+                    : tag.DisplayName)
+                .ToList();
+            return tags.Count > 0
+                ? string.Join("\n", tags)
+                : "No additional asset-compatible identities.";
         }
 
         private void ShowRelationAnchorAssetMenu(
@@ -863,6 +975,7 @@ namespace Genix.Editor.Windows
             public Rect Object { get; }
             public Rect Layer { get; }
             public Rect Tags { get; }
+            public Rect Relation { get; }
             public Rect Capacity { get; }
             public Rect Forward { get; }
             public Rect Status { get; }
@@ -874,16 +987,17 @@ namespace Genix.Editor.Windows
                 float height = row.height - 2f;
                 float y = row.y + 1f;
 
-                float compactWidth = 38f + gap + 38f + gap + 26f;
-                float flexibleWidth = Mathf.Max(180f, row.width - compactWidth - gap * 4f);
-                float objectWidth = Mathf.Clamp(flexibleWidth * 0.38f, 150f, 220f);
-                float layerWidth = Mathf.Clamp(flexibleWidth * 0.24f, 105f, 135f);
+                const float relationWidth = 120f;
+                float compactWidth = relationWidth + 38f + 26f + gap * 3f;
+                float flexibleWidth = Mathf.Max(300f, row.width - compactWidth - gap * 2f - 4f);
+                float objectWidth = Mathf.Clamp(flexibleWidth * 0.35f, 150f, 220f);
+                float layerWidth = Mathf.Clamp(flexibleWidth * 0.23f, 105f, 135f);
 
                 Object = Take(ref x, y, objectWidth, height, gap);
                 Layer = Take(ref x, y, layerWidth, height, gap);
                 Tags = Take(ref x, y, Mathf.Max(120f, row.xMax - x - compactWidth - gap - 2f), height, gap);
+                Relation = Take(ref x, y, relationWidth, height, gap);
                 Capacity = Take(ref x, y, 38f, height, gap);
-                Forward = Take(ref x, y, 38f, height, gap);
                 Status = new Rect(x, y, 26f, height);
             }
 
