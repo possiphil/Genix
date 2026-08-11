@@ -268,9 +268,6 @@ namespace Genix.Semantics
 
         private void OnDrawGizmosSelected()
         {
-            if (!usePreferredForward)
-                return;
-
             Vector3 origin = transform.position;
             Vector3 direction = PreferredForward.normalized;
             float length = 1.25f;
