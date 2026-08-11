@@ -12,17 +12,23 @@ namespace Genix.Core
     {
         private readonly List<PlannedObject> _objects;
         private readonly SpatialBoundsIndex _spatialIndex;
+        private readonly SpatialBoundsIndex _clearanceSpatialIndex;
         private readonly SpatialPointIndex2D _horizontalSpacingIndex;
         private readonly Dictionary<PlacementSurfaceDescriptor, int> _supportCounts = new();
         private readonly Dictionary<PlacementSurfaceDescriptor, Dictionary<AssetDefinition, int>> _supportAssetCounts = new();
         private readonly Dictionary<PlacementSurfaceDescriptor, Dictionary<SemanticTag, int>> _supportTagCounts = new();
         private readonly Dictionary<AssetDefinition, int> _assetCounts = new();
         private readonly Dictionary<SemanticTag, int> _assetTagCounts = new();
+        private float _maxAssetSpacingDistance;
 
         /// <summary>Gets objects.</summary>
         public IReadOnlyList<PlannedObject> Objects => _objects;
         /// <summary>Gets the number of stored items.</summary>
         public int Count => _objects.Count;
+        /// <summary>Indicates whether any planned object reserves a clearance volume.</summary>
+        public bool HasClearanceBounds => _clearanceSpatialIndex.Count > 0;
+        /// <summary>Gets the greatest asset-specific spacing radius among planned objects.</summary>
+        public float MaxAssetSpacingDistance => _maxAssetSpacingDistance;
 
         /// <summary>Initializes a new instance of generation plan.</summary>
         public GenerationPlan(int capacity = 0)
@@ -32,6 +38,7 @@ namespace Genix.Core
                 ? new List<PlannedObject>(safeCapacity)
                 : new List<PlannedObject>();
             _spatialIndex = new SpatialBoundsIndex(capacity: safeCapacity);
+            _clearanceSpatialIndex = new SpatialBoundsIndex(capacity: safeCapacity);
             _horizontalSpacingIndex = new SpatialPointIndex2D(capacity: safeCapacity);
         }
 
@@ -105,6 +112,13 @@ namespace Genix.Core
             queryBounds.Expand(Mathf.Max(0f, radius) * 2f);
 
             foreach (int index in _spatialIndex.Query(queryBounds))
+                yield return _objects[index];
+        }
+
+        /// <summary>Enumerates planned objects whose reserved clearance may intersect the supplied bounds.</summary>
+        public IEnumerable<PlannedObject> QueryClearance(Bounds axisAlignedBounds)
+        {
+            foreach (int index in _clearanceSpatialIndex.Query(axisAlignedBounds))
                 yield return _objects[index];
         }
 
