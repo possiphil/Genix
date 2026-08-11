@@ -123,6 +123,35 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void ClearanceUsesPrefabOriginRotationAndClampedSize()
+        {
+            _asset.SetClearance(true, new Vector3(-1f, 2f, 3f), new Vector3(1f, 0f, 0f));
+            Quaternion rotation = Quaternion.Euler(0f, 90f, 0f);
+
+            Genix.Placement.OrientedBounds bounds = _asset.CreateClearanceBounds(
+                new Vector3(2f, 3f, 4f),
+                rotation);
+
+            Assert.That(_asset.ReserveClearance, Is.True);
+            Assert.That(bounds.Size, Is.EqualTo(new Vector3(0.01f, 2f, 3f)));
+            Assert.That(Vector3.Distance(bounds.Center, new Vector3(2f, 3f, 3f)), Is.LessThan(0.0001f));
+            Assert.That(bounds.Rotation, Is.EqualTo(rotation));
+        }
+
+        [Test]
+        public void ClearanceCenterOffsetIncludesPrefabRootScaleExactlyOnce()
+        {
+            _prefab.transform.localScale = new Vector3(0.5f, 0.25f, 2f);
+            _asset.SetClearance(true, Vector3.one, new Vector3(2f, 4f, 3f));
+
+            Genix.Placement.OrientedBounds bounds = _asset.CreateClearanceBounds(
+                Vector3.zero,
+                Quaternion.identity);
+
+            Assert.That(Vector3.Distance(bounds.Center, new Vector3(1f, 1f, 6f)), Is.LessThan(0.0001f));
+        }
+
+        [Test]
         public void AddTagIsIdempotentAndRemoveTagRestoresEmptyState()
         {
             _asset.AddTag(_tag);
