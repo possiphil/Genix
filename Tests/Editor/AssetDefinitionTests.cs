@@ -59,6 +59,40 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void PrefabRotationOffsetCorrectsPlacementBoundsAndRotation()
+        {
+            Vector3 offset = new(0f, 90f, 0f);
+            Quaternion placementRotation = Quaternion.Euler(0f, 35f, 0f);
+            _asset.SetPrefabRotationOffset(offset);
+
+            Quaternion prefabRotation = _asset.ApplyPrefabRotationOffset(placementRotation);
+
+            Assert.That(_asset.PrefabRotationOffset, Is.EqualTo(offset));
+            Assert.That(Vector3.Distance(_asset.BoundsSize, new Vector3(4f, 3f, 2f)), Is.LessThan(0.0001f));
+            Assert.That(
+                Vector3.Distance(
+                    _asset.BoundsCenterOffset,
+                    Quaternion.Euler(offset) * new Vector3(1f, 0f, -1f)),
+                Is.LessThan(0.0001f));
+            Assert.That(
+                Quaternion.Angle(
+                    _asset.RemovePrefabRotationOffset(prefabRotation),
+                    placementRotation),
+                Is.LessThan(0.0001f));
+        }
+
+        [Test]
+        public void BoundsCenterOffsetIncludesPrefabRootScaleExactlyOnce()
+        {
+            _prefab.transform.localScale = new Vector3(0.5f, 0.25f, 2f);
+            _asset.SetBoundsCenterOffset(new Vector3(2f, 4f, 3f));
+
+            Assert.That(
+                Vector3.Distance(_asset.BoundsCenterOffset, new Vector3(1f, 1f, 6f)),
+                Is.LessThan(0.0001f));
+        }
+
+        [Test]
         public void PlacementLimitAndWallRelationshipExposeSanitizedValues()
         {
             _asset.SetPlacementLimit(true, -3);
