@@ -69,12 +69,7 @@ namespace Genix.Editor.Windows
                     SetSelectedGenerationPresetAsDefault(useAsDefault);
             }
 
-            if (_selectedGenerationPreset && !_selectedGenerationPreset.Matches(CaptureGenerationPresetSettings()))
-            {
-                EditorGUILayout.HelpBox(
-                    "Current settings differ from the selected preset. Update the preset to keep the changes, or Reload to discard them.",
-                    MessageType.Info);
-            }
+            // The Update and Reload button tooltips explain how to resolve local preset changes.
         }
 
         private void RefreshGenerationPresets()

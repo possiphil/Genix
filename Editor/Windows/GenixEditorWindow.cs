@@ -501,9 +501,6 @@ namespace Genix.Editor.Windows
                     SaveCurrentLayout();
             }
 
-            if (GenerationProfilerService.ProfilingEnabled)
-                EditorGUILayout.HelpBox("Generate, Re-Generate, and Preview Run will capture performance profiles until Profile is disabled.", MessageType.Info);
-
             DrawSceneSetupReport();
         }
 
@@ -596,11 +593,13 @@ namespace Genix.Editor.Windows
 
             foreach (SceneSetupIssue issue in _lastSceneSetupReport.Issues)
             {
+                if (issue.Severity is not (SceneSetupIssueSeverity.Error or SceneSetupIssueSeverity.Warning))
+                    continue;
+
                 MessageType type = issue.Severity switch
                 {
                     SceneSetupIssueSeverity.Error => MessageType.Error,
-                    SceneSetupIssueSeverity.Warning => MessageType.Warning,
-                    _ => MessageType.Info
+                    _ => MessageType.Warning
                 };
                 EditorGUILayout.HelpBox(issue.Message, type);
             }
