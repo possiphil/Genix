@@ -977,8 +977,7 @@ namespace Genix.Tests
             GameObject support = CreateGameObject("Facing Surface");
             support.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
             BoxCollider collider = support.AddComponent<BoxCollider>();
-            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
-            descriptor.SetPreferredForwardEnabled(true);
+            support.AddComponent<PlacementSurfaceDescriptor>();
             CandidateSeed seed = new(
                 Vector3.zero,
                 Quaternion.identity,
@@ -996,14 +995,38 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void MatchSupportForwardRejectsSurfaceWithoutPreferredDirection()
+        public void MatchSupportForwardUsesRelationAnchorSemanticFront()
         {
-            AssetDefinition asset = CreateAsset("Missing Support Facing", PlacementType.Floor, Vector3.one);
+            AssetDefinition asset = CreateAsset("Semantic Support Facing", PlacementType.Floor, Vector3.one);
             SetSerialized(asset, "orientationMode", Genix.Orientation.OrientationMode.MatchSupportForward);
-            GameObject support = CreateGameObject("Directionless Surface");
+            GameObject support = CreateGameObject("Semantic Facing Surface");
             BoxCollider collider = support.AddComponent<BoxCollider>();
-            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
-            descriptor.SetPreferredForwardEnabled(false);
+            support.AddComponent<PlacementSurfaceDescriptor>();
+            AssetRelationAnchor anchor = support.AddComponent<AssetRelationAnchor>();
+            anchor.SetForwardYawOffset(90f);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+
+            Assert.That(
+                Vector3.Dot(candidate.Rotation * Vector3.forward, Vector3.right),
+                Is.EqualTo(1f).Within(0.0001f));
+        }
+
+        [Test]
+        public void MatchSupportForwardUsesColliderTransformWithoutDescriptor()
+        {
+            AssetDefinition asset = CreateAsset("Implicit Support Facing", PlacementType.Floor, Vector3.one);
+            SetSerialized(asset, "orientationMode", Genix.Orientation.OrientationMode.MatchSupportForward);
+            GameObject support = CreateGameObject("Implicit Facing Surface");
+            support.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
+            BoxCollider collider = support.AddComponent<BoxCollider>();
             CandidateSeed seed = new(
                 Vector3.zero,
                 Quaternion.identity,
@@ -1011,16 +1034,39 @@ namespace Genix.Tests
                 Vector3.up,
                 placementType: PlacementType.Floor);
 
-            bool valid = PlacementSupportRules.TryValidate(
-                seed,
-                asset,
-                CreateContext(SamplingAlgorithm.Random),
-                out RejectionReason reason,
-                out string relatedName);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
 
-            Assert.That(valid, Is.False);
-            Assert.That(reason, Is.EqualTo(RejectionReason.MissingSupportDirection));
-            Assert.That(relatedName, Is.EqualTo(descriptor.name));
+            Assert.That(PlacementSupportRules.TryValidate(seed, asset, context, out _, out _), Is.True);
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+
+            Assert.That(
+                Vector3.Dot(candidate.Rotation * Vector3.forward, Vector3.left),
+                Is.EqualTo(1f).Within(0.0001f));
+        }
+
+        [Test]
+        public void MatchSupportForwardFallsBackToLocalRightWhenForwardIsSurfaceNormal()
+        {
+            AssetDefinition asset = CreateAsset("Support Facing Axis Fallback", PlacementType.Floor, Vector3.one);
+            SetSerialized(asset, "orientationMode", Genix.Orientation.OrientationMode.MatchSupportForward);
+            GameObject support = CreateGameObject("Vertical Forward Surface");
+            support.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            support.AddComponent<PlacementSurfaceDescriptor>();
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+
+            Assert.That(PlacementSupportRules.TryValidate(seed, asset, context, out _, out _), Is.True);
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+
+            Assert.That(
+                Vector3.Dot(candidate.Rotation * Vector3.forward, support.transform.right),
+                Is.EqualTo(1f).Within(0.0001f));
         }
 
         [Test]
