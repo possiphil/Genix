@@ -98,13 +98,58 @@ namespace Genix.Placement
                 return false;
             }
 
-            if (descriptor &&
-                descriptor.LimitCapacity &&
-                GetUsedCapacity(descriptor, context) >= descriptor.MaxCapacity)
+            return true;
+        }
+
+        /// <summary>
+        /// Requires one matching support tag from every represented category while treating tags within one
+        /// category as alternatives. An asset without valid required surface tags accepts any descriptor.
+        /// </summary>
+        public static bool MatchesRequiredSupportTags(
+            AssetDefinition asset,
+            PlacementSurfaceDescriptor descriptor)
+        {
+            if (!asset)
+                return true;
+
+            var requiredTags = asset.RequiredSupportTags;
+            for (int i = 0; i < requiredTags.Count; i++)
             {
-                rejectionReason = RejectionReason.SupportCapacityReached;
-                relatedObjectName = descriptor.name;
-                return false;
+                SemanticTag requiredTag = requiredTags[i];
+                if (!IsSurfaceTag(requiredTag))
+                    continue;
+
+                TagCategory category = requiredTag.Category;
+                bool categoryHandled = false;
+                for (int previous = 0; previous < i; previous++)
+                {
+                    SemanticTag previousTag = requiredTags[previous];
+                    if (IsSurfaceTag(previousTag) && previousTag.Category == category)
+                    {
+                        categoryHandled = true;
+                        break;
+                    }
+                }
+
+                if (categoryHandled)
+                    continue;
+
+                bool categoryMatches = false;
+                for (int candidate = i; candidate < requiredTags.Count; candidate++)
+                {
+                    SemanticTag candidateTag = requiredTags[candidate];
+                    if (!IsSurfaceTag(candidateTag) || candidateTag.Category != category)
+                        continue;
+
+                    if (descriptor && descriptor.HasTag(candidateTag))
+                    {
+                        categoryMatches = true;
+                        break;
+                    }
+                }
+
+                if (!categoryMatches)
+                    return false;
             }
 
             return true;
