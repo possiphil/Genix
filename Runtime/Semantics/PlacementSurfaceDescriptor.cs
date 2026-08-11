@@ -116,6 +116,7 @@ namespace Genix.Semantics
         [SerializeField] private bool usePreferredForward;
         [SerializeField] private bool limitCapacity;
         [SerializeField, Min(0)] private int maxCapacity = 1;
+        [SerializeField] private List<PlacementSurfaceCapacityRule> assetCapacityRules = new();
 
         /// <summary>Gets the semantic tags exposed by this surface.</summary>
         public IReadOnlyList<SemanticTag> SurfaceTags => surfaceTags;
@@ -129,6 +130,8 @@ namespace Genix.Semantics
         public bool LimitCapacity => limitCapacity;
         /// <summary>Gets the maximum supported object count when <see cref="LimitCapacity"/> is enabled.</summary>
         public int MaxCapacity => Mathf.Max(0, maxCapacity);
+        /// <summary>Gets optional limits for concrete assets or groups of assets sharing a semantic tag.</summary>
+        public IReadOnlyList<PlacementSurfaceCapacityRule> AssetCapacityRules => assetCapacityRules;
 
         /// <summary>Determines whether the descriptor contains the supplied semantic tag.</summary>
         public bool HasTag(SemanticTag tag)
@@ -203,9 +206,18 @@ namespace Genix.Semantics
             maxCapacity = Mathf.Max(0, capacity);
         }
 
+        /// <summary>Replaces the asset-specific capacity rules with normalized, non-duplicate entries.</summary>
+        public void SetAssetCapacityRules(IEnumerable<PlacementSurfaceCapacityRule> rules)
+        {
+            assetCapacityRules = rules?.Where(rule => rule != null).ToList() ??
+                                 new List<PlacementSurfaceCapacityRule>();
+            NormalizeCapacityRules();
+        }
+
         private void OnValidate()
         {
             maxCapacity = Mathf.Max(0, maxCapacity);
+            NormalizeCapacityRules();
             surfaceTags.RemoveAll(tag => !tag || !tag.Category || !tag.Category.SupportsSurfaces);
             noneTagCategories.RemoveAll(category => !category || !category.SupportsSurfaces);
 
@@ -223,6 +235,33 @@ namespace Genix.Semantics
                     surfaceTags.Any(tag => tag && tag.Category == category))
                 {
                     noneTagCategories.RemoveAt(i);
+                }
+            }
+        }
+
+        private static List<SemanticTag> NormalizeAssetTags(IEnumerable<SemanticTag> tags) =>
+            tags?.Where(IsAssetTag).Distinct().ToList() ?? new List<SemanticTag>();
+
+        private static bool IsAssetTag(SemanticTag tag) =>
+            tag && tag.Category && tag.Category.SupportsAssets;
+
+        private void NormalizeCapacityRules()
+        {
+            assetCapacityRules ??= new List<PlacementSurfaceCapacityRule>();
+            assetCapacityRules.RemoveAll(rule => rule == null);
+
+            for (int i = 0; i < assetCapacityRules.Count; i++)
+            {
+                PlacementSurfaceCapacityRule rule = assetCapacityRules[i];
+                rule.Normalize();
+
+                if (!rule.IsConfigured)
+                    continue;
+
+                for (int duplicateIndex = assetCapacityRules.Count - 1; duplicateIndex > i; duplicateIndex--)
+                {
+                    if (rule.HasSameTarget(assetCapacityRules[duplicateIndex]))
+                        assetCapacityRules.RemoveAt(duplicateIndex);
                 }
             }
         }
