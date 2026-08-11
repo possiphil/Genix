@@ -1,9 +1,106 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Assets;
 using UnityEngine;
 
 namespace Genix.Semantics
 {
+    /// <summary>Identifies whether a surface capacity rule targets one asset or every asset carrying a tag.</summary>
+    public enum PlacementSurfaceCapacityRuleScope
+    {
+        /// <summary>The rule applies to one concrete asset definition.</summary>
+        Asset,
+        /// <summary>The rule applies to every asset carrying the selected semantic tag.</summary>
+        AssetTag
+    }
+
+    /// <summary>Limits how many matching assets may use one placement surface.</summary>
+    [Serializable]
+    public sealed class PlacementSurfaceCapacityRule
+    {
+        [SerializeField] private PlacementSurfaceCapacityRuleScope scope = PlacementSurfaceCapacityRuleScope.AssetTag;
+        [SerializeField] private AssetDefinition asset;
+        [SerializeField] private SemanticTag assetTag;
+        [SerializeField, Min(0)] private int maxCapacity = 1;
+
+        /// <summary>Gets whether this rule targets a concrete asset or an asset tag.</summary>
+        public PlacementSurfaceCapacityRuleScope Scope => scope;
+        /// <summary>Gets the concrete asset selected by an asset-scoped rule.</summary>
+        public AssetDefinition Asset => asset;
+        /// <summary>Gets the semantic tag selected by a tag-scoped rule.</summary>
+        public SemanticTag AssetTag => assetTag;
+        /// <summary>Gets the maximum number of matching placements supported by the surface.</summary>
+        public int MaxCapacity => Mathf.Max(0, maxCapacity);
+        /// <summary>Indicates whether the rule has a valid target and can affect placement.</summary>
+        public bool IsConfigured => scope switch
+        {
+            PlacementSurfaceCapacityRuleScope.Asset => asset,
+            PlacementSurfaceCapacityRuleScope.AssetTag => IsAssetTag(assetTag),
+            _ => false
+        };
+        /// <summary>Gets a concise name suitable for diagnostics.</summary>
+        public string DisplayName => scope switch
+        {
+            PlacementSurfaceCapacityRuleScope.Asset when asset => asset.AssetName,
+            PlacementSurfaceCapacityRuleScope.AssetTag when assetTag => assetTag.DisplayName,
+            _ => "Unconfigured Rule"
+        };
+
+        /// <summary>Configures the rule to limit one concrete asset.</summary>
+        public void ConfigureAsset(AssetDefinition targetAsset, int capacity)
+        {
+            scope = PlacementSurfaceCapacityRuleScope.Asset;
+            asset = targetAsset;
+            assetTag = null;
+            maxCapacity = Mathf.Max(0, capacity);
+        }
+
+        /// <summary>Configures the rule to limit every asset carrying an asset-compatible semantic tag.</summary>
+        public void ConfigureTag(SemanticTag targetTag, int capacity)
+        {
+            scope = PlacementSurfaceCapacityRuleScope.AssetTag;
+            asset = null;
+            assetTag = IsAssetTag(targetTag) ? targetTag : null;
+            maxCapacity = Mathf.Max(0, capacity);
+        }
+
+        /// <summary>Determines whether the supplied asset consumes this rule's capacity.</summary>
+        public bool Matches(AssetDefinition candidate) =>
+            candidate && IsConfigured && (scope switch
+            {
+                PlacementSurfaceCapacityRuleScope.Asset => candidate == asset,
+                PlacementSurfaceCapacityRuleScope.AssetTag => candidate.HasTag(assetTag),
+                _ => false
+            });
+
+        internal void Normalize()
+        {
+            maxCapacity = Mathf.Max(0, maxCapacity);
+
+            if (scope == PlacementSurfaceCapacityRuleScope.Asset)
+                assetTag = null;
+            else
+            {
+                asset = null;
+
+                if (!IsAssetTag(assetTag))
+                    assetTag = null;
+            }
+        }
+
+        internal bool HasSameTarget(PlacementSurfaceCapacityRule other) =>
+            other != null && scope == other.scope && (scope switch
+            {
+                PlacementSurfaceCapacityRuleScope.Asset => asset && asset == other.asset,
+                PlacementSurfaceCapacityRuleScope.AssetTag => assetTag && assetTag == other.assetTag,
+                _ => false
+            });
+
+        private static bool IsAssetTag(SemanticTag tag) =>
+            tag && tag.Category && tag.Category.SupportsAssets;
+    }
+
     /// <summary>
     /// Describes the semantic role, preferred facing direction, and optional capacity of one placement surface.
     /// </summary>
