@@ -180,7 +180,7 @@ namespace Genix.Editor.Windows
         [MenuItem("Tools/Genix/Generator")]
         public static void Open()
         {
-            GetWindow<GenixEditorWindow>("Genix Generator");
+            GenixWindowDocking.Open<GenixEditorWindow>("Genix Generator");
         }
 
         private void OnEnable()

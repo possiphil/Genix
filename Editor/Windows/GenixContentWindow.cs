@@ -147,9 +147,7 @@ namespace Genix.Editor.Windows
         [MenuItem("Tools/Genix/Assets", false, 20)]
         public static void Open()
         {
-            GenixContentWindow window = GetWindow<GenixContentWindow>("Genix Assets");
-            window.Show();
-            window.Focus();
+            GenixWindowDocking.Open<GenixContentWindow>("Genix Assets");
         }
 
         private void OnEnable()
