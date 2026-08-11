@@ -3,6 +3,8 @@ using System.Linq;
 using Genix.Layouts;
 using Genix.Placement;
 using Genix.Semantics;
+using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Genix.Editor.SceneConfiguration
@@ -10,6 +12,7 @@ namespace Genix.Editor.SceneConfiguration
     internal enum SceneSetupObjectType
     {
         Surface,
+        RelationAnchor,
         ExclusionRegion
     }
 
@@ -19,6 +22,7 @@ namespace Genix.Editor.SceneConfiguration
         public GameObject GameObject { get; }
         public Collider SurfaceCollider { get; }
         public PlacementSurfaceDescriptor SurfaceDescriptor { get; }
+        public AssetRelationAnchor RelationAnchor { get; }
         public PlacementExclusionRegion ExclusionRegion { get; }
 
         public SceneSetupObjectEntry(
@@ -30,6 +34,7 @@ namespace Genix.Editor.SceneConfiguration
             GameObject = gameObject;
             SurfaceCollider = surfaceCollider;
             SurfaceDescriptor = surfaceDescriptor;
+            RelationAnchor = gameObject ? gameObject.GetComponent<AssetRelationAnchor>() : null;
         }
 
         public SceneSetupObjectEntry(PlacementExclusionRegion exclusionRegion)
@@ -39,9 +44,23 @@ namespace Genix.Editor.SceneConfiguration
             ExclusionRegion = exclusionRegion;
         }
 
-        public Object DetailTarget => Type == SceneSetupObjectType.ExclusionRegion
-            ? ExclusionRegion
-            : SurfaceDescriptor ? SurfaceDescriptor : GameObject;
+        public SceneSetupObjectEntry(AssetRelationAnchor relationAnchor)
+        {
+            Type = SceneSetupObjectType.RelationAnchor;
+            GameObject = relationAnchor ? relationAnchor.gameObject : null;
+            RelationAnchor = relationAnchor;
+        }
+
+        public Object DetailTarget => Type switch
+        {
+            SceneSetupObjectType.ExclusionRegion => ExclusionRegion,
+            SceneSetupObjectType.RelationAnchor => RelationAnchor,
+            _ => SurfaceDescriptor ? SurfaceDescriptor : GameObject
+        };
+
+        public bool MatchesDetailTarget(Object target) =>
+            target &&
+            (DetailTarget == target || RelationAnchor == target);
     }
 
     /// <summary>Finds editable Genix surfaces and exclusion regions in all loaded scenes.</summary>
@@ -51,6 +70,7 @@ namespace Genix.Editor.SceneConfiguration
         {
             List<SceneSetupObjectEntry> entries = new();
             HashSet<GameObject> surfaceObjects = new();
+            HashSet<GameObject> representedObjects = new();
             HashSet<PlacementSurfaceDescriptor> representedDescriptors = new();
 
             foreach (Collider collider in Resources.FindObjectsOfTypeAll<Collider>())
@@ -70,7 +90,10 @@ namespace Genix.Editor.SceneConfiguration
                     representedDescriptors.Add(descriptor);
 
                 if (surfaceObjects.Add(collider.gameObject))
+                {
                     entries.Add(new SceneSetupObjectEntry(collider.gameObject, collider, descriptor));
+                    representedObjects.Add(collider.gameObject);
+                }
             }
 
             foreach (PlacementSurfaceDescriptor descriptor in
@@ -84,6 +107,7 @@ namespace Genix.Editor.SceneConfiguration
                 }
 
                 entries.Add(new SceneSetupObjectEntry(descriptor.gameObject, null, descriptor));
+                representedObjects.Add(descriptor.gameObject);
             }
 
             foreach (PlacementExclusionRegion region in
@@ -91,6 +115,16 @@ namespace Genix.Editor.SceneConfiguration
             {
                 if (IsSceneObject(region))
                     entries.Add(new SceneSetupObjectEntry(region));
+            }
+
+            foreach (AssetRelationAnchor anchor in Resources.FindObjectsOfTypeAll<AssetRelationAnchor>())
+            {
+                if (IsSceneObject(anchor) &&
+                    !representedObjects.Contains(anchor.gameObject) &&
+                    !anchor.GetComponentInParent<GeneratedObjectMetadata>())
+                {
+                    entries.Add(new SceneSetupObjectEntry(anchor));
+                }
             }
 
             return entries
