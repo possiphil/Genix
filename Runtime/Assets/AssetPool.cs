@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Orientation;
@@ -6,6 +7,55 @@ using UnityEngine;
 
 namespace Genix.Assets
 {
+    /// <summary>Constrains the combined generated count of every asset carrying one semantic tag.</summary>
+    [Serializable]
+    public sealed class AssetPoolTagLimit
+    {
+        [SerializeField] private SemanticTag assetTag;
+        [SerializeField, Min(0)] private int minPlacements;
+        [SerializeField, Min(0)] private int maxPlacements = 1;
+
+        /// <summary>Gets the asset-compatible tag whose instances share this quota.</summary>
+        public SemanticTag AssetTag => assetTag;
+        /// <summary>Gets the minimum combined count across existing output and the current plan.</summary>
+        public int MinPlacements => Mathf.Clamp(minPlacements, 0, MaxPlacements);
+        /// <summary>Gets the maximum combined count across existing output and the current plan.</summary>
+        public int MaxPlacements => Mathf.Max(0, maxPlacements);
+        /// <summary>Indicates whether this rule has a usable asset tag.</summary>
+        public bool IsConfigured => IsAssetTag(assetTag);
+
+        /// <summary>Configures the shared generated-output limit for an asset-compatible tag.</summary>
+        public void Configure(SemanticTag tag, int maximum)
+        {
+            assetTag = IsAssetTag(tag) ? tag : null;
+            minPlacements = 0;
+            maxPlacements = Mathf.Max(0, maximum);
+        }
+
+        /// <summary>Configures a required count range shared by all assets carrying the tag.</summary>
+        public void Configure(SemanticTag tag, int minimum, int maximum)
+        {
+            assetTag = IsAssetTag(tag) ? tag : null;
+            minPlacements = Mathf.Max(0, minimum);
+            maxPlacements = Mathf.Max(minPlacements, maximum);
+        }
+
+        /// <summary>Determines whether the supplied asset consumes this quota.</summary>
+        public bool Matches(AssetDefinition asset) => asset && IsConfigured && asset.HasTag(assetTag);
+
+        internal void Normalize()
+        {
+            if (!IsAssetTag(assetTag))
+                assetTag = null;
+
+            maxPlacements = Mathf.Max(0, maxPlacements);
+            minPlacements = Mathf.Clamp(minPlacements, 0, maxPlacements);
+        }
+
+        private static bool IsAssetTag(SemanticTag tag) =>
+            tag && tag.Category && tag.Category.SupportsAssets;
+    }
+
     /// <summary>
     /// Supplies asset definitions either from an explicit static list or from dynamic catalog filters.
     /// </summary>
