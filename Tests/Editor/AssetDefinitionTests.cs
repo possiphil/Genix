@@ -152,6 +152,120 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void AssetSpacingUsesGreatestMatchingRule()
+        {
+            AssetDefinition other = ScriptableObject.CreateInstance<AssetDefinition>();
+            AssetSpacingRule exact = new();
+            AssetSpacingRule tagged = new();
+            _asset.AddTag(_tag);
+            other.AddTag(_tag);
+            exact.ConfigureAsset(other, 2f);
+            tagged.ConfigureTag(_tag, 4f);
+            _asset.SetSpacingRules(new[] { exact, tagged });
+
+            try
+            {
+                Assert.That(_asset.GetMinimumSpacingTo(other), Is.EqualTo(4f));
+                Assert.That(_asset.MaxSpacingDistance, Is.EqualTo(4f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(other);
+            }
+        }
+
+        [Test]
+        public void AssetRelativePlacementNormalizesDistancesAndRequiresAssetCompatibleTags()
+        {
+            AssetDefinition desk = ScriptableObject.CreateInstance<AssetDefinition>();
+            TagCategory surfaceCategory = ScriptableObject.CreateInstance<TagCategory>();
+            SemanticTag surfaceTag = ScriptableObject.CreateInstance<SemanticTag>();
+            surfaceCategory.Initialize(true, TagCategoryUsage.Surface);
+            surfaceTag.Initialize(surfaceCategory);
+
+            try
+            {
+                _asset.AssetRelativePlacement.ConfigureAsset(
+                    desk,
+                    AssetRelativeAnchorSource.GeneratedObjects,
+                    AssetRelativeSide.Front,
+                    4f,
+                    1f,
+                    AssetRelativeFacing.Toward,
+                    sameSupportSurface: true);
+
+                Assert.That(_asset.AssetRelativePlacement.IsConfigured, Is.True);
+                Assert.That(_asset.AssetRelativePlacement.MinimumDistance, Is.EqualTo(4f));
+                Assert.That(_asset.AssetRelativePlacement.MaximumDistance, Is.EqualTo(4f));
+                Assert.That(_asset.AssetRelativePlacement.RequireSameSupportSurface, Is.True);
+                Assert.That(_asset.AssetRelativePlacement.Matches(desk, null), Is.True);
+                _asset.AssetRelativePlacement.SetSides(new[]
+                {
+                    AssetRelativeSide.Left,
+                    AssetRelativeSide.Right
+                });
+                Assert.That(_asset.AssetRelativePlacement.AllowsSide(AssetRelativeSide.Left), Is.True);
+                Assert.That(_asset.AssetRelativePlacement.AllowsSide(AssetRelativeSide.Right), Is.True);
+                Assert.That(_asset.AssetRelativePlacement.AllowsSide(AssetRelativeSide.Front), Is.False);
+                _asset.AssetRelativePlacement.SetPerAnchorLimit(true, 0);
+                Assert.That(_asset.AssetRelativePlacement.LimitPerAnchor, Is.True);
+                Assert.That(_asset.AssetRelativePlacement.MaxPerAnchor, Is.EqualTo(1));
+                Assert.That(
+                    _asset.AssetRelativePlacement.CardinalityMode,
+                    Is.EqualTo(AssetRelativeCardinalityMode.AtMost));
+                _asset.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 2);
+                Assert.That(_asset.AssetRelativePlacement.HasMinimumPerAnchor, Is.True);
+                Assert.That(_asset.AssetRelativePlacement.HasMaximumPerAnchor, Is.True);
+                Assert.That(_asset.AssetRelativePlacement.MinimumPerAnchor, Is.EqualTo(2));
+                Assert.That(_asset.AssetRelativePlacement.CardinalityCount, Is.EqualTo(2));
+                _asset.AssetRelativePlacement.SetCardinalityRange(1, 2);
+                Assert.That(
+                    _asset.AssetRelativePlacement.CardinalityMode,
+                    Is.EqualTo(AssetRelativeCardinalityMode.Between));
+                Assert.That(_asset.AssetRelativePlacement.MinimumPerAnchor, Is.EqualTo(1));
+                Assert.That(_asset.AssetRelativePlacement.MaximumPerAnchor, Is.EqualTo(2));
+                _asset.AssetRelativePlacement.SetFacingVariation(240f);
+                Assert.That(_asset.AssetRelativePlacement.FacingVariationDegrees, Is.EqualTo(180f));
+                _asset.AssetRelativePlacement.SetAlignment(AssetRelativeAlignment.Center);
+                Assert.That(
+                    _asset.AssetRelativePlacement.Alignment,
+                    Is.EqualTo(AssetRelativeAlignment.Center));
+
+                _asset.AssetRelativePlacement.ConfigureTag(
+                    surfaceTag,
+                    AssetRelativeAnchorSource.Any,
+                    AssetRelativeSide.Any,
+                    0f,
+                    2f,
+                    AssetRelativeFacing.Any);
+
+                Assert.That(_asset.AssetRelativePlacement.IsConfigured, Is.False);
+
+                _asset.AssetRelativePlacement.ConfigureTag(
+                    _tag,
+                    AssetRelativeAnchorSource.SceneAnchors,
+                    AssetRelativeSide.Right,
+                    -1f,
+                    3f,
+                    AssetRelativeFacing.MatchForward);
+
+                Assert.That(_asset.AssetRelativePlacement.IsConfigured, Is.True);
+                Assert.That(_asset.AssetRelativePlacement.MinimumDistance, Is.Zero);
+                Assert.That(_asset.AssetRelativePlacement.Matches(null, new[] { _tag }), Is.True);
+                Assert.That(_asset.AssetRelativePlacement.UsesFacing, Is.True);
+
+                _asset.AssetRelativePlacement.Disable();
+                Assert.That(_asset.AssetRelativePlacement.IsConfigured, Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(surfaceTag);
+                Object.DestroyImmediate(surfaceCategory);
+                Object.DestroyImmediate(desk);
+            }
+        }
+
+        [Test]
         public void AddTagIsIdempotentAndRemoveTagRestoresEmptyState()
         {
             _asset.AddTag(_tag);
