@@ -14,7 +14,10 @@ namespace Genix.Core
         private readonly SpatialBoundsIndex _spatialIndex;
         private readonly SpatialPointIndex2D _horizontalSpacingIndex;
         private readonly Dictionary<PlacementSurfaceDescriptor, int> _supportCounts = new();
+        private readonly Dictionary<PlacementSurfaceDescriptor, Dictionary<AssetDefinition, int>> _supportAssetCounts = new();
+        private readonly Dictionary<PlacementSurfaceDescriptor, Dictionary<SemanticTag, int>> _supportTagCounts = new();
         private readonly Dictionary<AssetDefinition, int> _assetCounts = new();
+        private readonly Dictionary<SemanticTag, int> _assetTagCounts = new();
 
         /// <summary>Gets objects.</summary>
         public IReadOnlyList<PlannedObject> Objects => _objects;
@@ -63,11 +66,23 @@ namespace Genix.Core
             return supportSurface && _supportCounts.TryGetValue(supportSurface, out int count) ? count : 0;
         }
 
+        /// <summary>Returns how many objects on one surface use the supplied asset definition.</summary>
+        public int GetSupportAssetCount(PlacementSurfaceDescriptor supportSurface, AssetDefinition asset) =>
+            GetNestedCount(_supportAssetCounts, supportSurface, asset);
+
+        /// <summary>Returns how many objects on one surface carry the supplied semantic tag.</summary>
+        public int GetSupportTagCount(PlacementSurfaceDescriptor supportSurface, SemanticTag tag) =>
+            GetNestedCount(_supportTagCounts, supportSurface, tag);
+
         /// <summary>Returns how many instances of the supplied asset have been accepted in this plan.</summary>
         public int GetAssetCount(AssetDefinition asset)
         {
             return asset && _assetCounts.TryGetValue(asset, out int count) ? count : 0;
         }
+
+        /// <summary>Returns how many accepted objects carry the supplied asset-compatible tag.</summary>
+        public int GetAssetTagCount(SemanticTag tag) =>
+            tag && _assetTagCounts.TryGetValue(tag, out int count) ? count : 0;
 
         /// <summary>Enumerates planned objects whose indexed bounds may intersect the supplied bounds.</summary>
         public IEnumerable<PlannedObject> Query(Bounds axisAlignedBounds)
@@ -102,6 +117,34 @@ namespace Genix.Core
             _supportCounts.Clear();
             _assetCounts.Clear();
         }
+
+        private static void IncrementNestedCount<TKey>(
+            Dictionary<PlacementSurfaceDescriptor, Dictionary<TKey, int>> counts,
+            PlacementSurfaceDescriptor support,
+            TKey key)
+        {
+            if (!support || key == null)
+                return;
+
+            if (!counts.TryGetValue(support, out Dictionary<TKey, int> supportCounts))
+            {
+                supportCounts = new Dictionary<TKey, int>();
+                counts[support] = supportCounts;
+            }
+
+            supportCounts.TryGetValue(key, out int count);
+            supportCounts[key] = count + 1;
+        }
+
+        private static int GetNestedCount<TKey>(
+            Dictionary<PlacementSurfaceDescriptor, Dictionary<TKey, int>> counts,
+            PlacementSurfaceDescriptor support,
+            TKey key) =>
+            support && key != null &&
+            counts.TryGetValue(support, out Dictionary<TKey, int> supportCounts) &&
+            supportCounts.TryGetValue(key, out int count)
+                ? count
+                : 0;
     }
 
     internal sealed class SpatialPointIndex2D
