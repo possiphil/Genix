@@ -50,6 +50,7 @@ namespace Genix.Core
         internal IReadOnlyList<RelativeAnchor> SceneRelativeAnchors { get; }
         internal IReadOnlyList<RelativeAnchor> SelectedRelativeAnchors { get; }
         internal IReadOnlyList<PlacementExclusionRegion> ExclusionRegions { get; }
+        internal IReadOnlyList<PathPlacementSource> PathPlacementSources { get; }
         private WallProximityIndex _wallProximity;
         internal WallProximityIndex WallProximity => _wallProximity ??= WallProximityIndex.Create(Area);
 

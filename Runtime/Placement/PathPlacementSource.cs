@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Areas;
+using Genix.Assets;
+using Genix.Core;
+using Genix.Profiling;
 using Genix.Semantics;
 using UnityEngine;
 
@@ -187,6 +191,140 @@ namespace Genix.Placement
                     forward,
                     Vector3.Cross(Vector3.up, forward).normalized);
             }
+        }
+
+        internal static IReadOnlyList<RelativeAnchor> CollectStationAnchors(
+            GenerationContext context,
+            AssetDefinition asset,
+            AssetRelativePlacementRule rule)
+        {
+            if (context == null || !asset || rule?.UsesPathStations != true)
+                return Array.Empty<RelativeAnchor>();
+
+            List<List<List<RelativeAnchor>>> groupsBySource = new();
+            foreach (PathPlacementSource source in context.PathPlacementSources)
+            {
+                if (!source || !source.Matches(rule.TargetTag))
+                    continue;
+
+                List<List<RelativeAnchor>> sourceGroups = new();
+                int sourceStation = 0;
+                foreach (PathPlacementFrame station in source.EnumerateStations(
+                             rule.PathStationSpacing,
+                             rule.PathStationEndpointMargin))
+                {
+                    sourceStation++;
+                    List<(float Side, SurfacePoint Point)> sides = new();
+                    foreach (float side in EnumerateSides(rule.PathStationSides))
+                    {
+                        Vector3 query = station.Center + station.Right * rule.PathStationLateralOffset * side;
+                        if (!context.Area.TryProjectToFloor(query, out SurfacePoint point, NullGenerationProfiler.Instance))
+                            continue;
+
+                        CandidateSeed seed = new(
+                            point.Position,
+                            Quaternion.identity,
+                            point.SurfaceCollider,
+                            point.Normal,
+                            point.VoxelLayer,
+                            asset.PlacementType);
+                        if (!PlacementSupportRules.TryValidateCompatibility(seed, asset, out _, out _) ||
+                            IsExcluded(context, asset, point.Position, station.Forward))
+                            continue;
+
+                        sides.Add((side, point));
+                    }
+
+                    int requiredSideCount = rule.PathStationSides == PathPlacementSide.BothSides ? 2 : 1;
+                    if (sides.Count != requiredSideCount)
+                        continue;
+
+                    List<RelativeAnchor> stationGroup = new(requiredSideCount);
+                    string sourceKey = RelativeAnchorProvider.GetPersistentIdentityKey(source);
+                    foreach ((float side, SurfacePoint point) in sides)
+                    {
+                        string sideName = side < 0f ? "Left" : "Right";
+                        string identity = $"path:{sourceKey}:{sourceStation}:{sideName}";
+                        stationGroup.Add(new RelativeAnchor(
+                            point.Position,
+                            new Bounds(point.Position, new Vector3(0.2f, 0.2f, 0.2f)),
+                            $"{source.name} Station {sourceStation} {sideName}",
+                            station.Forward,
+                            station.Right,
+                            assetTags: source.PathTags,
+                            supportSurface: PlacementSupportRules.GetDescriptor(point.SurfaceCollider),
+                            identity: identity,
+                            source: AssetRelativeAnchorSource.SceneAnchors));
+                    }
+                    sourceGroups.Add(stationGroup);
+                }
+
+                if (sourceGroups.Count > 0)
+                    groupsBySource.Add(sourceGroups);
+            }
+
+            List<RelativeAnchor> anchors = new();
+            int acceptedStations = 0;
+            for (int stationIndex = 0;
+                 acceptedStations < rule.PathStationMaximumCount;
+                 stationIndex++)
+            {
+                bool foundStation = false;
+                foreach (List<List<RelativeAnchor>> sourceGroups in groupsBySource)
+                {
+                    if (stationIndex >= sourceGroups.Count)
+                        continue;
+
+                    anchors.AddRange(sourceGroups[stationIndex]);
+                    acceptedStations++;
+                    foundStation = true;
+                    if (acceptedStations >= rule.PathStationMaximumCount)
+                        break;
+                }
+
+                if (!foundStation)
+                    break;
+            }
+
+            return anchors;
+        }
+
+        private static bool IsExcluded(
+            GenerationContext context,
+            AssetDefinition asset,
+            Vector3 surfacePosition,
+            Vector3 forward)
+        {
+            Quaternion rotation = forward.sqrMagnitude > 0.001f
+                ? Quaternion.LookRotation(forward, Vector3.up)
+                : Quaternion.identity;
+            OrientedBounds bounds = new(
+                surfacePosition + Vector3.up * asset.Height * 0.5f,
+                asset.BoundsSize,
+                rotation);
+            return context.ExclusionRegions.Any(region =>
+                region && region.Intersects(bounds, asset.PlacementType, asset));
+        }
+
+        private static IEnumerable<float> EnumerateSides(PathPlacementSide sides)
+        {
+            if (sides is PathPlacementSide.Left or PathPlacementSide.BothSides)
+                yield return -1f;
+            if (sides is PathPlacementSide.Right or PathPlacementSide.BothSides)
+                yield return 1f;
+        }
+
+        private bool TryGetBounds(out Bounds bounds)
+        {
+            bounds = default;
+            if (localPoints == null || localPoints.Count == 0)
+                return false;
+
+            bounds = new Bounds(transform.TransformPoint(localPoints[0]), Vector3.zero);
+            for (int i = 1; i < localPoints.Count; i++)
+                bounds.Encapsulate(transform.TransformPoint(localPoints[i]));
+            bounds.Expand(0.1f);
+            return true;
         }
 
         private void OnValidate()
