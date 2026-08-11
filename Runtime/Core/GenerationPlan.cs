@@ -46,25 +46,55 @@ namespace Genix.Core
         public void Add(
             AssetDefinition asset,
             PlacementCandidate candidate,
-            string objectName)
+            string objectName,
+            object relationAnchorIdentity = null)
         {
             PlannedObject plannedObject = new(
                 asset,
                 candidate,
                 objectName,
-                CandidateFactory.GetBounds(candidate, asset));
+                CandidateFactory.GetBounds(candidate, asset),
+                relationAnchorIdentity);
+            Add(plannedObject);
+        }
+
+        private void Add(PlannedObject plannedObject)
+        {
+            AssetDefinition asset = plannedObject.Asset;
+            PlacementCandidate candidate = plannedObject.Candidate;
             Bounds axisAlignedBounds = plannedObject.Bounds.ToAxisAlignedBounds();
 
             _objects.Add(plannedObject);
             int objectIndex = _objects.Count - 1;
             _spatialIndex.Add(axisAlignedBounds, objectIndex);
+            if (asset.ReserveClearance)
+                _clearanceSpatialIndex.Add(asset.CreateClearanceBounds(candidate).ToAxisAlignedBounds(), objectIndex);
             _horizontalSpacingIndex.Add(axisAlignedBounds.center, objectIndex);
+            _maxAssetSpacingDistance = Mathf.Max(_maxAssetSpacingDistance, asset.MaxSpacingDistance);
             _assetCounts[asset] = GetAssetCount(asset) + 1;
+
+            foreach (SemanticTag tag in asset.SemanticTags)
+            {
+                if (!tag || !tag.Category || !tag.Category.SupportsAssets)
+                    continue;
+
+                _assetTagCounts.TryGetValue(tag, out int tagCount);
+                _assetTagCounts[tag] = tagCount + 1;
+            }
 
             PlacementSurfaceDescriptor support = PlacementSupportRules.GetDescriptor(candidate.SurfaceCollider);
 
             if (support)
+            {
                 _supportCounts[support] = GetSupportCount(support) + 1;
+                IncrementNestedCount(_supportAssetCounts, support, asset);
+
+                foreach (SemanticTag tag in asset.SemanticTags)
+                {
+                    if (tag && tag.Category && tag.Category.SupportsAssets)
+                        IncrementNestedCount(_supportTagCounts, support, tag);
+                }
+            }
         }
 
         /// <summary>Returns how many objects in this plan use the supplied semantic support surface.</summary>
@@ -127,9 +157,14 @@ namespace Genix.Core
         {
             _objects.Clear();
             _spatialIndex.Clear();
+            _clearanceSpatialIndex.Clear();
             _horizontalSpacingIndex.Clear();
             _supportCounts.Clear();
+            _supportAssetCounts.Clear();
+            _supportTagCounts.Clear();
             _assetCounts.Clear();
+            _assetTagCounts.Clear();
+            _maxAssetSpacingDistance = 0f;
         }
 
         private static void IncrementNestedCount<TKey>(
@@ -292,18 +327,22 @@ namespace Genix.Core
         public string ObjectName { get; }
         /// <summary>Gets bounds.</summary>
         public OrientedBounds Bounds { get; }
+        /// <summary>Gets the concrete semantic anchor selected for this relative placement.</summary>
+        public object RelationAnchorIdentity { get; }
 
         /// <summary>Initializes a new instance of planned object.</summary>
         public PlannedObject(
             AssetDefinition asset,
             PlacementCandidate candidate,
             string objectName,
-            OrientedBounds bounds)
+            OrientedBounds bounds,
+            object relationAnchorIdentity = null)
         {
             Asset = asset;
             Candidate = candidate;
             ObjectName = objectName;
             Bounds = bounds;
+            RelationAnchorIdentity = relationAnchorIdentity;
         }
     }
 }
