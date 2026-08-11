@@ -193,6 +193,49 @@ namespace Genix.Placement
             }
         }
 
+        internal static IReadOnlyList<PathPlacementSource> Collect(Bounds targetBounds)
+        {
+            List<PathPlacementSource> sources = new();
+            foreach (PathPlacementSource source in FindObjectsByType<PathPlacementSource>())
+            {
+                if (!source || !source.IsConfigured || !source.TryGetBounds(out Bounds bounds) ||
+                    !bounds.Intersects(targetBounds))
+                    continue;
+
+                sources.Add(source);
+            }
+
+            return sources;
+        }
+
+        internal static bool TryFindNearest(
+            GenerationContext context,
+            PathPlacementRule rule,
+            Vector3 position,
+            out PathPlacementFrame frame)
+        {
+            frame = default;
+            if (context == null || rule?.IsConfigured != true)
+                return false;
+
+            float best = float.PositiveInfinity;
+            foreach (PathPlacementSource source in context.PathPlacementSources)
+            {
+                if (!source || !source.Matches(rule.PathTag) ||
+                    !source.TryGetNearestFrame(position, out PathPlacementFrame candidate))
+                    continue;
+
+                float distance = candidate.HorizontalDistanceTo(position);
+                if (distance >= best)
+                    continue;
+
+                best = distance;
+                frame = candidate;
+            }
+
+            return best < float.PositiveInfinity;
+        }
+
         internal static IReadOnlyList<RelativeAnchor> CollectStationAnchors(
             GenerationContext context,
             AssetDefinition asset,
