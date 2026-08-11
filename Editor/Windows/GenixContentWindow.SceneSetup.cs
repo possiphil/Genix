@@ -514,6 +514,92 @@ namespace Genix.Editor.Windows
                 _selectedSceneSetupObject = firstAnchor;
         }
 
+        private void ShowRelationAnchorAssetMenu(
+            AssetCatalog catalog,
+            AssetRelationAnchor anchor)
+        {
+            GenericMenu menu = new();
+            menu.AddItem(
+                new GUIContent("None"),
+                !anchor.RepresentedAsset,
+                () => SetRelationAnchorAsset(anchor, null));
+            menu.AddSeparator(string.Empty);
+
+            foreach (AssetDefinition asset in catalog.Assets
+                         .Where(asset => asset)
+                         .OrderBy(asset => asset.AssetName))
+            {
+                AssetDefinition captured = asset;
+                menu.AddItem(
+                    new GUIContent(asset.AssetName),
+                    anchor.RepresentedAsset == asset,
+                    () => SetRelationAnchorAsset(anchor, captured));
+            }
+
+            if (catalog.Assets.All(asset => !asset))
+                menu.AddDisabledItem(new GUIContent("No assets available"));
+
+            menu.ShowAsContext();
+        }
+
+        private void SetRelationAnchorAsset(
+            AssetRelationAnchor anchor,
+            AssetDefinition representedAsset)
+        {
+            Undo.RecordObject(anchor, "Change Relation Anchor Asset");
+            anchor.SetRepresentedAsset(representedAsset);
+            MarkSceneObjectChanged(anchor);
+            MarkSceneSetupDirty();
+        }
+
+        private void ShowRelationAnchorTagMenu(
+            AssetCatalog catalog,
+            AssetRelationAnchor anchor)
+        {
+            GenericMenu menu = new();
+            List<SemanticTag> selected = anchor.AssetTags.Where(tag => tag).ToList();
+            menu.AddItem(
+                new GUIContent("None"),
+                selected.Count == 0,
+                () => SetRelationAnchorTags(anchor, Array.Empty<SemanticTag>()));
+            menu.AddSeparator(string.Empty);
+
+            foreach (SemanticTag tag in catalog.Tags
+                         .Where(tag => tag && tag.Category && tag.Category.SupportsAssets)
+                         .OrderBy(tag => tag.Category.DisplayName)
+                         .ThenBy(tag => tag.DisplayName))
+            {
+                SemanticTag captured = tag;
+                menu.AddItem(
+                    new GUIContent($"{tag.Category.DisplayName}/{tag.DisplayName}"),
+                    selected.Contains(tag),
+                    () => ToggleRelationAnchorTag(anchor, captured));
+            }
+
+            if (catalog.Tags.All(tag => !tag || !tag.Category || !tag.Category.SupportsAssets))
+                menu.AddDisabledItem(new GUIContent("No asset-compatible tags available"));
+
+            menu.ShowAsContext();
+        }
+
+        private void ToggleRelationAnchorTag(AssetRelationAnchor anchor, SemanticTag tag)
+        {
+            List<SemanticTag> tags = anchor.AssetTags.Where(existing => existing).ToList();
+            if (!tags.Remove(tag))
+                tags.Add(tag);
+            SetRelationAnchorTags(anchor, tags);
+        }
+
+        private void SetRelationAnchorTags(
+            AssetRelationAnchor anchor,
+            IEnumerable<SemanticTag> tags)
+        {
+            Undo.RecordObject(anchor, "Change Relation Anchor Tags");
+            anchor.SetAssetTags(tags);
+            MarkSceneObjectChanged(anchor);
+            MarkSceneSetupDirty();
+        }
+
         private static string GetSurfaceTagSummary(PlacementSurfaceDescriptor descriptor)
         {
             List<SemanticTag> tags = descriptor.SurfaceTags.Where(tag => tag).ToList();
