@@ -63,6 +63,213 @@ namespace Genix.Editor.SceneConfiguration
             (DetailTarget == target || RelationAnchor == target);
     }
 
+
+    /// <summary>Creates explicit, editable collider regions for otherwise hidden support surfaces.</summary>
+    internal static class SupportSurfaceRegionAuthoring
+    {
+        private const string RegionName = "Support Surface";
+        private const float DefaultSize = 1f;
+        private const float MinimumThickness = 0.01f;
+        private const float MaximumThickness = 0.05f;
+
+        /// <summary>Returns whether a support region can be added below the selected scene object.</summary>
+        public static bool CanCreate(GameObject selectedObject) =>
+            selectedObject &&
+            selectedObject.scene.IsValid() &&
+            selectedObject.scene.isLoaded &&
+            !EditorUtility.IsPersistent(selectedObject) &&
+            !selectedObject.GetComponentInParent<GeneratedObjectMetadata>();
+
+        /// <summary>
+        /// Creates a thin box whose top initially matches the authored object's upper bound.
+        /// Moving or duplicating this child exposes additional horizontal support levels to Genix.
+        /// </summary>
+        public static GameObject Create(
+            GameObject selectedObject,
+            LayerMask configuredSurfaceLayers,
+            bool selectCreatedObject = true)
+        {
+            if (!CanCreate(selectedObject))
+                return null;
+
+            Undo.IncrementCurrentGroup();
+            int undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("Create Support Surface Region");
+
+            PlacementSurfaceDescriptor descriptor =
+                selectedObject.GetComponentInParent<PlacementSurfaceDescriptor>();
+            if (!descriptor)
+                descriptor = Undo.AddComponent<PlacementSurfaceDescriptor>(selectedObject);
+
+            GameObject owner = descriptor.gameObject;
+            Bounds localBounds = GetLocalContentBounds(owner);
+            float thickness = Mathf.Clamp(
+                localBounds.size.y * 0.02f,
+                MinimumThickness,
+                MaximumThickness);
+
+            string name = GameObjectUtility.GetUniqueNameForSibling(owner.transform, RegionName);
+            GameObject region = new(name)
+            {
+                layer = ResolveSurfaceLayer(owner, configuredSurfaceLayers)
+            };
+            Undo.RegisterCreatedObjectUndo(region, "Create Support Surface Region");
+            Undo.SetTransformParent(region.transform, owner.transform, "Parent Support Surface Region");
+
+            region.transform.localPosition = new Vector3(
+                localBounds.center.x,
+                localBounds.max.y - thickness * 0.5f,
+                localBounds.center.z);
+            region.transform.localRotation = Quaternion.identity;
+            region.transform.localScale = Vector3.one;
+
+            BoxCollider collider = Undo.AddComponent<BoxCollider>(region);
+            collider.center = Vector3.zero;
+            collider.size = new Vector3(
+                Mathf.Max(MinimumThickness, localBounds.size.x),
+                thickness,
+                Mathf.Max(MinimumThickness, localBounds.size.z));
+            collider.isTrigger = false;
+
+            EditorUtility.SetDirty(descriptor);
+            EditorUtility.SetDirty(collider);
+            EditorSceneManager.MarkSceneDirty(owner.scene);
+            PlacementSolver.ClearCandidateCache();
+            Undo.CollapseUndoOperations(undoGroup);
+
+            if (selectCreatedObject)
+            {
+                Selection.activeGameObject = region;
+                EditorGUIUtility.PingObject(region);
+            }
+
+            return region;
+        }
+
+        private static Bounds GetLocalContentBounds(GameObject owner)
+        {
+            Bounds bounds = default;
+            bool hasBounds = false;
+
+            foreach (Renderer renderer in owner.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!renderer || renderer.GetComponentInParent<GeneratedObjectMetadata>())
+                    continue;
+
+                EncapsulateTransformedBounds(
+                    renderer.localBounds,
+                    renderer.transform,
+                    owner.transform,
+                    ref bounds,
+                    ref hasBounds);
+            }
+
+            if (!hasBounds)
+            {
+                foreach (Collider collider in owner.GetComponentsInChildren<Collider>(true))
+                {
+                    if (!collider || collider.GetComponentInParent<GeneratedObjectMetadata>())
+                        continue;
+
+                    EncapsulateWorldBounds(
+                        collider.bounds,
+                        owner.transform,
+                        ref bounds,
+                        ref hasBounds);
+                }
+            }
+
+            return hasBounds
+                ? bounds
+                : new Bounds(Vector3.zero, Vector3.one * DefaultSize);
+        }
+
+        private static void EncapsulateTransformedBounds(
+            Bounds source,
+            Transform sourceTransform,
+            Transform targetTransform,
+            ref Bounds target,
+            ref bool initialized)
+        {
+            Vector3 min = source.min;
+            Vector3 max = source.max;
+
+            for (int x = 0; x < 2; x++)
+            for (int y = 0; y < 2; y++)
+            for (int z = 0; z < 2; z++)
+            {
+                Vector3 localPoint = new(
+                    x == 0 ? min.x : max.x,
+                    y == 0 ? min.y : max.y,
+                    z == 0 ? min.z : max.z);
+                Vector3 targetPoint = targetTransform.InverseTransformPoint(
+                    sourceTransform.TransformPoint(localPoint));
+                EncapsulatePoint(targetPoint, ref target, ref initialized);
+            }
+        }
+
+        private static void EncapsulateWorldBounds(
+            Bounds source,
+            Transform targetTransform,
+            ref Bounds target,
+            ref bool initialized)
+        {
+            Vector3 min = source.min;
+            Vector3 max = source.max;
+
+            for (int x = 0; x < 2; x++)
+            for (int y = 0; y < 2; y++)
+            for (int z = 0; z < 2; z++)
+            {
+                Vector3 worldPoint = new(
+                    x == 0 ? min.x : max.x,
+                    y == 0 ? min.y : max.y,
+                    z == 0 ? min.z : max.z);
+                EncapsulatePoint(
+                    targetTransform.InverseTransformPoint(worldPoint),
+                    ref target,
+                    ref initialized);
+            }
+        }
+
+        private static void EncapsulatePoint(
+            Vector3 point,
+            ref Bounds bounds,
+            ref bool initialized)
+        {
+            if (!initialized)
+            {
+                bounds = new Bounds(point, Vector3.zero);
+                initialized = true;
+                return;
+            }
+
+            bounds.Encapsulate(point);
+        }
+
+        private static int ResolveSurfaceLayer(GameObject owner, LayerMask configuredSurfaceLayers)
+        {
+            if (ContainsLayer(configuredSurfaceLayers, owner.layer))
+                return owner.layer;
+
+            foreach (Collider collider in owner.GetComponentsInChildren<Collider>(true))
+            {
+                if (collider && ContainsLayer(configuredSurfaceLayers, collider.gameObject.layer))
+                    return collider.gameObject.layer;
+            }
+
+            for (int layer = 0; layer < 32; layer++)
+            {
+                if (ContainsLayer(configuredSurfaceLayers, layer))
+                    return layer;
+            }
+
+            return owner.layer;
+        }
+
+        private static bool ContainsLayer(LayerMask mask, int layer) =>
+            (mask.value & (1 << layer)) != 0;
+    }
     /// <summary>Finds editable Genix surfaces and exclusion regions in all loaded scenes.</summary>
     internal static class SceneSetupObjectDiscovery
     {
