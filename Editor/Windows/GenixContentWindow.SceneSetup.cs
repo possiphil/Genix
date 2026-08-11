@@ -5,6 +5,7 @@ using Genix.Assets;
 using Genix.Core;
 using Genix.Editor.SceneConfiguration;
 using Genix.Extensions;
+using Genix.Layouts;
 using Genix.Placement;
 using Genix.Semantics;
 using UnityEditor;
@@ -34,10 +35,6 @@ namespace Genix.Editor.Windows
         {
             EnsureSceneSetupEntries();
 
-            EditorGUILayout.HelpBox(
-                "Review semantic placement surfaces and collider-free exclusion regions in the loaded scenes. Use the table for common edits and select a row for complete settings.",
-                MessageType.Info);
-
             DrawSceneSetupFilters();
             EditorGUILayout.Space(6f);
 
@@ -48,6 +45,8 @@ namespace Genix.Editor.Windows
                 entry.Type == SceneSetupObjectType.Surface &&
                 entry.SurfaceCollider &&
                 !entry.SurfaceDescriptor);
+            List<GameObject> selectedAnchorTargets = GetSelectedRelationAnchorTargets();
+            GameObject selectedSupportTarget = Selection.activeGameObject;
 
             DrawSectionHeader($"Scene Objects ({visibleEntries.Count})", () =>
             {
@@ -69,6 +68,37 @@ namespace Genix.Editor.Windows
                     }
                 }
 
+                using (new EditorGUI.DisabledScope(selectedAnchorTargets.Count == 0))
+                {
+                    string label = selectedAnchorTargets.Count == 1
+                        ? "Add Anchor"
+                        : $"Add Anchors ({selectedAnchorTargets.Count})";
+                    if (GUILayout.Button(
+                            new GUIContent(
+                                label,
+                                "Add Asset Relation Anchors to the selected scene objects and optionally assign their represented asset."),
+                            GUILayout.Width(selectedAnchorTargets.Count == 1 ? 88f : 116f)))
+                    {
+                        ShowAddRelationAnchorMenu(catalog, selectedAnchorTargets);
+                    }
+                }
+
+                using (new EditorGUI.DisabledScope(
+                           !SupportSurfaceRegionAuthoring.CanCreate(selectedSupportTarget)))
+                {
+                    if (GUILayout.Button(
+                            new GUIContent(
+                                "Add Support",
+                                "Create a thin, editable support-surface child under the selected object. Use this for internal shelf boards or other levels hidden inside one combined collider."),
+                            GUILayout.Width(88f)))
+                    {
+                        SupportSurfaceRegionAuthoring.Create(
+                            selectedSupportTarget,
+                            configuredLayers);
+                        MarkSceneSetupDirty();
+                    }
+                }
+
                 if (GUILayout.Button("Refresh", GUILayout.Width(68f)))
                     RefreshSceneSetupEntries();
             });
@@ -76,7 +106,7 @@ namespace Genix.Editor.Windows
             if (issueCount > 0)
             {
                 EditorGUILayout.HelpBox(
-                    $"{issueCount} visible object{(issueCount == 1 ? string.Empty : "s")} need attention. Informational notes can describe optional semantic setup; warnings indicate ineffective configuration.",
+                    $"{issueCount} visible object{(issueCount == 1 ? string.Empty : "s")} need attention.",
                     MessageType.Warning);
             }
 
@@ -399,6 +429,89 @@ namespace Genix.Editor.Windows
             };
             GUIContent icon = EditorGUIUtility.IconContent(iconName);
             return new GUIContent(string.Empty, icon.image, status);
+        }
+
+        private static List<GameObject> GetSelectedRelationAnchorTargets() => Selection.gameObjects
+            .Where(gameObject =>
+                gameObject &&
+                gameObject.scene.IsValid() &&
+                gameObject.scene.isLoaded &&
+                !gameObject.GetComponent<AssetRelationAnchor>() &&
+                !gameObject.GetComponentInParent<GeneratedObjectMetadata>())
+            .Distinct()
+            .ToList();
+
+        private void ShowAddRelationAnchorMenu(
+            AssetCatalog catalog,
+            IReadOnlyList<GameObject> targets,
+            PlacementSurfaceDescriptor preferredSupport = null)
+        {
+            GenericMenu menu = new();
+            menu.AddItem(
+                new GUIContent("Without Identity"),
+                false,
+                () => AddRelationAnchors(targets, null, preferredSupport));
+            menu.AddSeparator(string.Empty);
+
+            foreach (AssetDefinition asset in catalog.Assets
+                         .Where(asset => asset)
+                         .OrderBy(asset => asset.AssetName))
+            {
+                AssetDefinition captured = asset;
+                menu.AddItem(
+                    new GUIContent($"Represented Asset/{asset.AssetName}"),
+                    false,
+                    () => AddRelationAnchors(targets, captured, preferredSupport));
+            }
+
+            if (catalog.Assets.All(asset => !asset))
+                menu.AddDisabledItem(new GUIContent("Represented Asset/No assets available"));
+
+            menu.ShowAsContext();
+        }
+
+        private void AddRelationAnchors(
+            IReadOnlyList<GameObject> targets,
+            AssetDefinition representedAsset,
+            PlacementSurfaceDescriptor preferredSupport = null)
+        {
+            Undo.IncrementCurrentGroup();
+            int undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName(targets.Count == 1
+                ? "Add Asset Relation Anchor"
+                : "Add Asset Relation Anchors");
+            AssetRelationAnchor firstAnchor = null;
+
+            foreach (GameObject targetObject in targets)
+            {
+                if (!targetObject || targetObject.GetComponent<AssetRelationAnchor>())
+                    continue;
+
+                AssetRelationAnchor anchor = Undo.AddComponent<AssetRelationAnchor>(targetObject);
+                Undo.RecordObject(anchor, "Configure Asset Relation Anchor");
+                anchor.SetRepresentedAsset(representedAsset);
+
+                PlacementSurfaceDescriptor ownSupport =
+                    targetObject.GetComponent<PlacementSurfaceDescriptor>();
+                PlacementSurfaceDescriptor[] childSupports =
+                    targetObject.GetComponentsInChildren<PlacementSurfaceDescriptor>(true);
+                if (targets.Count == 1 && preferredSupport)
+                    anchor.SetSupportSurface(preferredSupport);
+                else if (ownSupport)
+                    anchor.SetSupportSurface(ownSupport);
+                else if (childSupports.Length == 1)
+                    anchor.SetSupportSurface(childSupports[0]);
+
+                EditorUtility.SetDirty(anchor);
+                EditorSceneManager.MarkSceneDirty(targetObject.scene);
+                firstAnchor ??= anchor;
+            }
+
+            Undo.CollapseUndoOperations(undoGroup);
+            MarkSceneSetupDirty();
+
+            if (firstAnchor)
+                _selectedSceneSetupObject = firstAnchor;
         }
 
         private static string GetSurfaceTagSummary(PlacementSurfaceDescriptor descriptor)
