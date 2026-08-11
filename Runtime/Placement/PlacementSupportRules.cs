@@ -163,12 +163,17 @@ namespace Genix.Placement
         {
             preferredForward = default;
 
-            if (!descriptor ||
-                !descriptor.UsePreferredForward ||
-                seed.PlacementType is PlacementType.Wall or PlacementType.InsideSpace)
-            {
+            if (seed.PlacementType is PlacementType.Wall or PlacementType.InsideSpace)
                 return false;
-            }
+
+            Transform supportTransform = descriptor
+                ? descriptor.transform
+                : seed.SurfaceCollider
+                    ? seed.SurfaceCollider.transform
+                    : null;
+
+            if (!supportTransform)
+                return false;
 
             Vector3 normal = seed.SurfaceNormal.sqrMagnitude > 0.001f
                 ? seed.SurfaceNormal.normalized
