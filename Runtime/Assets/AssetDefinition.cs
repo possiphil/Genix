@@ -93,6 +93,21 @@ namespace Genix.Assets
             tag && tag.Category && tag.Category.SupportsAssets;
     }
 
+    /// <summary>Controls how many dependent assets may or must be assigned to each matching anchor.</summary>
+    public enum AssetRelativeCardinalityMode
+    {
+        /// <summary>Does not constrain the number of dependents per anchor.</summary>
+        Unlimited,
+        /// <summary>Allows up to the configured number of dependents per anchor.</summary>
+        AtMost,
+        /// <summary>Requires at least the configured number of dependents per anchor.</summary>
+        AtLeast,
+        /// <summary>Requires exactly the configured number of dependents per anchor.</summary>
+        Exactly,
+        /// <summary>Requires at least the lower and allows at most the upper dependent count per anchor.</summary>
+        Between
+    }
+
     /// <summary>Controls how a wall asset chooses its vertical position within the target area.</summary>
     public enum WallVerticalPlacementMode
     {
