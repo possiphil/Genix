@@ -236,6 +236,54 @@ namespace Genix.Placement
             return best < float.PositiveInfinity;
         }
 
+        internal static bool TryValidate(
+            GenerationContext context,
+            AssetDefinition asset,
+            Vector3 position,
+            out RejectionReason rejectionReason,
+            out string relatedObjectName)
+        {
+            rejectionReason = RejectionReason.None;
+            relatedObjectName = string.Empty;
+            PathPlacementRule rule = asset ? asset.PathPlacement : null;
+            if (rule?.IsConfigured != true)
+                return true;
+
+            if (!TryFindNearest(context, rule, position, out PathPlacementFrame frame))
+            {
+                relatedObjectName = rule.PathTag ? rule.PathTag.DisplayName : "Path";
+                rejectionReason = RejectionReason.MissingPathReference;
+                return false;
+            }
+
+            float distance = frame.HorizontalDistanceTo(position);
+            if (distance < rule.MinimumDistance || distance > rule.MaximumDistance)
+            {
+                relatedObjectName = rule.PathTag ? rule.PathTag.DisplayName : "Path";
+                rejectionReason = RejectionReason.OutsidePathDistance;
+                return false;
+            }
+
+            if (frame.IsInsideEndpointMargin(rule.EndpointMargin))
+            {
+                relatedObjectName = rule.PathTag ? rule.PathTag.DisplayName : "Path";
+                rejectionReason = RejectionReason.TooCloseToPathEndpoint;
+                return false;
+            }
+
+            float signedSide = frame.SignedSide(position);
+            const float sideTolerance = 0.01f;
+            if (rule.Side == PathPlacementSide.Left && signedSide > -sideTolerance ||
+                rule.Side == PathPlacementSide.Right && signedSide < sideTolerance)
+            {
+                relatedObjectName = rule.PathTag ? rule.PathTag.DisplayName : "Path";
+                rejectionReason = RejectionReason.WrongPathSide;
+                return false;
+            }
+
+            return true;
+        }
+
         internal static IReadOnlyList<RelativeAnchor> CollectStationAnchors(
             GenerationContext context,
             AssetDefinition asset,
