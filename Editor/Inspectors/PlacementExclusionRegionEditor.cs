@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Genix.Core;
 using Genix.Placement;
 using UnityEditor;
@@ -14,6 +17,8 @@ namespace Genix.Editor.Inspectors
         private SerializedProperty _size;
         private SerializedProperty _radius;
         private SerializedProperty _affectedTargets;
+        private SerializedProperty _exemptAssetTags;
+        private SerializedProperty _alwaysShowRegion;
 
         private void OnEnable()
         {
@@ -29,21 +34,16 @@ namespace Genix.Editor.Inspectors
         {
             serializedObject.Update();
 
-            EditorGUILayout.HelpBox(
-                "Reserves placement space without creating a Collider, Trigger, or any gameplay physics behavior. Overlapping regions combine automatically.",
-                MessageType.Info);
-
             EditorGUILayout.PropertyField(_shape, new GUIContent(
                 "Shape",
-                "Box is suited to paths and door clearances. Sphere is suited to radial safety or interaction zones."));
-            EditorGUILayout.PropertyField(_center, new GUIContent(
-                "Center",
-                "Local offset from this object's transform. Transform scale is intentionally ignored."));
-
+                "Reserves placement space without creating a Collider, Trigger, or gameplay physics behavior. Overlapping regions combine automatically. Box is suited to paths and door clearances; Sphere is suited to radial safety or interaction zones."));
             ExclusionRegionShape shape = (ExclusionRegionShape)_shape.enumValueIndex;
 
             if (shape == ExclusionRegionShape.Box)
             {
+                EditorGUILayout.PropertyField(_center, new GUIContent(
+                    "Center",
+                    "Local offset from this object's transform. Transform scale is intentionally ignored."));
                 EditorGUI.BeginChangeCheck();
                 Vector3 size = EditorGUILayout.Vector3Field(new GUIContent(
                     "Size",
@@ -58,8 +58,11 @@ namespace Genix.Editor.Inspectors
                         Mathf.Max(0.01f, size.z));
                 }
             }
-            else
+            else if (shape == ExclusionRegionShape.Sphere)
             {
+                EditorGUILayout.PropertyField(_center, new GUIContent(
+                    "Center",
+                    "Local offset from this object's transform. Transform scale is intentionally ignored."));
                 EditorGUI.BeginChangeCheck();
                 float radius = EditorGUILayout.FloatField(new GUIContent(
                     "Radius",
@@ -84,6 +87,43 @@ namespace Genix.Editor.Inspectors
             serializedObject.ApplyModifiedProperties();
         }
 
+
+        private void DrawAffectedTargets()
+        {
+            PlacementTarget targets = PlacementTargetSelectionField.Normalize(
+                (PlacementTarget)_affectedTargets.intValue);
+            _affectedTargets.intValue = (int)targets;
+
+            Rect controlRect = EditorGUILayout.GetControlRect();
+            Rect dropdownRect = EditorGUI.PrefixLabel(
+                controlRect,
+                new GUIContent(
+                    "Affected Targets",
+                    "Only candidates of these placement target types are rejected by this region."));
+
+            if (!EditorGUI.DropdownButton(
+                    dropdownRect,
+                    new GUIContent(PlacementTargetSelectionField.GetLabel(targets, "None")),
+                    FocusType.Keyboard))
+            {
+                return;
+            }
+
+            PlacementTargetSelectionField.Show(
+                dropdownRect,
+                targets,
+                SetAffectedTargets,
+                "Clear every affected target. The exclusion region then has no effect.",
+                "Reject Floor, Wall, Ceiling, and Inside Space candidates.");
+        }
+
+        private void SetAffectedTargets(PlacementTarget targets)
+        {
+            serializedObject.Update();
+            _affectedTargets.intValue = (int)PlacementTargetSelectionField.Normalize(targets);
+            serializedObject.ApplyModifiedProperties();
+            Repaint();
+        }
         [MenuItem("GameObject/Genix/Exclusion Region", false, 30)]
         private static void CreateExclusionRegion(MenuCommand command)
         {
