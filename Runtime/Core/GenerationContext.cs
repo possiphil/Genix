@@ -55,6 +55,9 @@ namespace Genix.Core
         internal IReadOnlyList<PathPlacementSource> PathPlacementSources { get; }
         internal object RequiredAssetRelationAnchorIdentity { get; set; }
         private readonly Dictionary<AssetDefinition, IReadOnlyList<RelativeAnchor>> _pathStationAnchors = new();
+        private AssetRelationAnchorIndex _assetRelationAnchors;
+        internal AssetRelationAnchorIndex AssetRelationAnchors =>
+            _assetRelationAnchors ??= RelativeAnchorProvider.CollectAssetSceneAnchors(this);
         private WallProximityIndex _wallProximity;
         internal WallProximityIndex WallProximity => _wallProximity ??= WallProximityIndex.Create(Area);
 

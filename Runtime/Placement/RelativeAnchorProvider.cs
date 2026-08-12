@@ -193,6 +193,81 @@ namespace Genix.Placement
             return nearestDistance < float.PositiveInfinity;
         }
 
+        internal static bool TryFindAssetAnchor(
+            GenerationContext context,
+            AssetDefinition asset,
+            Vector3 position,
+            PlacementSurfaceDescriptor supportSurface,
+            out RelativeAnchor nearestAnchor)
+        {
+            Bounds dependentBounds = new(position, AssetAttemptPlanner.Dimensions(asset));
+            return TryFindAssetAnchor(
+                context,
+                asset,
+                position,
+                dependentBounds,
+                supportSurface,
+                out nearestAnchor);
+        }
+
+        internal static bool TryFindAssetAnchor(
+            GenerationContext context,
+            AssetDefinition asset,
+            Vector3 position,
+            Bounds dependentBounds,
+            PlacementSurfaceDescriptor supportSurface,
+            out RelativeAnchor nearestAnchor)
+        {
+            nearestAnchor = default;
+            AssetRelativePlacementRule rule = asset ? asset.AssetRelativePlacement : null;
+
+            if (context == null || rule?.IsConfigured != true)
+                return false;
+
+            float nearestDistance = float.PositiveInfinity;
+            float nearestCenterDistance = float.PositiveInfinity;
+
+            foreach (RelativeAnchor anchor in EnumerateAssetAnchors(context, asset, rule, position))
+            {
+                if (!MatchesRequiredAnchor(context, anchor))
+                    continue;
+
+                if (!anchor.Matches(rule))
+                    continue;
+
+                if (rule.RequireSameSupportSurface &&
+                    (!supportSurface || anchor.SupportSurface != supportSurface))
+                {
+                    continue;
+                }
+
+                float distance = DistanceBetweenBounds(dependentBounds, anchor.Bounds);
+
+                if (distance < rule.MinimumDistance ||
+                    distance > rule.MaximumDistance ||
+                    !MatchesSide(position, anchor, rule))
+                {
+                    continue;
+                }
+
+                float centerDistance = (position - anchor.Position).sqrMagnitude;
+                if (!IsBetterAnchor(
+                        distance,
+                        centerDistance,
+                        nearestDistance,
+                        nearestCenterDistance))
+                {
+                    continue;
+                }
+
+                nearestDistance = distance;
+                nearestCenterDistance = centerDistance;
+                nearestAnchor = anchor;
+            }
+
+            return nearestDistance < float.PositiveInfinity;
+        }
+
         internal static IReadOnlyList<RelativeAnchor> CollectSceneAnchors(GenerationContext context)
         {
             if (context?.RelativePlacement == null || !context.RelativePlacement.UsesSceneObjects)
@@ -231,6 +306,42 @@ namespace Genix.Placement
                 .ToList();
         }
 
+        internal static AssetRelationAnchorIndex CollectAssetSceneAnchors(GenerationContext context)
+        {
+            AssetRelationAnchorIndex index = new();
+
+            if (context == null)
+                return index;
+
+            foreach (AssetRelationAnchor descriptor in Object.FindObjectsByType<AssetRelationAnchor>())
+            {
+                if (!descriptor ||
+                    !descriptor.isActiveAndEnabled ||
+                    HasDontSaveHideFlags(descriptor.transform) ||
+                    context.GeneratedParent && descriptor.transform.IsChildOf(context.GeneratedParent))
+                {
+                    continue;
+                }
+
+                if (!descriptor.TryGetBounds(out Bounds bounds))
+                    continue;
+
+                index.Add(new RelativeAnchor(
+                    bounds.center,
+                    bounds,
+                    descriptor.name,
+                    descriptor.Forward,
+                    descriptor.Right,
+                    descriptor.RepresentedAsset,
+                    descriptor.AssetTags,
+                    descriptor.SupportSurface,
+                    descriptor,
+                    AssetRelativeAnchorSource.SceneAnchors));
+            }
+
+            return index;
+        }
+
         private static IEnumerable<RelativeAnchor> EnumerateAnchors(GenerationContext context)
         {
             if (context.RelativePlacement.UsesGeneratedObjects)
@@ -258,7 +369,13 @@ namespace Genix.Placement
                 yield return new RelativeAnchor(
                     plannedObject.Bounds.Center,
                     plannedObject.Bounds.ToAxisAlignedBounds(),
-                    plannedObject.ObjectName);
+                    plannedObject.ObjectName,
+                    plannedObject.Candidate.Rotation * Vector3.forward,
+                    plannedObject.Candidate.Rotation * Vector3.right,
+                    plannedObject.Asset,
+                    supportSurface: PlacementSupportRules.GetDescriptor(plannedObject.Candidate.SurfaceCollider),
+                    identity: GetPlannedIdentity(plannedObject),
+                    source: AssetRelativeAnchorSource.GeneratedObjects);
 
             if (!context.GeneratedParent)
                 yield break;
@@ -298,13 +415,263 @@ namespace Genix.Placement
             if (bounds.size == Vector3.zero)
                 bounds = new Bounds(transform ? transform.position : Vector3.zero, Vector3.zero);
 
-            return new RelativeAnchor(bounds.center, bounds, transform ? transform.name : string.Empty);
+            GeneratedObjectMetadata metadata = transform
+                ? transform.GetComponent<GeneratedObjectMetadata>()
+                : null;
+            AssetDefinition asset = metadata ? metadata.AssetDefinition : null;
+            Quaternion rotation = GetPlacementRotation(transform, asset);
+
+            return new RelativeAnchor(
+                bounds.center,
+                bounds,
+                transform ? transform.name : string.Empty,
+                rotation * Vector3.forward,
+                rotation * Vector3.right,
+                asset,
+                identity: transform,
+                source: metadata
+                    ? AssetRelativeAnchorSource.GeneratedObjects
+                    : AssetRelativeAnchorSource.Any);
+        }
+
+        private static IEnumerable<RelativeAnchor> EnumerateAssetAnchors(
+            GenerationContext context,
+            AssetDefinition asset,
+            AssetRelativePlacementRule rule,
+            Vector3 position)
+        {
+            Bounds pointBounds = new(position, Vector3.zero);
+            Bounds queryBounds = pointBounds;
+            queryBounds.Expand(rule.MaximumDistance * 2f);
+
+            if (rule.Source is AssetRelativeAnchorSource.Any or AssetRelativeAnchorSource.GeneratedObjects)
+            {
+                foreach (PlannedObject plannedObject in context.Plan.QuerySpatialSpacing(
+                             pointBounds,
+                             rule.MaximumDistance))
+                {
+                    yield return new RelativeAnchor(
+                        plannedObject.Bounds.Center,
+                        plannedObject.Bounds.ToAxisAlignedBounds(),
+                        plannedObject.ObjectName,
+                        plannedObject.Candidate.Rotation * Vector3.forward,
+                        plannedObject.Candidate.Rotation * Vector3.right,
+                        plannedObject.Asset,
+                        supportSurface: PlacementSupportRules.GetDescriptor(
+                            plannedObject.Candidate.SurfaceCollider),
+                        identity: GetPlannedIdentity(plannedObject),
+                        source: AssetRelativeAnchorSource.GeneratedObjects);
+                }
+
+                SceneObjectIndex generated = context.GeneratedSceneObjects;
+                if (generated != null)
+                {
+                    foreach (SceneObjectIndex.Entry entry in generated.Query(queryBounds))
+                    {
+                        if (!entry.AssetDefinition)
+                            continue;
+
+                        Quaternion rotation = GetPlacementRotation(entry.Root, entry.AssetDefinition);
+
+                        yield return new RelativeAnchor(
+                            entry.Bounds.center,
+                            entry.Bounds,
+                            entry.ObjectName,
+                            rotation * Vector3.forward,
+                            rotation * Vector3.right,
+                            entry.AssetDefinition,
+                            supportSurface: entry.SupportSurface,
+                            identity: entry.Root ? entry.Root : entry.ObjectName,
+                            source: AssetRelativeAnchorSource.GeneratedObjects);
+                    }
+                }
+            }
+
+            if (rule.Source is AssetRelativeAnchorSource.Any or AssetRelativeAnchorSource.SceneAnchors)
+            {
+                foreach (RelativeAnchor anchor in context.AssetRelationAnchors.Query(queryBounds))
+                    yield return anchor;
+
+                if (rule.UsesPathStations)
+                {
+                    foreach (RelativeAnchor anchor in context.GetPathStationAnchors(asset))
+                    {
+                        if (anchor.Bounds.Intersects(queryBounds))
+                            yield return anchor;
+                    }
+                }
+            }
+        }
+
+        internal static RelativeAnchor CreatePlannedAnchor(PlannedObject plannedObject) => new(
+            plannedObject.Bounds.Center,
+            plannedObject.Bounds.ToAxisAlignedBounds(),
+            plannedObject.ObjectName,
+            plannedObject.Candidate.Rotation * Vector3.forward,
+            plannedObject.Candidate.Rotation * Vector3.right,
+            plannedObject.Asset,
+            supportSurface: PlacementSupportRules.GetDescriptor(plannedObject.Candidate.SurfaceCollider),
+            identity: GetPlannedIdentity(plannedObject),
+            source: AssetRelativeAnchorSource.GeneratedObjects);
+
+        private static Quaternion GetPlacementRotation(Transform root, AssetDefinition asset)
+        {
+            if (!root)
+                return Quaternion.identity;
+
+            return asset
+                ? asset.RemovePrefabRotationOffset(root.rotation)
+                : root.rotation;
+        }
+
+        private static bool HasMatchingAssetAnchor(
+            GenerationContext context,
+            AssetDefinition asset,
+            AssetRelativePlacementRule rule)
+        {
+            if (rule.Source is AssetRelativeAnchorSource.Any or AssetRelativeAnchorSource.GeneratedObjects)
+            {
+                bool hasPlanned = rule.TargetScope switch
+                {
+                    AssetRelativeTargetScope.Asset => context.Plan.GetAssetCount(rule.TargetAsset) > 0,
+                    AssetRelativeTargetScope.AssetTag => context.Plan.GetAssetTagCount(rule.TargetTag) > 0,
+                    _ => false
+                };
+                bool hasGenerated = rule.TargetScope switch
+                {
+                    AssetRelativeTargetScope.Asset => context.GeneratedSceneObjects.ContainsAsset(rule.TargetAsset),
+                    AssetRelativeTargetScope.AssetTag => context.GeneratedSceneObjects.ContainsAssetTag(rule.TargetTag),
+                    _ => false
+                };
+
+                if (hasPlanned || hasGenerated)
+                    return true;
+            }
+
+            return (rule.Source is AssetRelativeAnchorSource.Any or AssetRelativeAnchorSource.SceneAnchors) &&
+                   (context.AssetRelationAnchors.HasMatch(rule) ||
+                    rule.UsesPathStations && asset &&
+                    context.GetPathStationAnchors(asset).Count > 0);
+        }
+
+        private static bool Contains(RelativeAnchor anchor, OrientedBounds candidateBounds)
+        {
+            if (anchor.Identity is AssetRelationAnchor sceneAnchor)
+                return sceneAnchor.Contains(candidateBounds);
+
+            Vector3 extents = candidateBounds.Extents;
+            Quaternion rotation = candidateBounds.Rotation;
+            for (int x = -1; x <= 1; x += 2)
+            for (int y = -1; y <= 1; y += 2)
+            for (int z = -1; z <= 1; z += 2)
+            {
+                Vector3 corner = candidateBounds.Center + rotation * Vector3.Scale(
+                    extents,
+                    new Vector3(x, y, z));
+                if (!anchor.Bounds.Contains(corner))
+                    return false;
+            }
+
+            return true;
+        }
+
+        internal static bool MatchesSide(
+            Vector3 position,
+            RelativeAnchor anchor,
+            AssetRelativePlacementRule rule)
+        {
+            if (rule.Side == AssetRelativeSide.Any)
+                return true;
+
+            Vector3 direction = position - anchor.Position;
+            Vector3 forward = Vector3.ProjectOnPlane(anchor.Forward, Vector3.up).normalized;
+            Vector3 right = Vector3.ProjectOnPlane(anchor.Right, Vector3.up).normalized;
+
+            if (forward.sqrMagnitude <= 0.001f)
+                forward = Vector3.forward;
+            if (right.sqrMagnitude <= 0.001f)
+                right = Vector3.right;
+
+            float forwardDistance = Vector3.Dot(direction, forward);
+            float rightDistance = Vector3.Dot(direction, right);
+            float verticalDistance = direction.y;
+            float horizontalMagnitude = Mathf.Max(
+                Mathf.Abs(forwardDistance),
+                Mathf.Abs(rightDistance));
+
+            AssetRelativeSide candidateSide;
+            if (rule.UsesVerticalSides && Mathf.Abs(verticalDistance) >= horizontalMagnitude)
+            {
+                if (Mathf.Abs(verticalDistance) <= 0.0001f)
+                    return false;
+
+                candidateSide = verticalDistance >= 0f
+                    ? AssetRelativeSide.Above
+                    : AssetRelativeSide.Below;
+            }
+            else
+            {
+                if (horizontalMagnitude <= 0.0001f)
+                    return false;
+
+                candidateSide = Mathf.Abs(forwardDistance) >= Mathf.Abs(rightDistance)
+                    ? forwardDistance >= 0f
+                        ? AssetRelativeSide.Front
+                        : AssetRelativeSide.Back
+                    : rightDistance >= 0f
+                        ? AssetRelativeSide.Right
+                        : AssetRelativeSide.Left;
+            }
+
+            return rule.AllowsSide(candidateSide);
+        }
+
+        private static bool IsSameAnchor(RelativeAnchor first, RelativeAnchor second)
+        {
+            if (first.Identity != null || second.Identity != null)
+                return Equals(first.Identity, second.Identity);
+
+            return first.Name == second.Name &&
+                   (first.Position - second.Position).sqrMagnitude <= 0.000001f;
+        }
+
+        private static string GetPlannedIdentity(PlannedObject plannedObject) =>
+            $"planned:{plannedObject.ObjectName}";
+
+        private static bool IsBetterAnchor(
+            float distance,
+            float centerDistance,
+            float bestDistance,
+            float bestCenterDistance)
+        {
+            if (distance < bestDistance - AnchorDistanceTieTolerance)
+                return true;
+
+            return Mathf.Abs(distance - bestDistance) <= AnchorDistanceTieTolerance &&
+                   centerDistance < bestCenterDistance;
+        }
+
+        private static bool MatchesRequiredAnchor(
+            GenerationContext context,
+            RelativeAnchor anchor,
+            object candidateAnchorIdentity = null)
+        {
+            object requiredIdentity = context.RequiredAssetRelationAnchorIdentity ?? candidateAnchorIdentity;
+            return requiredIdentity == null || Equals(requiredIdentity, anchor.Identity);
         }
 
         private static float DistanceToAnchor(Vector3 position, RelativeAnchor anchor)
         {
             Vector3 closestPoint = anchor.Bounds.ClosestPoint(position);
             return Vector3.Distance(position, closestPoint);
+        }
+
+        private static float DistanceBetweenBounds(Bounds first, Bounds second)
+        {
+            float x = Mathf.Max(0f, Mathf.Max(first.min.x - second.max.x, second.min.x - first.max.x));
+            float y = Mathf.Max(0f, Mathf.Max(first.min.y - second.max.y, second.min.y - first.max.y));
+            float z = Mathf.Max(0f, Mathf.Max(first.min.z - second.max.z, second.min.z - first.max.z));
+            return Mathf.Sqrt(x * x + y * y + z * z);
         }
 
         private static bool HasDontSaveHideFlags(Transform transform)
