@@ -61,6 +61,9 @@ namespace Genix.Editor.Inspectors
                 }
             }
 
+            DrawSurfaceTags();
+            DrawAcceptedAssets();
+
             EditorGUILayout.Space(6f);
             EditorGUILayout.LabelField("Capacity", EditorStyles.boldLabel);
             EditorGUILayout.PropertyField(_limitCapacity, new GUIContent(
@@ -94,6 +97,125 @@ namespace Genix.Editor.Inspectors
             serializedObject.ApplyModifiedProperties();
         }
 
+        private void DrawAcceptedAssets()
+        {
+            EditorGUILayout.Space(6f);
+            EditorGUILayout.LabelField(new GUIContent(
+                    "Accepted Assets",
+                    "Allowed defaults to Any. Forbidden defaults to None and takes precedence. These rules are configured on the surface, while an asset's Support Tags describe the surfaces that asset can use."),
+                EditorStyles.boldLabel);
+
+            DrawAssetTagRule(
+                _allowedAssetTags,
+                "Allowed Tags",
+                "At least one selected tag must belong to the asset. Leave empty to accept any asset.");
+            DrawAssetTagRule(
+                _forbiddenAssetTags,
+                "Forbidden Tags",
+                "Any selected tag rejects the asset, even when it is also allowed.");
+
+            List<SemanticTag> conflicts = GetSerializedTags(_allowedAssetTags)
+                .Intersect(GetSerializedTags(_forbiddenAssetTags))
+                .ToList();
+
+            if (conflicts.Count > 0)
+            {
+                EditorGUILayout.HelpBox(
+                    $"Allowed and Forbidden contain: {string.Join(", ", conflicts.Select(tag => tag.DisplayName))}. Forbidden takes precedence.",
+                    MessageType.Warning);
+            }
+        }
+
+        private void DrawAssetTagRule(SerializedProperty property, string label, string tooltip)
+        {
+            IReadOnlyList<SemanticTag> selectedTags = GetSerializedTags(property);
+            string summary = selectedTags.Count switch
+            {
+                0 => property == _allowedAssetTags ? "Any" : "None",
+                <= 2 => string.Join(", ", selectedTags.Select(tag => tag.DisplayName)),
+                _ => $"{selectedTags[0].DisplayName}, {selectedTags[1].DisplayName} +{selectedTags.Count - 2}"
+            };
+
+            Rect row = EditorGUILayout.GetControlRect();
+            Rect button = EditorGUI.PrefixLabel(row, new GUIContent(label, tooltip));
+
+            if (GUI.Button(button, new GUIContent(summary, tooltip), EditorStyles.popup))
+                ShowSurfaceAssetTagMenu(property.propertyPath, selectedTags);
+        }
+
+        private void ShowSurfaceAssetTagMenu(string propertyPath, IReadOnlyList<SemanticTag> selectedTags)
+        {
+            GenericMenu menu = new();
+            menu.AddItem(
+                new GUIContent("Clear"),
+                selectedTags.Count == 0,
+                () => SetSurfaceAssetTags(propertyPath, Array.Empty<SemanticTag>()));
+            menu.AddSeparator(string.Empty);
+            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
+            List<SemanticTag> tags = catalog.Tags
+                .Where(tag => tag && tag.Category && tag.Category.SupportsAssets)
+                .OrderBy(tag => tag.Category.DisplayName)
+                .ThenBy(tag => tag.DisplayName)
+                .ToList();
+
+            foreach (SemanticTag tag in tags)
+            {
+                SemanticTag capturedTag = tag;
+                bool selected = selectedTags.Contains(tag);
+                menu.AddItem(
+                    new GUIContent($"{tag.Category.DisplayName}/{tag.DisplayName}"),
+                    selected,
+                    () => ToggleSurfaceAssetTag(propertyPath, capturedTag));
+            }
+
+            if (tags.Count == 0)
+                menu.AddDisabledItem(new GUIContent("No asset-compatible tags available"));
+
+            menu.ShowAsContext();
+        }
+
+        private void ToggleSurfaceAssetTag(string propertyPath, SemanticTag tag)
+        {
+            serializedObject.Update();
+            SerializedProperty property = serializedObject.FindProperty(propertyPath);
+            List<SemanticTag> tags = GetSerializedTags(property).ToList();
+
+            if (!tags.Remove(tag))
+                tags.Add(tag);
+
+            SetSurfaceAssetTags(propertyPath, tags);
+        }
+
+        private void SetSurfaceAssetTags(string propertyPath, IEnumerable<SemanticTag> tags)
+        {
+            serializedObject.Update();
+            SerializedProperty property = serializedObject.FindProperty(propertyPath);
+            property.ClearArray();
+            int index = 0;
+
+            foreach (SemanticTag tag in tags.Where(tag => tag && tag.Category && tag.Category.SupportsAssets).Distinct())
+            {
+                property.InsertArrayElementAtIndex(index);
+                property.GetArrayElementAtIndex(index).objectReferenceValue = tag;
+                index++;
+            }
+
+            serializedObject.ApplyModifiedProperties();
+            EditorUtility.SetDirty(target);
+        }
+
+        private static IReadOnlyList<SemanticTag> GetSerializedTags(SerializedProperty property)
+        {
+            List<SemanticTag> tags = new();
+
+            for (int i = 0; i < property.arraySize; i++)
+            {
+                if (property.GetArrayElementAtIndex(i).objectReferenceValue is SemanticTag tag && tag)
+                    tags.Add(tag);
+            }
+
+            return tags;
+        }
 
         private void DrawAssetCapacityRules()
         {
@@ -242,6 +364,7 @@ namespace Genix.Editor.Inspectors
             serializedObject.ApplyModifiedProperties();
             EditorUtility.SetDirty(target);
         }
+
         private void DrawSurfaceTags()
         {
             using (new EditorGUILayout.HorizontalScope())
