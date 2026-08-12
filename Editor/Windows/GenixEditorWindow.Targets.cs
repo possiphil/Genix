@@ -60,7 +60,7 @@ namespace Genix.Editor.Windows
 
         private static PlacementTarget NormalizePlacementTargets(PlacementTarget placementTargets)
         {
-            return placementTargets & PlacementTarget.All;
+            return PlacementTargetSelectionField.Normalize(placementTargets);
         }
 
         private void DrawTargetDistributionSection()
@@ -220,12 +220,12 @@ namespace Genix.Editor.Windows
             if (!EditorGUI.DropdownButton(dropdownRect, new GUIContent(GetPlacementTargetLabel(_placementTargets)), FocusType.Keyboard))
                 return;
 
-            PopupWindow.Show(
+            PlacementTargetSelectionField.Show(
                 dropdownRect,
-                new PlacementTargetPopup(
-                    _placementTargets,
-                    dropdownRect.width,
-                    SetPlacementTargets));
+                _placementTargets,
+                SetPlacementTargets,
+                "Disable every placement target. Generation remains unavailable until at least one target is selected.",
+                "Allow Floor, Wall, Ceiling, and Inside Space assets in the same run.");
         }
 
         private void SetPlacementTargets(PlacementTarget targets)
@@ -236,117 +236,7 @@ namespace Genix.Editor.Windows
 
         private static string GetPlacementTargetLabel(PlacementTarget targets)
         {
-            targets = NormalizePlacementTargets(targets);
-
-            if (targets == PlacementTarget.All)
-                return "Any";
-
-            if (targets == PlacementTarget.None)
-                return "Select Target";
-
-            List<string> labels = new();
-
-            if ((targets & PlacementTarget.Floor) != 0)
-                labels.Add("Floor");
-
-            if ((targets & PlacementTarget.Wall) != 0)
-                labels.Add("Wall");
-
-            if ((targets & PlacementTarget.Ceiling) != 0)
-                labels.Add("Ceiling");
-
-            if ((targets & PlacementTarget.InsideSpace) != 0)
-                labels.Add("Inside Space");
-
-            return string.Join(", ", labels);
-        }
-
-        private sealed class PlacementTargetPopup : PopupWindowContent
-        {
-            private const float RowHeight = 20f;
-            private const float VerticalPadding = 4f;
-
-            private readonly float _width;
-            private readonly Action<PlacementTarget> _onChanged;
-
-            private PlacementTarget _targets;
-
-            public PlacementTargetPopup(
-                PlacementTarget targets,
-                float width,
-                Action<PlacementTarget> onChanged)
-            {
-                _targets = NormalizePlacementTargets(targets);
-                _width = width;
-                _onChanged = onChanged;
-            }
-
-            public override Vector2 GetWindowSize()
-            {
-                return new Vector2(_width, VerticalPadding * 2f + RowHeight * 6f);
-            }
-
-            public override void OnGUI(Rect rect)
-            {
-                GUILayout.Space(VerticalPadding);
-
-                DrawRow(new GUIContent("None", "Disable every placement target. Generation remains unavailable until at least one target is selected."), _targets == PlacementTarget.None, SelectNone);
-                DrawRow(new GUIContent("Any", "Allow Floor, Wall, Ceiling, and Inside Space assets in the same run."), _targets == PlacementTarget.All, SelectAny);
-                DrawTargetRow(new GUIContent("Floor", "Place floor-compatible assets on upward-facing matching surfaces."), PlacementTarget.Floor);
-                DrawTargetRow(new GUIContent("Wall", "Place wall-compatible assets on near-vertical matching surfaces."), PlacementTarget.Wall);
-                DrawTargetRow(new GUIContent("Ceiling", "Place ceiling-compatible assets on downward-facing matching surfaces."), PlacementTarget.Ceiling);
-                DrawTargetRow(new GUIContent("Inside Space", "Place volume-compatible assets at valid positions inside the target volume."), PlacementTarget.InsideSpace);
-            }
-
-            private void DrawTargetRow(GUIContent label, PlacementTarget target)
-            {
-                DrawRow(label, (_targets & target) != 0, () => ToggleTarget(target));
-            }
-
-            private void SelectAny()
-            {
-                SetTargets(PlacementTarget.All);
-            }
-
-            private void SelectNone()
-            {
-                SetTargets(PlacementTarget.None);
-            }
-
-            private void ToggleTarget(PlacementTarget target)
-            {
-                PlacementTarget updatedTargets = (_targets & target) != 0
-                    ? _targets & ~target
-                    : _targets | target;
-
-                SetTargets(updatedTargets);
-            }
-
-            private void SetTargets(PlacementTarget targets)
-            {
-                _targets = NormalizePlacementTargets(targets);
-                _onChanged?.Invoke(_targets);
-                editorWindow.Repaint();
-            }
-
-            private static void DrawRow(GUIContent label, bool selected, Action onClick)
-            {
-                Rect rowRect = EditorGUILayout.GetControlRect(false, RowHeight);
-
-                if (rowRect.Contains(Event.current.mousePosition))
-                    EditorGUI.DrawRect(rowRect, new Color(1f, 1f, 1f, 0.08f));
-
-                if (GUI.Button(rowRect, GUIContent.none, GUIStyle.none))
-                    onClick?.Invoke();
-
-                Rect checkRect = new(rowRect.x + 6f, rowRect.y, 18f, rowRect.height);
-                Rect labelRect = new(rowRect.x + 26f, rowRect.y, rowRect.width - 32f, rowRect.height);
-
-                if (selected)
-                    GUI.Label(checkRect, "✓");
-
-                GUI.Label(labelRect, label);
-            }
+            return PlacementTargetSelectionField.GetLabel(targets, "Select Target");
         }
 
     }
