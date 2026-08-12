@@ -1,8 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
 using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Genix.Editor.Common;
+using Genix.Editor.SceneConfiguration;
+using Genix.Editor.Windows;
 using Genix.Semantics;
 using UnityEditor;
 using UnityEngine;
@@ -15,7 +18,8 @@ namespace Genix.Editor.Inspectors
     {
         private SerializedProperty _surfaceTags;
         private SerializedProperty _noneTagCategories;
-        private SerializedProperty _usePreferredForward;
+        private SerializedProperty _allowedAssetTags;
+        private SerializedProperty _forbiddenAssetTags;
         private SerializedProperty _limitCapacity;
         private SerializedProperty _maxCapacity;
         private SerializedProperty _assetCapacityRules;
@@ -24,9 +28,11 @@ namespace Genix.Editor.Inspectors
         {
             _surfaceTags = serializedObject.FindProperty("surfaceTags");
             _noneTagCategories = serializedObject.FindProperty("noneTagCategories");
-            _usePreferredForward = serializedObject.FindProperty("usePreferredForward");
+            _allowedAssetTags = serializedObject.FindProperty("allowedAssetTags");
+            _forbiddenAssetTags = serializedObject.FindProperty("forbiddenAssetTags");
             _limitCapacity = serializedObject.FindProperty("limitCapacity");
             _maxCapacity = serializedObject.FindProperty("maxCapacity");
+            _assetCapacityRules = serializedObject.FindProperty("assetCapacityRules");
         }
 
         /// <summary>Draws the custom descriptor inspector.</summary>
@@ -35,10 +41,6 @@ namespace Genix.Editor.Inspectors
             serializedObject.Update();
             PlacementSurfaceDescriptor descriptor = (PlacementSurfaceDescriptor)target;
 
-            EditorGUILayout.HelpBox(
-                "Assign this component to a surface collider or one of its parents. Descendant colliders share these semantic and capacity rules.",
-                MessageType.Info);
-
             if (!descriptor.GetComponentInChildren<Collider>())
             {
                 EditorGUILayout.HelpBox(
@@ -46,19 +48,17 @@ namespace Genix.Editor.Inspectors
                     MessageType.Warning);
             }
 
-            DrawSurfaceTags();
-
-            EditorGUILayout.Space(6f);
-            EditorGUILayout.LabelField("Facing", EditorStyles.boldLabel);
-            EditorGUILayout.PropertyField(_usePreferredForward, new GUIContent(
-                "Use Preferred Forward",
-                "Allows assets using Match Support Forward to align with this object's blue local Z axis."));
-
-            if (_usePreferredForward.boolValue)
+            using (new EditorGUI.DisabledScope(
+                       !SupportSurfaceRegionAuthoring.CanCreate(descriptor.gameObject)))
             {
-                EditorGUILayout.HelpBox(
-                    "Rotate this object so its blue local Z axis points toward the desired front. The direction is projected onto the sampled surface.",
-                    MessageType.None);
+                if (GUILayout.Button(new GUIContent(
+                        "Add Support Surface Region",
+                        "Create a thin child BoxCollider for an explicit horizontal support level, such as an internal shelf board. Move and resize the selected child to match the usable surface, then duplicate it for additional levels.")))
+                {
+                    SupportSurfaceRegionAuthoring.Create(
+                        descriptor.gameObject,
+                        GenixEditorWindow.GetConfiguredSurfaceLayerMask());
+                }
             }
 
             EditorGUILayout.Space(6f);
@@ -88,6 +88,8 @@ namespace Genix.Editor.Inspectors
                         MessageType.Warning);
                 }
             }
+
+            DrawAssetCapacityRules();
 
             serializedObject.ApplyModifiedProperties();
         }
@@ -244,7 +246,10 @@ namespace Genix.Editor.Inspectors
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("Surface Tags", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField(new GUIContent(
+                        "Surface Tags",
+                        "Assign this descriptor to a surface collider or one of its parents. Descendant colliders share these semantic and capacity rules."),
+                    EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
 
                 using (new EditorGUI.DisabledScope(
@@ -271,7 +276,7 @@ namespace Genix.Editor.Inspectors
             {
                 EditorGUILayout.HelpBox(
                     "Create a tag category with Usage set to Surface or Asset and Surface before assigning surface tags.",
-                    MessageType.Info);
+                    MessageType.Warning);
                 return;
             }
 
@@ -346,5 +351,18 @@ namespace Genix.Editor.Inspectors
             GameObject gameObject = Selection.activeGameObject;
             return gameObject && !gameObject.GetComponent<PlacementSurfaceDescriptor>();
         }
+
+        [MenuItem("GameObject/Genix/Add Support Surface Region", false, 30)]
+        private static void AddSupportSurfaceRegion(MenuCommand command)
+        {
+            GameObject gameObject = command.context as GameObject ?? Selection.activeGameObject;
+            SupportSurfaceRegionAuthoring.Create(
+                gameObject,
+                GenixEditorWindow.GetConfiguredSurfaceLayerMask());
+        }
+
+        [MenuItem("GameObject/Genix/Add Support Surface Region", true)]
+        private static bool CanAddSupportSurfaceRegion() =>
+            SupportSurfaceRegionAuthoring.CanCreate(Selection.activeGameObject);
     }
 }
