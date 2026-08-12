@@ -22,6 +22,8 @@ namespace Genix.Editor.Inspectors
         private SerializedProperty _filterByOrientationMode;
         private SerializedProperty _orientationMode;
         private SerializedProperty _categoryFilters;
+        private SerializedProperty _tagPlacementLimits;
+        private SerializedProperty _anchorGroupLimits;
 
         private int _staticAssetAddSlotPickerControlId = -1;
 
@@ -82,6 +84,132 @@ namespace Genix.Editor.Inspectors
             serializedObject.ApplyModifiedProperties();
         }
 
+
+        private void DrawTagPlacementCounts()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField(new GUIContent(
+                    "Shared Tag Counts",
+                    "Set a combined minimum and maximum for all existing and newly generated assets carrying a tag. Counts apply across prefab variants sharing the tag and include existing generated output. Use 1 to 1 for exactly one variant; 0 to 0 blocks all variants."),
+                    EditorStyles.boldLabel);
+                GUILayout.FlexibleSpace();
+
+                if (GUILayout.Button(new GUIContent("+", "Add a shared tag placement limit."), GUILayout.Width(24f)))
+                {
+                    int index = _tagPlacementLimits.arraySize;
+                    _tagPlacementLimits.arraySize++;
+                    SerializedProperty limit = _tagPlacementLimits.GetArrayElementAtIndex(index);
+                    limit.FindPropertyRelative("assetTag").objectReferenceValue = null;
+                    limit.FindPropertyRelative("minPlacements").intValue = 0;
+                    limit.FindPropertyRelative("maxPlacements").intValue = 1;
+                }
+            }
+
+            int removeIndex = -1;
+
+            for (int i = 0; i < _tagPlacementLimits.arraySize; i++)
+            {
+                SerializedProperty limit = _tagPlacementLimits.GetArrayElementAtIndex(i);
+                SerializedProperty assetTag = limit.FindPropertyRelative("assetTag");
+                SerializedProperty minimum = limit.FindPropertyRelative("minPlacements");
+                SerializedProperty maximum = limit.FindPropertyRelative("maxPlacements");
+                SemanticTag selectedTag = assetTag.objectReferenceValue as SemanticTag;
+
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        EditorGUILayout.LabelField($"Count {i + 1}", EditorStyles.miniBoldLabel);
+                        GUILayout.FlexibleSpace();
+
+                        if (GUILayout.Button(new GUIContent("×", "Remove this limit."), EditorStyles.miniButton, GUILayout.Width(22f)))
+                            removeIndex = i;
+                    }
+
+                    Rect tagRow = EditorGUILayout.GetControlRect();
+                    Rect tagButton = EditorGUI.PrefixLabel(tagRow, new GUIContent(
+                        "Asset Tag",
+                        "Every asset carrying this tag consumes the shared quota."));
+
+                    if (GUI.Button(
+                            tagButton,
+                            new GUIContent(selectedTag ? selectedTag.DisplayName : "Select Asset Tag"),
+                            EditorStyles.popup))
+                    {
+                        ShowTagLimitMenu(i, selectedTag);
+                    }
+
+                    EditorGUI.BeginChangeCheck();
+                    int minimumValue = EditorGUILayout.IntField(new GUIContent(
+                        "Minimum",
+                        "Minimum combined placements. Missing instances are prioritized and final plan slots are reserved for them."),
+                        minimum.intValue);
+                    int maximumValue = EditorGUILayout.IntField(new GUIContent(
+                        "Maximum",
+                        "Maximum combined placements across existing generated output and this run."),
+                        maximum.intValue);
+
+                    if (EditorGUI.EndChangeCheck())
+                    {
+                        minimum.intValue = Mathf.Max(0, minimumValue);
+                        maximum.intValue = Mathf.Max(minimum.intValue, maximumValue);
+                    }
+
+                    if (!selectedTag)
+                    {
+                        EditorGUILayout.HelpBox("Select an asset tag before this limit can take effect.", MessageType.Warning);
+                    }
+                    else if (maximum.intValue == 0)
+                    {
+                        EditorGUILayout.HelpBox("Assets carrying this tag are blocked in this pool.", MessageType.Warning);
+                    }
+                }
+            }
+
+            if (removeIndex >= 0)
+                _tagPlacementLimits.DeleteArrayElementAtIndex(removeIndex);
+        }
+
+        private void ShowTagLimitMenu(int limitIndex, SemanticTag selectedTag)
+        {
+            GenericMenu menu = new();
+            menu.AddItem(new GUIContent("None"), !selectedTag, () => SetTagLimitTag(limitIndex, null));
+            menu.AddSeparator(string.Empty);
+            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
+            List<SemanticTag> tags = catalog.Tags
+                .Where(tag => tag && tag.Category && tag.Category.SupportsAssets)
+                .OrderBy(tag => tag.Category.DisplayName)
+                .ThenBy(tag => tag.DisplayName)
+                .ToList();
+
+            foreach (SemanticTag tag in tags)
+            {
+                SemanticTag capturedTag = tag;
+                menu.AddItem(
+                    new GUIContent($"{tag.Category.DisplayName}/{tag.DisplayName}"),
+                    tag == selectedTag,
+                    () => SetTagLimitTag(limitIndex, capturedTag));
+            }
+
+            if (tags.Count == 0)
+                menu.AddDisabledItem(new GUIContent("No asset-compatible tags available"));
+
+            menu.ShowAsContext();
+        }
+
+        private void SetTagLimitTag(int limitIndex, SemanticTag tag)
+        {
+            serializedObject.Update();
+
+            if (limitIndex < 0 || limitIndex >= _tagPlacementLimits.arraySize)
+                return;
+
+            _tagPlacementLimits.GetArrayElementAtIndex(limitIndex)
+                .FindPropertyRelative("assetTag").objectReferenceValue = tag;
+            serializedObject.ApplyModifiedProperties();
+            EditorUtility.SetDirty(target);
+        }
         private void DrawDisplayNameField()
         {
             EditorGUI.BeginChangeCheck();
