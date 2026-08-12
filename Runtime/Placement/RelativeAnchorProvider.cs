@@ -626,6 +626,156 @@ namespace Genix.Placement
             return rule.AllowsSide(candidateSide);
         }
 
+        internal static int GetAssignedAssetCount(
+            GenerationContext context,
+            AssetDefinition dependentAsset,
+            AssetRelativePlacementRule rule,
+            RelativeAnchor anchor)
+        {
+            int assigned = 0;
+
+            foreach (PlannedObject plannedObject in context.Plan.Objects)
+            {
+                if (plannedObject.Asset != dependentAsset)
+                    continue;
+
+                if (plannedObject.RelationAnchorIdentity != null)
+                {
+                    if (Equals(plannedObject.RelationAnchorIdentity, anchor.Identity))
+                        assigned++;
+                    continue;
+                }
+
+                if (
+                    !TryFindAssetAnchor(
+                        context,
+                        dependentAsset,
+                        plannedObject.Candidate.Position,
+                        plannedObject.Bounds.ToAxisAlignedBounds(),
+                        PlacementSupportRules.GetDescriptor(plannedObject.Candidate.SurfaceCollider),
+                        out RelativeAnchor assignedAnchor) ||
+                    !IsSameAnchor(anchor, assignedAnchor))
+                {
+                    continue;
+                }
+
+                assigned++;
+            }
+
+            foreach (SceneObjectIndex.Entry entry in context.GeneratedSceneObjects.Entries)
+            {
+                if (entry.AssetDefinition != dependentAsset)
+                    continue;
+
+                GeneratedObjectMetadata metadata = entry.Root
+                    ? entry.Root.GetComponent<GeneratedObjectMetadata>()
+                    : null;
+                if (metadata && !string.IsNullOrEmpty(metadata.RelationAnchorKey))
+                {
+                    if (metadata.RelationAnchorKey == anchor.PersistentIdentityKey)
+                        assigned++;
+                    continue;
+                }
+
+                Vector3 position = entry.Root ? entry.Root.position : entry.Bounds.center;
+                if (!TryFindAssetAnchor(
+                        context,
+                        dependentAsset,
+                        position,
+                        entry.Bounds,
+                        entry.SupportSurface,
+                        out RelativeAnchor assignedAnchor) ||
+                    !IsSameAnchor(anchor, assignedAnchor))
+                {
+                    continue;
+                }
+
+                assigned++;
+            }
+
+            return assigned;
+        }
+
+        internal static int GetAssignedAssetTagCount(
+            GenerationContext context,
+            AssetPoolAnchorGroupLimit group,
+            RelativeAnchor anchor)
+        {
+            if (context == null || group?.IsConfigured != true)
+                return 0;
+
+            int assigned = 0;
+            foreach (PlannedObject plannedObject in context.Plan.Objects)
+            {
+                if (!group.MatchesMember(plannedObject.Asset))
+                    continue;
+
+                if (plannedObject.RelationAnchorIdentity != null)
+                {
+                    if (Equals(plannedObject.RelationAnchorIdentity, anchor.Identity))
+                        assigned++;
+                    continue;
+                }
+
+                AssetRelativePlacementRule rule = plannedObject.Asset.AssetRelativePlacement;
+                if (rule?.IsConfigured == true &&
+                    TryFindAssetAnchor(
+                        context,
+                        plannedObject.Asset,
+                        plannedObject.Candidate.Position,
+                        plannedObject.Bounds.ToAxisAlignedBounds(),
+                        PlacementSupportRules.GetDescriptor(plannedObject.Candidate.SurfaceCollider),
+                        out RelativeAnchor assignedAnchor) &&
+                    IsSameAnchor(anchor, assignedAnchor))
+                {
+                    assigned++;
+                }
+            }
+
+            foreach (SceneObjectIndex.Entry entry in context.GeneratedSceneObjects.Entries)
+            {
+                if (!group.MatchesMember(entry.AssetDefinition))
+                    continue;
+
+                GeneratedObjectMetadata metadata = entry.Root
+                    ? entry.Root.GetComponent<GeneratedObjectMetadata>()
+                    : null;
+                if (metadata && !string.IsNullOrEmpty(metadata.RelationAnchorKey))
+                {
+                    if (metadata.RelationAnchorKey == anchor.PersistentIdentityKey)
+                        assigned++;
+                    continue;
+                }
+
+                AssetRelativePlacementRule rule = entry.AssetDefinition.AssetRelativePlacement;
+                Vector3 position = entry.Root ? entry.Root.position : entry.Bounds.center;
+                if (rule?.IsConfigured == true &&
+                    TryFindAssetAnchor(
+                        context,
+                        entry.AssetDefinition,
+                        position,
+                        entry.Bounds,
+                        entry.SupportSurface,
+                        out RelativeAnchor assignedAnchor) &&
+                    IsSameAnchor(anchor, assignedAnchor))
+                {
+                    assigned++;
+                }
+            }
+
+            return assigned;
+        }
+
+        private static bool HasRemainingPerAnchorCapacity(
+            GenerationContext context,
+            AssetDefinition dependentAsset,
+            AssetRelativePlacementRule rule,
+            RelativeAnchor anchor)
+        {
+            return !rule.HasMaximumPerAnchor ||
+                   GetAssignedAssetCount(context, dependentAsset, rule, anchor) < rule.MaximumPerAnchor;
+        }
+
         private static bool IsSameAnchor(RelativeAnchor first, RelativeAnchor second)
         {
             if (first.Identity != null || second.Identity != null)
