@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Core;
+using Genix.Editor.Genix.Editor.Assets;
 using Genix.Placement;
+using Genix.Semantics;
 using UnityEditor;
 using UnityEngine;
 
@@ -27,6 +29,8 @@ namespace Genix.Editor.Inspectors
             _size = serializedObject.FindProperty("size");
             _radius = serializedObject.FindProperty("radius");
             _affectedTargets = serializedObject.FindProperty("affectedTargets");
+            _exemptAssetTags = serializedObject.FindProperty("exemptAssetTags");
+            _alwaysShowRegion = serializedObject.FindProperty("alwaysShowRegion");
         }
 
         /// <summary>Draws the custom region inspector.</summary>
@@ -73,9 +77,11 @@ namespace Genix.Editor.Inspectors
                     _radius.floatValue = Mathf.Max(0f, radius);
             }
 
-            EditorGUILayout.PropertyField(_affectedTargets, new GUIContent(
-                "Affected Targets",
-                "Only candidates of these placement target types are rejected by this region."));
+            DrawAffectedTargets();
+            DrawExemptAssetTags();
+            EditorGUILayout.PropertyField(_alwaysShowRegion, new GUIContent(
+                "Always Show Region",
+                "Keep this region visible in the Scene view while another object is selected. Unity's global Gizmos switch still controls all gizmo rendering."));
 
             if (((PlacementTarget)_affectedTargets.intValue & PlacementTarget.All) == PlacementTarget.None)
             {
@@ -87,6 +93,80 @@ namespace Genix.Editor.Inspectors
             serializedObject.ApplyModifiedProperties();
         }
 
+        private void DrawExemptAssetTags()
+        {
+            IReadOnlyList<SemanticTag> selected = GetTags();
+            string summary = selected.Count switch
+            {
+                0 => "None",
+                <= 2 => string.Join(", ", selected.Select(tag => tag.DisplayName)),
+                _ => $"{selected[0].DisplayName}, {selected[1].DisplayName} +{selected.Count - 2}"
+            };
+            Rect row = EditorGUILayout.GetControlRect();
+            Rect button = EditorGUI.PrefixLabel(row, new GUIContent(
+                "Exempt Asset Tags",
+                "Assets carrying any selected asset-compatible tag may overlap this region. Use this for path furniture on collider-backed path exclusions."));
+
+            if (!EditorGUI.DropdownButton(button, new GUIContent(summary), FocusType.Keyboard))
+                return;
+
+            GenericMenu menu = new();
+            menu.AddItem(new GUIContent("None"), selected.Count == 0, () => SetTags(Array.Empty<SemanticTag>()));
+            menu.AddSeparator(string.Empty);
+            List<SemanticTag> available = AssetCatalogService.GetOrCreate().Tags
+                .Where(tag => tag && tag.Category && tag.Category.SupportsAssets)
+                .OrderBy(tag => tag.Category.DisplayName)
+                .ThenBy(tag => tag.DisplayName)
+                .ToList();
+
+            foreach (SemanticTag tag in available)
+            {
+                SemanticTag captured = tag;
+                menu.AddItem(
+                    new GUIContent($"{tag.Category.DisplayName}/{tag.DisplayName}"),
+                    selected.Contains(tag),
+                    () => ToggleTag(captured));
+            }
+
+            if (available.Count == 0)
+                menu.AddDisabledItem(new GUIContent("No asset-compatible tags available"));
+
+            menu.DropDown(button);
+        }
+
+        private IReadOnlyList<SemanticTag> GetTags()
+        {
+            List<SemanticTag> tags = new();
+            for (int i = 0; i < _exemptAssetTags.arraySize; i++)
+            {
+                if (_exemptAssetTags.GetArrayElementAtIndex(i).objectReferenceValue is SemanticTag tag && tag)
+                    tags.Add(tag);
+            }
+
+            return tags;
+        }
+
+        private void ToggleTag(SemanticTag tag)
+        {
+            List<SemanticTag> tags = GetTags().ToList();
+            if (!tags.Remove(tag))
+                tags.Add(tag);
+            SetTags(tags);
+        }
+
+        private void SetTags(IEnumerable<SemanticTag> tags)
+        {
+            serializedObject.Update();
+            _exemptAssetTags.ClearArray();
+            foreach (SemanticTag tag in tags.Where(tag => tag).Distinct())
+            {
+                int index = _exemptAssetTags.arraySize;
+                _exemptAssetTags.InsertArrayElementAtIndex(index);
+                _exemptAssetTags.GetArrayElementAtIndex(index).objectReferenceValue = tag;
+            }
+            serializedObject.ApplyModifiedProperties();
+            EditorUtility.SetDirty(target);
+        }
 
         private void DrawAffectedTargets()
         {
@@ -124,6 +204,7 @@ namespace Genix.Editor.Inspectors
             serializedObject.ApplyModifiedProperties();
             Repaint();
         }
+
         [MenuItem("GameObject/Genix/Exclusion Region", false, 30)]
         private static void CreateExclusionRegion(MenuCommand command)
         {
