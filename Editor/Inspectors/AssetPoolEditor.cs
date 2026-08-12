@@ -56,6 +56,8 @@ namespace Genix.Editor.Inspectors
             _filterByOrientationMode = serializedObject.FindProperty("filterByOrientationMode");
             _orientationMode = serializedObject.FindProperty("orientationMode");
             _categoryFilters = serializedObject.FindProperty("categoryFilters");
+            _tagPlacementLimits = serializedObject.FindProperty("tagPlacementLimits");
+            _anchorGroupLimits = serializedObject.FindProperty("anchorGroupLimits");
 
             _staticAssets.isExpanded = true;
         }
@@ -80,10 +82,185 @@ namespace Genix.Editor.Inspectors
                 DrawDynamicPool();
 
             EditorGUILayout.Space(6f);
+            DrawTagPlacementCounts();
+            EditorGUILayout.Space(6f);
+            DrawAnchorGroupLimits();
 
             serializedObject.ApplyModifiedProperties();
         }
 
+        private void DrawAnchorGroupLimits()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField(new GUIContent(
+                    "Per-Anchor Groups",
+                    "Constrains the combined count of an asset-tag group independently for every matching relation anchor. Member assets still use their own Asset Relation settings for distance, side, and facing."),
+                    EditorStyles.boldLabel);
+                GUILayout.FlexibleSpace();
+
+                if (GUILayout.Button(new GUIContent("+", "Add a grouped per-anchor count rule."), GUILayout.Width(24f)))
+                {
+                    int index = _anchorGroupLimits.arraySize;
+                    _anchorGroupLimits.arraySize++;
+                    SerializedProperty group = _anchorGroupLimits.GetArrayElementAtIndex(index);
+                    group.FindPropertyRelative("source").enumValueIndex =
+                        (int)AssetRelativeAnchorSource.Any;
+                    group.FindPropertyRelative("anchorScope").enumValueIndex =
+                        (int)AssetRelativeTargetScope.AssetTag;
+                    group.FindPropertyRelative("anchorAsset").objectReferenceValue = null;
+                    group.FindPropertyRelative("anchorTag").objectReferenceValue = null;
+                    group.FindPropertyRelative("memberTag").objectReferenceValue = null;
+                    group.FindPropertyRelative("cardinalityMode").enumValueIndex =
+                        (int)AssetRelativeCardinalityMode.Exactly;
+                    group.FindPropertyRelative("cardinalityCount").intValue = 1;
+                    group.FindPropertyRelative("cardinalityMaximumCount").intValue = 1;
+                }
+            }
+
+            int removeIndex = -1;
+            for (int i = 0; i < _anchorGroupLimits.arraySize; i++)
+            {
+                SerializedProperty group = _anchorGroupLimits.GetArrayElementAtIndex(i);
+                SerializedProperty source = group.FindPropertyRelative("source");
+                SerializedProperty anchorScope = group.FindPropertyRelative("anchorScope");
+                SerializedProperty anchorAsset = group.FindPropertyRelative("anchorAsset");
+                SerializedProperty anchorTag = group.FindPropertyRelative("anchorTag");
+                SerializedProperty memberTag = group.FindPropertyRelative("memberTag");
+                SerializedProperty mode = group.FindPropertyRelative("cardinalityMode");
+                SerializedProperty count = group.FindPropertyRelative("cardinalityCount");
+                SerializedProperty maximum = group.FindPropertyRelative("cardinalityMaximumCount");
+
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        EditorGUILayout.LabelField($"Group {i + 1}", EditorStyles.miniBoldLabel);
+                        GUILayout.FlexibleSpace();
+                        if (GUILayout.Button(new GUIContent("×", "Remove this group rule."), EditorStyles.miniButton, GUILayout.Width(22f)))
+                            removeIndex = i;
+                    }
+
+                    EditorGUILayout.PropertyField(source, new GUIContent(
+                        "Anchor Source",
+                        "Any accepts generated output and explicit scene anchors. The narrower options limit which anchors receive this group count."));
+                    EditorGUILayout.PropertyField(anchorScope, new GUIContent(
+                        "Anchor Match",
+                        "Choose one concrete anchor asset or every anchor carrying an asset-compatible tag."));
+
+                    AssetRelativeTargetScope scope = (AssetRelativeTargetScope)anchorScope.enumValueIndex;
+                    if (scope == AssetRelativeTargetScope.Asset)
+                    {
+                        EditorGUILayout.PropertyField(anchorAsset, new GUIContent(
+                            "Anchor Asset",
+                            "Each matching instance owns an independent grouped count."));
+                    }
+                    else
+                    {
+                        DrawAnchorGroupTagField(i, anchorTag, false, "Anchor Tag",
+                            "Each anchor carrying this asset-compatible tag owns an independent grouped count.");
+                    }
+
+                    DrawAnchorGroupTagField(i, memberTag, true, "Member Tag",
+                        "All dependent assets carrying this tag share the count at each matched anchor.");
+                    EditorGUILayout.PropertyField(mode, new GUIContent(
+                        "Cardinality",
+                        "At Most only limits. At Least actively fills a minimum. Exactly enforces one value. Between enforces an inclusive range."));
+
+                    AssetRelativeCardinalityMode cardinality =
+                        (AssetRelativeCardinalityMode)mode.enumValueIndex;
+                    if (cardinality != AssetRelativeCardinalityMode.Unlimited)
+                    {
+                        string label = cardinality == AssetRelativeCardinalityMode.Between
+                            ? "Minimum"
+                            : "Count";
+                        count.intValue = Mathf.Max(1, EditorGUILayout.IntField(new GUIContent(
+                            label,
+                            "Per-anchor grouped dependent count."), count.intValue));
+                    }
+
+                    if (cardinality == AssetRelativeCardinalityMode.Between)
+                    {
+                        maximum.intValue = Mathf.Max(count.intValue, EditorGUILayout.IntField(
+                            new GUIContent("Maximum", "Inclusive upper grouped count per anchor."),
+                            maximum.intValue));
+                    }
+
+                    bool missingAnchor = scope == AssetRelativeTargetScope.Asset
+                        ? !anchorAsset.objectReferenceValue
+                        : !anchorTag.objectReferenceValue;
+                    if (missingAnchor || !memberTag.objectReferenceValue)
+                    {
+                        EditorGUILayout.HelpBox(
+                            "Select both a valid anchor and member tag before this rule can take effect.",
+                            MessageType.Warning);
+                    }
+                    else if (cardinality == AssetRelativeCardinalityMode.Unlimited)
+                    {
+                        EditorGUILayout.HelpBox("Unlimited does not constrain this group.", MessageType.Warning);
+                    }
+                }
+            }
+
+            if (removeIndex >= 0)
+                _anchorGroupLimits.DeleteArrayElementAtIndex(removeIndex);
+        }
+
+        private void DrawAnchorGroupTagField(
+            int groupIndex,
+            SerializedProperty property,
+            bool member,
+            string label,
+            string tooltip)
+        {
+            SemanticTag selected = property.objectReferenceValue as SemanticTag;
+            Rect row = EditorGUILayout.GetControlRect();
+            Rect button = EditorGUI.PrefixLabel(row, new GUIContent(label, tooltip));
+            if (GUI.Button(
+                    button,
+                    new GUIContent(selected ? selected.DisplayName : "Select Asset Tag"),
+                    EditorStyles.popup))
+            {
+                ShowAnchorGroupTagMenu(groupIndex, member, selected);
+            }
+        }
+
+        private void ShowAnchorGroupTagMenu(int groupIndex, bool member, SemanticTag selected)
+        {
+            GenericMenu menu = new();
+            menu.AddItem(new GUIContent("None"), !selected, () => SetAnchorGroupTag(groupIndex, member, null));
+            menu.AddSeparator(string.Empty);
+            List<SemanticTag> tags = AssetCatalogService.GetOrCreate().Tags
+                .Where(tag => tag && tag.Category && tag.Category.SupportsAssets)
+                .OrderBy(tag => tag.Category.DisplayName)
+                .ThenBy(tag => tag.DisplayName)
+                .ToList();
+            foreach (SemanticTag tag in tags)
+            {
+                SemanticTag captured = tag;
+                menu.AddItem(
+                    new GUIContent($"{tag.Category.DisplayName}/{tag.DisplayName}"),
+                    tag == selected,
+                    () => SetAnchorGroupTag(groupIndex, member, captured));
+            }
+
+            if (tags.Count == 0)
+                menu.AddDisabledItem(new GUIContent("No asset-compatible tags available"));
+            menu.ShowAsContext();
+        }
+
+        private void SetAnchorGroupTag(int groupIndex, bool member, SemanticTag tag)
+        {
+            serializedObject.Update();
+            if (groupIndex < 0 || groupIndex >= _anchorGroupLimits.arraySize)
+                return;
+
+            _anchorGroupLimits.GetArrayElementAtIndex(groupIndex)
+                .FindPropertyRelative(member ? "memberTag" : "anchorTag")
+                .objectReferenceValue = tag;
+            serializedObject.ApplyModifiedProperties();
+            EditorUtility.SetDirty(target);
+        }
 
         private void DrawTagPlacementCounts()
         {
@@ -210,6 +387,7 @@ namespace Genix.Editor.Inspectors
             serializedObject.ApplyModifiedProperties();
             EditorUtility.SetDirty(target);
         }
+
         private void DrawDisplayNameField()
         {
             EditorGUI.BeginChangeCheck();
