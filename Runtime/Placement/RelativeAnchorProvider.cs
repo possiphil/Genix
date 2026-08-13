@@ -158,6 +158,138 @@ namespace Genix.Placement
             return false;
         }
 
+        internal static bool TryValidateCandidate(
+            PlacementCandidate candidate,
+            OrientedBounds candidateBounds,
+            AssetDefinition asset,
+            GenerationContext context,
+            out RejectionReason rejectionReason,
+            out string relatedObjectName)
+        {
+            rejectionReason = RejectionReason.None;
+            relatedObjectName = string.Empty;
+
+            if (!IsCandidateInRange(candidate, context, out relatedObjectName))
+            {
+                rejectionReason = RejectionReason.OutsideRelativeRadius;
+                return false;
+            }
+
+            AssetRelativePlacementRule rule = asset ? asset.AssetRelativePlacement : null;
+
+            if (rule?.IsConfigured != true)
+                return true;
+
+            bool foundMatchingAnchor = false;
+            bool foundAnchorOnRequiredSupport = false;
+            bool foundAnchorInRange = false;
+            bool foundAnchorOnRequiredSide = false;
+            bool foundAnchorInsideRequiredBounds = false;
+            float nearestValidDistance = float.PositiveInfinity;
+            float nearestValidCenterDistance = float.PositiveInfinity;
+            RelativeAnchor nearestValidAnchor = default;
+            PlacementSurfaceDescriptor candidateSupport = rule.RequireSameSupportSurface
+                ? PlacementSupportRules.GetDescriptor(candidate.SurfaceCollider)
+                : null;
+
+            if (rule.RequireSameSupportSurface && !candidateSupport)
+            {
+                rejectionReason = RejectionReason.DifferentAssetRelationSupportSurface;
+                relatedObjectName = candidate.SurfaceCollider ? candidate.SurfaceCollider.name : string.Empty;
+                return false;
+            }
+
+            foreach (RelativeAnchor anchor in EnumerateAssetAnchors(context, asset, rule, candidate.Position))
+            {
+                if (!MatchesRequiredAnchor(context, anchor, candidate.RelationAnchorIdentity))
+                    continue;
+
+                if (!anchor.Matches(rule))
+                    continue;
+
+                foundMatchingAnchor = true;
+
+                if (rule.RequireSameSupportSurface && anchor.SupportSurface != candidateSupport)
+                {
+                    if (string.IsNullOrEmpty(relatedObjectName))
+                        relatedObjectName = anchor.Name;
+                    continue;
+                }
+
+                foundAnchorOnRequiredSupport = true;
+                float distance = DistanceBetweenBounds(
+                    candidateBounds.ToAxisAlignedBounds(),
+                    anchor.Bounds);
+
+                if (distance < rule.MinimumDistance || distance > rule.MaximumDistance)
+                    continue;
+
+                foundAnchorInRange = true;
+
+                if (!MatchesSide(candidate.Position, anchor, rule))
+                    continue;
+
+                foundAnchorOnRequiredSide = true;
+                if (rule.RequireInsideAnchorBounds && !Contains(anchor, candidateBounds))
+                    continue;
+
+                foundAnchorInsideRequiredBounds = true;
+                float centerDistance = (candidate.Position - anchor.Position).sqrMagnitude;
+                if (IsBetterAnchor(
+                        distance,
+                        centerDistance,
+                        nearestValidDistance,
+                        nearestValidCenterDistance))
+                {
+                    nearestValidDistance = distance;
+                    nearestValidCenterDistance = centerDistance;
+                    nearestValidAnchor = anchor;
+                }
+            }
+
+            if (foundAnchorInsideRequiredBounds)
+            {
+                relatedObjectName = nearestValidAnchor.Name;
+                if (!HasRemainingPerAnchorCapacity(context, asset, rule, nearestValidAnchor))
+                {
+                    rejectionReason = RejectionReason.AssetRelationAnchorCapacityReached;
+                    return false;
+                }
+
+                if (context.AssetPool && context.AssetPool.TryGetReachedAnchorGroupLimit(
+                        asset,
+                        context,
+                        nearestValidAnchor,
+                        out AssetPoolAnchorGroupLimit reachedGroup))
+                {
+                    rejectionReason = RejectionReason.AssetRelationGroupCapacityReached;
+                    relatedObjectName = $"{nearestValidAnchor.Name} ({reachedGroup.MemberTag.DisplayName})";
+                    return false;
+                }
+
+                return true;
+            }
+
+            rejectionReason = !foundMatchingAnchor
+                ? HasMatchingAssetAnchor(context, asset, rule)
+                    ? RejectionReason.OutsideAssetRelationRange
+                    : RejectionReason.MissingAssetRelationAnchor
+                : !foundAnchorOnRequiredSupport
+                    ? RejectionReason.DifferentAssetRelationSupportSurface
+                    : !foundAnchorInRange
+                        ? RejectionReason.OutsideAssetRelationRange
+                        : !foundAnchorOnRequiredSide
+                            ? RejectionReason.WrongAssetRelationSide
+                            : RejectionReason.OutsideAssetRelationBounds;
+            if (string.IsNullOrEmpty(relatedObjectName))
+            {
+                relatedObjectName = rule.TargetScope == AssetRelativeTargetScope.Asset
+                    ? rule.TargetAsset ? rule.TargetAsset.AssetName : "Asset Relation"
+                    : rule.TargetTag ? rule.TargetTag.DisplayName : "Asset Relation";
+            }
+            return false;
+        }
+
         /// <summary>Determines whether the active relative-placement source contains any anchor.</summary>
         public static bool HasAnyAnchor(GenerationContext context)
         {
