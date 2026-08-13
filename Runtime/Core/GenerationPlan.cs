@@ -167,6 +167,19 @@ namespace Genix.Core
             _maxAssetSpacingDistance = 0f;
         }
 
+        /// <summary>Removes objects added after a checkpoint and rebuilds all derived indices.</summary>
+        public void RollbackTo(int objectCount)
+        {
+            objectCount = Mathf.Clamp(objectCount, 0, _objects.Count);
+            if (objectCount == _objects.Count)
+                return;
+
+            PlannedObject[] retained = _objects.GetRange(0, objectCount).ToArray();
+            Clear();
+            foreach (PlannedObject plannedObject in retained)
+                Add(plannedObject);
+        }
+
         private static void IncrementNestedCount<TKey>(
             Dictionary<PlacementSurfaceDescriptor, Dictionary<TKey, int>> counts,
             PlacementSurfaceDescriptor support,
