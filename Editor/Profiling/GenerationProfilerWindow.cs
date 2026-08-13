@@ -926,6 +926,8 @@ namespace Genix.Editor.Profiling
                 ValidationProfileStep.Relative => "Relative",
                 ValidationProfileStep.Exclusion => "Exclusion Region",
                 ValidationProfileStep.WallRelationship => "Wall Relationship",
+                ValidationProfileStep.AssetSpacing => "Asset Spacing",
+                ValidationProfileStep.Clearance => "Clearance",
                 _ => step.ToString()
             };
 
