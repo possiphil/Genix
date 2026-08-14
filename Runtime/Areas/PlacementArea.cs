@@ -39,6 +39,7 @@ namespace Genix.Areas
         public bool UsesAllMatchingSurfaceSearch => _settings.UsesAllMatchingSurfaceSearch;
         /// <summary>Indicates whether the area contains wall-classified terrain sampled without physics raycasts.</summary>
         public bool HasTerrainSurfaces => _projector.HasTerrainSurfaces;
+        internal AreaBuildSettings Settings => _settings;
         internal IReadOnlyList<WallSurfaceSource> WallSurfaceSources => _projector.WallSurfaceSources;
 
         /// <summary>Determines whether the area contains data for the requested placement type.</summary>
