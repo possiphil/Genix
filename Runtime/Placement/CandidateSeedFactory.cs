@@ -46,8 +46,9 @@ namespace Genix.Placement
             profiler.RecordCandidateCacheHit(false);
             int requestedCount = Mathf.Max(1, context.Count);
             int minimumCandidateCount = GetMinimumCandidateCount(context, requestedCount);
+            int candidateBudget = GetCandidateBudget(context, requestedCount, minimumCandidateCount);
             int batchCandidateCount = GetLazyBatchCandidateCount(requestedCount);
-            int maxBatchCount = GetLazyMaxBatchCount(context, requestedCount, batchCandidateCount);
+            int maxBatchCount = GetLazyMaxBatchCount(candidateBudget, batchCandidateCount);
             IReadOnlyList<ICandidateProvider> providers = CreateProviderList(
                 context,
                 targets,
@@ -89,8 +90,9 @@ namespace Genix.Placement
                 PlacementTarget target = ToPlacementTarget(placementType);
                 int requestedCount = GetRequestedObjectCount(context, placementType, placementTypes);
                 int minimumCandidateCount = GetMinimumCandidateCount(context, requestedCount);
+                int candidateBudget = GetCandidateBudget(context, requestedCount, minimumCandidateCount);
                 int batchCandidateCount = GetLazyBatchCandidateCount(requestedCount);
-                int maxBatchCount = GetLazyMaxBatchCount(context, requestedCount, batchCandidateCount);
+                int maxBatchCount = GetLazyMaxBatchCount(candidateBudget, batchCandidateCount);
                 IReadOnlyList<ICandidateProvider> providers = CreateProviderList(
                     context,
                     target,
@@ -270,21 +272,17 @@ namespace Genix.Placement
                 LazyMinimumBatchCandidateCount,
                 Mathf.Max(1, requestedCount) * LazyBatchCandidateMultiplier);
 
-        private static int GetLazyMaxBatchCount(
-            GenerationContext context,
-            int requestedCount,
-            int batchCandidateCount)
-        {
-            int fullCandidateCount = Mathf.Max(
-                Mathf.Max(1, requestedCount),
-                Mathf.Max(1, requestedCount) * context.StyleSettings.candidates.multiplier,
-                GetMinimumCandidateCount(context, requestedCount));
-
-            return Mathf.Clamp(
-                Mathf.CeilToInt(fullCandidateCount / (float)Mathf.Max(1, batchCandidateCount)),
+        private static int GetLazyMaxBatchCount(int candidateBudget, int batchCandidateCount) =>
+            Mathf.Clamp(
+                Mathf.CeilToInt(candidateBudget / (float)Mathf.Max(1, batchCandidateCount)),
                 1,
                 LazyMaxBatchCount);
-        }
+
+        private static int GetCandidateBudget(
+            GenerationContext context,
+            int requestedCount,
+            int minimumCandidateCount) =>
+            context.StyleSettings.candidates.GetBudget(requestedCount, minimumCandidateCount);
 
         private static int GetMinimumCandidateCount(GenerationContext context, int requestedCount)
         {
