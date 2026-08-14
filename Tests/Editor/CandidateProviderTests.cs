@@ -249,6 +249,29 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void InsideSpaceProviderHonorsExplicitCandidateCountWithoutHiddenOversampling()
+        {
+            GenerationContext context = CreateContext(PlacementTarget.InsideSpace, SamplingAlgorithm.Random);
+            InsideSpaceCandidateProvider provider = new(candidateCount: 7);
+
+            List<CandidateSeed> seeds = provider.CreateCandidateSeeds(context, NullDiagnosticsSink.Instance);
+
+            Assert.That(seeds, Has.Count.EqualTo(7));
+            Assert.That(seeds, Has.All.Matches<CandidateSeed>(seed =>
+                seed.PlacementType == PlacementType.InsideSpace));
+        }
+
+        [Test]
+        public void CandidateSettingsBudgetUsesMultiplierMinimumAndOverflowClamp()
+        {
+            CandidateSettings settings = new(multiplier: 5, minimumCount: 20, shuffle: false);
+
+            Assert.That(settings.GetBudget(3), Is.EqualTo(20));
+            Assert.That(settings.GetBudget(10), Is.EqualTo(50));
+            Assert.That(settings.GetBudget(int.MaxValue), Is.EqualTo(int.MaxValue));
+        }
+
+        [Test]
         public void CandidateSeedFactoryTargetOverrideRestrictsGeneratedTypes()
         {
             GenerationContext context = CreateContext(PlacementTarget.All, SamplingAlgorithm.Grid);
