@@ -241,6 +241,29 @@ namespace Genix.Placement
             return rotation;
         }
 
+        private static Quaternion CreateAssetRelativeRotationWithVariation(
+            CandidateSeed seed,
+            GenerationContext context,
+            AssetDefinition asset,
+            RelativeAnchor anchor)
+        {
+            Quaternion relationRotation = CreateAssetRelativeRotation(
+                seed,
+                asset.AssetRelativePlacement.Facing,
+                anchor);
+            float maxDeviation = asset.AssetRelativePlacement.FacingVariationDegrees;
+            if (maxDeviation <= 0f)
+                return relationRotation;
+
+            float deviation = Mathf.Lerp(
+                -maxDeviation,
+                maxDeviation,
+                CreateStableFactor(seed, context.RandomSeed, 0x9e3779b9u));
+            Vector3 axis = seed.PlacementType == PlacementType.Ceiling
+                ? Vector3.down
+                : Vector3.up;
+            return Quaternion.AngleAxis(deviation, axis) * relationRotation;
+        }
 
         private static Quaternion CreatePathRelativeRotationWithVariation(
             CandidateSeed seed,
@@ -271,6 +294,43 @@ namespace Genix.Placement
                 CreateStableFactor(seed, context.RandomSeed, 0x85ebca6bu));
             return Quaternion.AngleAxis(deviation, Vector3.up) * rotation;
         }
+
+        private static Vector3 GetRelationQueryPosition(CandidateSeed seed, AssetDefinition asset)
+        {
+            if (seed.PlacementType is PlacementType.InsideSpace or PlacementType.Wall)
+                return seed.Position;
+
+            Vector3 normal = seed.SurfaceNormal.sqrMagnitude > 0.001f
+                ? seed.SurfaceNormal.normalized
+                : seed.PlacementType == PlacementType.Ceiling ? Vector3.down : Vector3.up;
+            return seed.Position + normal * (Mathf.Max(0.01f, asset.Height) * 0.5f);
+        }
+
+        private static Quaternion CreateAssetRelativeRotation(
+            CandidateSeed seed,
+            AssetRelativeFacing facing,
+            RelativeAnchor anchor)
+        {
+            Vector3 direction = facing switch
+            {
+                AssetRelativeFacing.Toward => anchor.Position - seed.Position,
+                AssetRelativeFacing.Away => seed.Position - anchor.Position,
+                AssetRelativeFacing.MatchForward => anchor.Forward,
+                _ => seed.Rotation * Vector3.forward
+            };
+
+            if (seed.PlacementType != PlacementType.InsideSpace)
+                direction.y = 0f;
+
+            if (direction.sqrMagnitude <= 0.001f)
+                return seed.Rotation;
+
+            Vector3 up = seed.PlacementType == PlacementType.Ceiling
+                ? Vector3.down
+                : Vector3.up;
+            return Quaternion.LookRotation(direction.normalized, up);
+        }
+
         private static bool TryApplyAdaptiveSurfaceFit(
             CandidateSeed seed,
             GenerationContext context,
