@@ -17,6 +17,7 @@ namespace Genix.Placement.Providers
     internal sealed class PlacementTargetCandidateProvider : CandidateProviderBase
     {
         private readonly PlacementTarget _targets;
+        private readonly IReadOnlyList<AssetDefinition> _assets;
         private HorizontalSurfaceCandidateProvider _floorProvider;
         private WallCandidateProvider _wallProvider;
         private CeilingCandidateProvider _ceilingProvider;
@@ -26,10 +27,12 @@ namespace Genix.Placement.Providers
             PlacementTarget targets,
             int requestedCount = -1,
             int minimumCandidateCount = -1,
-            int candidateCount = -1)
+            int candidateCount = -1,
+            IReadOnlyList<AssetDefinition> assets = null)
             : base(requestedCount, minimumCandidateCount, candidateCount)
         {
             _targets = targets & PlacementTarget.All;
+            _assets = assets;
         }
 
         public override List<CandidateSeed> CreateCandidateSeeds(
@@ -67,7 +70,8 @@ namespace Genix.Placement.Providers
             _floorProvider = new HorizontalSurfaceCandidateProvider(
                 budget.RequestedCount,
                 budget.MinimumCandidateCount,
-                budget.CandidateCount);
+                budget.CandidateCount,
+                _assets);
             return _floorProvider;
         }
 
@@ -225,7 +229,8 @@ namespace Genix.Placement.Providers
         public HorizontalSurfaceCandidateProvider(
             int requestedCount = -1,
             int minimumCandidateCount = -1,
-            int candidateCount = -1)
+            int candidateCount = -1,
+            IReadOnlyList<AssetDefinition> assets = null)
             : base(requestedCount, minimumCandidateCount, candidateCount)
         {
         }

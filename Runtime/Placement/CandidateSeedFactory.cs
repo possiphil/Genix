@@ -30,18 +30,19 @@ namespace Genix.Placement
             GenerationContext context,
             IDiagnosticsSink diagnostics,
             PlacementTarget? targets,
-            IGenerationProfiler profiler = null)
+            IGenerationProfiler profiler = null,
+            IReadOnlyList<AssetDefinition> assets = null)
         {
             diagnostics ??= NullDiagnosticsSink.Instance;
             profiler ??= NullGenerationProfiler.Instance;
 
             if (!ShouldUseLazy(context))
-                return new CandidatePool(Create(context, diagnostics, targets, profiler));
+                return new CandidatePool(Create(context, diagnostics, targets, profiler, assets));
 
-            string cacheKey = CreateCacheKey(context, targets);
+            string cacheKey = CreateCacheKey(context, targets, assets);
 
             if (CandidateSeedCache.TryGet(cacheKey, out _))
-                return new CandidatePool(Create(context, diagnostics, targets, profiler));
+                return new CandidatePool(Create(context, diagnostics, targets, profiler, assets));
 
             profiler.RecordCandidateCacheHit(false);
             int requestedCount = Mathf.Max(1, context.Count);
@@ -54,7 +55,8 @@ namespace Genix.Placement
                 targets,
                 requestedCount,
                 minimumCandidateCount,
-                batchCandidateCount);
+                batchCandidateCount,
+                assets);
 
             return new CandidatePool(
                 () => CreateLazyBatch(
@@ -63,7 +65,8 @@ namespace Genix.Placement
                     providers,
                     profiler,
                     requestedCount),
-                maxBatchCount);
+                maxBatchCount,
+                candidateBudget);
         }
 
         /// <summary>Creates independent pools for target-distribution policies that consume targets separately.</summary>
@@ -71,13 +74,14 @@ namespace Genix.Placement
             GenerationContext context,
             IDiagnosticsSink diagnostics,
             PlacementTarget? targets,
-            IGenerationProfiler profiler = null)
+            IGenerationProfiler profiler = null,
+            IReadOnlyList<AssetDefinition> assets = null)
         {
             diagnostics ??= NullDiagnosticsSink.Instance;
             profiler ??= NullGenerationProfiler.Instance;
 
             if (!ShouldUseLazy(context))
-                return CreateEagerPoolsByPlacementType(context, diagnostics, targets, profiler);
+                return CreateEagerPoolsByPlacementType(context, diagnostics, targets, profiler, assets);
 
             PlacementTarget selectedTargets = (targets ?? context.PlacementTargets) & PlacementTarget.All;
             List<PlacementType> placementTypes = GetPlacementTypes(selectedTargets);
@@ -98,7 +102,8 @@ namespace Genix.Placement
                     target,
                     requestedCount,
                     minimumCandidateCount,
-                    batchCandidateCount);
+                    batchCandidateCount,
+                    assets);
 
                 pools[placementType] = new CandidatePool(
                     () => CreateLazyBatch(
@@ -107,7 +112,8 @@ namespace Genix.Placement
                         providers,
                         profiler,
                         requestedCount),
-                    maxBatchCount);
+                    maxBatchCount,
+                    candidateBudget);
             }
 
             return pools;
@@ -118,11 +124,12 @@ namespace Genix.Placement
             GenerationContext context,
             IDiagnosticsSink diagnostics,
             PlacementTarget? targets,
-            IGenerationProfiler profiler = null)
+            IGenerationProfiler profiler = null,
+            IReadOnlyList<AssetDefinition> assets = null)
         {
             profiler ??= NullGenerationProfiler.Instance;
             Stopwatch stopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
-            string cacheKey = CreateCacheKey(context, targets);
+            string cacheKey = CreateCacheKey(context, targets, assets);
 
             if (CandidateSeedCache.TryGet(cacheKey, out CandidateSeedCacheEntry cached))
             {
@@ -137,7 +144,7 @@ namespace Genix.Placement
 
             List<CandidateSeed> seeds = new();
 
-            foreach (ICandidateProvider provider in CreateProviders(context, targets))
+            foreach (ICandidateProvider provider in CreateProviders(context, targets, assets: assets))
                 seeds.AddRange(provider.CreateCandidateSeeds(context, diagnostics, profiler));
 
             if (context.StyleSettings.algorithm is SamplingAlgorithm.Grid or SamplingAlgorithm.JitteredGrid)
@@ -154,9 +161,10 @@ namespace Genix.Placement
             GenerationContext context,
             IDiagnosticsSink diagnostics,
             PlacementTarget? targets,
-            IGenerationProfiler profiler)
+            IGenerationProfiler profiler,
+            IReadOnlyList<AssetDefinition> assets)
         {
-            List<CandidateSeed> seeds = Create(context, diagnostics, targets, profiler);
+            List<CandidateSeed> seeds = Create(context, diagnostics, targets, profiler, assets);
             Dictionary<PlacementType, List<CandidateSeed>> groupedSeeds = new();
 
             foreach (CandidateSeed seed in seeds)
@@ -204,7 +212,8 @@ namespace Genix.Placement
             PlacementTarget? targets,
             int requestedCount,
             int minimumCandidateCount,
-            int candidateCount)
+            int candidateCount,
+            IReadOnlyList<AssetDefinition> assets)
         {
             List<ICandidateProvider> providers = new();
 
@@ -213,7 +222,8 @@ namespace Genix.Placement
                          targets,
                          requestedCount,
                          minimumCandidateCount,
-                         candidateCount))
+                         candidateCount,
+                         assets))
             {
                 providers.Add(provider);
             }
@@ -254,13 +264,15 @@ namespace Genix.Placement
             PlacementTarget? targets,
             int requestedCount = -1,
             int minimumCandidateCount = -1,
-            int candidateCount = -1)
+            int candidateCount = -1,
+            IReadOnlyList<AssetDefinition> assets = null)
         {
             yield return new PlacementTargetCandidateProvider(
                 targets ?? context.PlacementTargets,
                 requestedCount,
                 minimumCandidateCount,
-                candidateCount);
+                candidateCount,
+                assets);
         }
 
         private static bool ShouldUseLazy(GenerationContext context) =>
@@ -347,13 +359,21 @@ namespace Genix.Placement
                 _ => PlacementTarget.None
             };
 
-        private static string CreateCacheKey(GenerationContext context, PlacementTarget? targets)
+        private static string CreateCacheKey(
+            GenerationContext context,
+            PlacementTarget? targets,
+            IReadOnlyList<AssetDefinition> assets)
         {
             if (context == null || !context.UseFixedSeed)
                 return string.Empty;
 
             Bounds bounds = context.TargetBounds;
             Genix.Styles.StyleSettings settings = context.StyleSettings;
+
+            PlacementTarget selectedTargets = (targets ?? context.PlacementTargets) & PlacementTarget.All;
+            string supportSamplingKey = (selectedTargets & PlacementTarget.Floor) != 0
+                ? SupportSurfaceSampling.CreateCacheKey(context, assets, PlacementType.Floor)
+                : "support:not-used";
 
             return string.Join("|",
                 context.Area.SourceInfo.SourceId,
@@ -380,7 +400,8 @@ namespace Genix.Placement
                 settings.cluster.useMinCenterDistance,
                 FloatKey(settings.cluster.minCenterDistance),
                 FloatKey(settings.poisson.minDistance),
-                settings.poisson.attempts);
+                settings.poisson.attempts,
+                supportSamplingKey);
         }
 
         private static string VectorKey(Vector3 value) =>
