@@ -23,16 +23,61 @@ namespace Genix.Placement
             float yawBase,
             IGenerationProfiler profiler = null)
         {
-            Vector3 surfaceNormal = seed.SurfaceNormal.sqrMagnitude <= 0.001f
-                ? Vector3.up
-                : seed.SurfaceNormal.normalized;
             Quaternion baseRotation = CreateBaseRotation(
                 seed,
                 context,
                 asset,
                 rotationIndex,
                 rotationCount,
-                yawBase);
+                yawBase,
+                out object relationAnchorIdentity);
+            PlacementCandidate candidate = CreateWithBaseRotation(
+                seed,
+                context,
+                asset,
+                baseRotation,
+                relationAnchorIdentity,
+                profiler);
+
+            if (relationAnchorIdentity != null ||
+                seed.PlacementType == PlacementType.Wall ||
+                asset.AssetRelativePlacement?.UsesFacing != true ||
+                !RelativeAnchorProvider.TryFindAssetAnchor(
+                    context,
+                    asset,
+                    candidate.Position,
+                    GetBounds(candidate, asset).ToAxisAlignedBounds(),
+                    PlacementSupportRules.GetDescriptor(candidate.SurfaceCollider),
+                    out RelativeAnchor finalAnchor))
+            {
+                return candidate;
+            }
+
+            Quaternion anchoredRotation = CreateAssetRelativeRotationWithVariation(
+                seed,
+                context,
+                asset,
+                finalAnchor);
+            return CreateWithBaseRotation(
+                seed,
+                context,
+                asset,
+                anchoredRotation,
+                finalAnchor.Identity,
+                profiler);
+        }
+
+        private static PlacementCandidate CreateWithBaseRotation(
+            CandidateSeed seed,
+            GenerationContext context,
+            AssetDefinition asset,
+            Quaternion baseRotation,
+            object relationAnchorIdentity,
+            IGenerationProfiler profiler)
+        {
+            Vector3 surfaceNormal = seed.SurfaceNormal.sqrMagnitude <= 0.001f
+                ? Vector3.up
+                : seed.SurfaceNormal.normalized;
             Quaternion initialRotation = AlignCandidateRotation(seed.PlacementType, baseRotation, surfaceNormal);
             Vector3 position = CreatePosition(seed, context, asset, surfaceNormal, initialRotation);
             bool hasSurfaceFit = false;
@@ -49,8 +94,10 @@ namespace Genix.Placement
                     profiler))
             {
                 hasSurfaceFit = true;
-                position -= surfaceNormal * asset.SurfaceSinkOffset;
             }
+
+            if (seed.PlacementType != PlacementType.InsideSpace)
+                position -= surfaceNormal * asset.SurfaceSinkOffset;
 
             Quaternion rotation = AlignCandidateRotation(seed.PlacementType, baseRotation, surfaceNormal);
 
@@ -62,7 +109,8 @@ namespace Genix.Placement
                 seed.VoxelLayer,
                 seed.PlacementType,
                 hasSurfaceFit,
-                surfaceFit);
+                surfaceFit,
+                relationAnchorIdentity);
         }
 
         /// <summary>Builds the candidate's oriented bounds from the asset dimensions.</summary>
@@ -75,7 +123,7 @@ namespace Genix.Placement
             AssetDefinition asset,
             PlacementType placementType)
         {
-            if (UsesContextualFacing(context, asset))
+            if (UsesContextualFacing(context, asset, placementType))
                 return 1;
 
             return UsesRandomRotation(context, asset, placementType) ? RandomRotationAttempts : 1;
@@ -89,7 +137,7 @@ namespace Genix.Placement
         {
             return asset.RandomYawRotation &&
                    placementType != PlacementType.Wall &&
-                   !UsesContextualFacing(context, asset);
+                   !UsesContextualFacing(context, asset, placementType);
         }
 
         /// <summary>Determines whether a deterministic random base angle is required for this target.</summary>
@@ -98,7 +146,7 @@ namespace Genix.Placement
             AssetDefinition asset,
             PlacementType placementType)
         {
-            if (UsesContextualFacing(context, asset))
+            if (UsesContextualFacing(context, asset, placementType))
                 return false;
 
             return placementType == PlacementType.Wall
@@ -111,7 +159,7 @@ namespace Genix.Placement
             AssetDefinition asset,
             PlacementType placementType)
         {
-            if (UsesContextualFacing(context, asset))
+            if (UsesContextualFacing(context, asset, placementType))
                 return false;
 
             if (placementType == PlacementType.InsideSpace)
@@ -173,7 +221,7 @@ namespace Genix.Placement
         {
             unchecked
             {
-                uint hash = 2166136261u;
+                uint hash = 2166136261u ^ salt;
                 hash = (hash ^ (uint)randomSeed) * 16777619u;
                 hash = (hash ^ (uint)Mathf.RoundToInt(seed.Position.x * 1000f)) * 16777619u;
                 hash = (hash ^ (uint)Mathf.RoundToInt(seed.Position.y * 1000f)) * 16777619u;
@@ -188,8 +236,35 @@ namespace Genix.Placement
             AssetDefinition asset,
             int rotationIndex,
             int rotationCount,
-            float yawBase)
+            float yawBase,
+            out object relationAnchorIdentity)
         {
+            relationAnchorIdentity = null;
+            Vector3 relationQueryPosition = GetRelationQueryPosition(seed, asset);
+            if (seed.PlacementType != PlacementType.Wall &&
+                asset.AssetRelativePlacement.UsesFacing &&
+                RelativeAnchorProvider.TryFindAssetAnchor(
+                    context,
+                    asset,
+                    relationQueryPosition,
+                    PlacementSupportRules.GetDescriptor(seed.SurfaceCollider),
+                    out RelativeAnchor assetAnchor))
+            {
+                relationAnchorIdentity = assetAnchor.Identity;
+                return CreateAssetRelativeRotationWithVariation(seed, context, asset, assetAnchor);
+            }
+
+            if (seed.PlacementType != PlacementType.Wall &&
+                asset.PathPlacement.UsesFacing &&
+                PathPlacementSource.TryFindNearest(
+                    context,
+                    asset.PathPlacement,
+                    relationQueryPosition,
+                    out PathPlacementFrame pathFrame))
+            {
+                return CreatePathRelativeRotationWithVariation(seed, context, asset, pathFrame);
+            }
+
             if (asset.OrientationMode == OrientationMode.MatchSupportForward)
             {
                 PlacementSurfaceDescriptor descriptor = PlacementSupportRules.GetDescriptor(seed.SurfaceCollider);
@@ -408,9 +483,14 @@ namespace Genix.Placement
                    context.RelativePlacement.IsEnabled;
         }
 
-        private static bool UsesContextualFacing(GenerationContext context, AssetDefinition asset)
+        private static bool UsesContextualFacing(
+            GenerationContext context,
+            AssetDefinition asset,
+            PlacementType placementType)
         {
-            return FacesRelativeAnchor(context, asset) ||
+            return (placementType != PlacementType.Wall &&
+                    (asset.AssetRelativePlacement.UsesFacing || asset.PathPlacement.UsesFacing)) ||
+                   FacesRelativeAnchor(context, asset) ||
                    asset.OrientationMode == OrientationMode.MatchSupportForward;
         }
 
