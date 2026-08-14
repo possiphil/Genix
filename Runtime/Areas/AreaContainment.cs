@@ -139,6 +139,21 @@ namespace Genix.Areas
         public bool ContainsVolume(OrientedBounds candidateBounds) =>
             _occupancy.ContainsVolume(candidateBounds);
 
+        /// <summary>Tests reserved clearance against volume cells or the area's world bounds.</summary>
+        public bool ContainsClearanceVolume(OrientedBounds candidateBounds)
+        {
+            if (_occupancy.HasVolumeCells)
+                return _occupancy.ContainsVolume(candidateBounds);
+
+            Bounds bounds = candidateBounds.ToAxisAlignedBounds();
+            return bounds.min.x >= _worldBounds.min.x - FootprintBoundsTolerance &&
+                   bounds.max.x <= _worldBounds.max.x + FootprintBoundsTolerance &&
+                   bounds.min.y >= _worldBounds.min.y - FootprintBoundsTolerance &&
+                   bounds.max.y <= _worldBounds.max.y + FootprintBoundsTolerance &&
+                   bounds.min.z >= _worldBounds.min.z - FootprintBoundsTolerance &&
+                   bounds.max.z <= _worldBounds.max.z + FootprintBoundsTolerance;
+        }
+
         public bool ContainsVolumePoint(Vector3 position) =>
             _occupancy.ContainsVolumePoint(position);
 
