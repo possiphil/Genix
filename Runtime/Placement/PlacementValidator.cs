@@ -598,6 +598,96 @@ namespace Genix.Placement
             return false;
         }
 
+        private static bool TryFindAssetSpacingViolation(
+            Bounds candidateBounds,
+            PlacementType placementType,
+            Collider surfaceCollider,
+            AssetDefinition asset,
+            GenerationContext context,
+            out string relatedObjectName)
+        {
+            relatedObjectName = string.Empty;
+
+            if (!asset)
+                return false;
+
+            SceneObjectIndex generatedSceneObjects = context.GeneratedSceneObjects;
+            float searchRadius = Mathf.Max(
+                asset.MaxSpacingDistance,
+                context.Plan.MaxAssetSpacingDistance,
+                generatedSceneObjects?.MaxAssetSpacingDistance ?? 0f);
+
+            if (searchRadius <= 0f)
+                return false;
+
+            bool includeHeight = UsesThreeDimensionalSpacing(placementType);
+            IEnumerable<PlannedObject> plannedObjects = includeHeight
+                ? context.Plan.QuerySpatialSpacing(candidateBounds, searchRadius)
+                : context.Plan.QueryHorizontalSpacing(candidateBounds, searchRadius);
+
+            foreach (PlannedObject plannedObject in plannedObjects)
+            {
+                float requiredDistance = GetRequiredAssetSpacing(asset, plannedObject.Asset);
+
+                if (requiredDistance <= 0f ||
+                    !IsCloserThanMinDistance(
+                        candidateBounds.center,
+                        plannedObject.Bounds.Center,
+                        requiredDistance,
+                        includeHeight))
+                {
+                    continue;
+                }
+
+                relatedObjectName = plannedObject.ObjectName;
+                return true;
+            }
+
+            if (generatedSceneObjects == null || generatedSceneObjects.Count == 0)
+                return false;
+
+            Bounds queryBounds = includeHeight
+                ? ExpandBounds(candidateBounds, searchRadius)
+                : CreateHorizontalSpacingQueryBounds(
+                    candidateBounds,
+                    searchRadius,
+                    generatedSceneObjects.HasBounds ? generatedSceneObjects.Bounds : context.TargetBounds);
+
+            foreach (SceneObjectIndex.Entry sceneObject in generatedSceneObjects.Query(queryBounds))
+            {
+                if (!sceneObject.AssetDefinition || IsSupportingGeneratedObject(sceneObject, surfaceCollider))
+                    continue;
+
+                float requiredDistance = GetRequiredAssetSpacing(asset, sceneObject.AssetDefinition);
+
+                if (requiredDistance <= 0f ||
+                    !IsCloserThanMinDistance(
+                        candidateBounds.center,
+                        sceneObject.Bounds.center,
+                        requiredDistance,
+                        includeHeight))
+                {
+                    continue;
+                }
+
+                relatedObjectName = sceneObject.ObjectName;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static float GetRequiredAssetSpacing(AssetDefinition first, AssetDefinition second) =>
+            first && second
+                ? Mathf.Max(first.GetMinimumSpacingTo(second), second.GetMinimumSpacingTo(first))
+                : 0f;
+
+        private static Bounds ExpandBounds(Bounds bounds, float radius)
+        {
+            bounds.Expand(Mathf.Max(0f, radius) * 2f);
+            return bounds;
+        }
+
         private static bool TryFindExclusionRegion(
             OrientedBounds candidateBounds,
             PlacementType placementType,
