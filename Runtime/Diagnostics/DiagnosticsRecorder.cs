@@ -3,6 +3,7 @@ using System.Linq;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Placement;
+using Genix.Semantics;
 using UnityEngine;
 
 namespace Genix.Diagnostics
@@ -56,12 +57,54 @@ namespace Genix.Diagnostics
 
             _diagnostics.Sampler.RequestedCandidates = Mathf.Max(_diagnostics.Sampler.RequestedCandidates, requestedCandidates);
             _diagnostics.Sampler.GeneratedCandidates += seeds.Count;
+            RecordSupportCandidates(seeds);
 
             if (_mode != DiagnosticsMode.Detailed)
                 return;
 
             foreach (CandidateSeed seed in seeds)
                 _diagnostics.Sampler.CandidateSeeds.Add(seed.Position);
+        }
+
+        /// <summary>Records assets skipped by immutable support compatibility.</summary>
+        public void RecordSupportPrefilterSkips(int count)
+        {
+            if (_mode != DiagnosticsMode.None && count > 0)
+                _diagnostics.Sampler.SupportPrefilterSkips += count;
+        }
+
+        private void RecordSupportCandidates(IReadOnlyList<CandidateSeed> seeds)
+        {
+            foreach (CandidateSeed seed in seeds)
+            {
+                PlacementSurfaceDescriptor descriptor = PlacementSupportRules.GetDescriptor(seed.SurfaceCollider);
+
+                if (!descriptor)
+                    continue;
+
+                string label = GetSupportLabel(descriptor);
+                SupportCandidateDiagnostic aggregate = _diagnostics.Sampler.SupportCandidates
+                    .FirstOrDefault(entry => entry.Label == label);
+
+                if (aggregate == null)
+                {
+                    aggregate = new SupportCandidateDiagnostic(label);
+                    _diagnostics.Sampler.SupportCandidates.Add(aggregate);
+                }
+
+                aggregate.Record(descriptor);
+            }
+        }
+
+        private static string GetSupportLabel(PlacementSurfaceDescriptor descriptor)
+        {
+            string[] tags = descriptor.SurfaceTags
+                .Where(tag => tag && tag.Category && tag.Category.SupportsSurfaces)
+                .Select(tag => tag.DisplayName)
+                .Distinct()
+                .OrderBy(name => name)
+                .ToArray();
+            return tags.Length > 0 ? string.Join(", ", tags) : descriptor.name;
         }
 
         /// <summary>Determines whether per-candidate diagnostic details should be retained.</summary>

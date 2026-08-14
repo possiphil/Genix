@@ -12,6 +12,8 @@ namespace Genix.Diagnostics
         bool ShouldRecordCandidateDetails(bool accepted);
         /// <summary>Records candidate pool.</summary>
         void RecordCandidatePool(int requestedCandidates, IReadOnlyList<CandidateSeed> seeds);
+        /// <summary>Records assets skipped before validation because their immutable support rules cannot match a seed.</summary>
+        void RecordSupportPrefilterSkips(int count);
         /// <summary>Records candidate.</summary>
         void RecordCandidate(
             string assetId,
