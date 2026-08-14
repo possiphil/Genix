@@ -33,6 +33,8 @@ namespace Genix.Diagnostics
         void RecordTargetBudgets(
             IReadOnlyDictionary<PlacementType, int> targetCounts,
             IReadOnlyDictionary<PlacementType, int> placedCounts);
+        /// <summary>Records semantic support-surface budgets.</summary>
+        void RecordSupportBudgets(IReadOnlyList<SupportBudgetDiagnostic> budgets);
         /// <summary>Records stop reason.</summary>
         void RecordStopReason(string stopReason);
         /// <summary>Records cluster center.</summary>
@@ -69,6 +71,8 @@ namespace Genix.Diagnostics
         public void RollbackPlacements(int placementCount) { }
         /// <summary>Records target budgets.</summary>
         public void RecordTargetBudgets(IReadOnlyDictionary<PlacementType, int> targetCounts, IReadOnlyDictionary<PlacementType, int> placedCounts) { }
+        /// <summary>Records semantic support-surface budgets.</summary>
+        public void RecordSupportBudgets(IReadOnlyList<SupportBudgetDiagnostic> budgets) { }
         /// <summary>Records stop reason.</summary>
         public void RecordStopReason(string stopReason) { }
         /// <summary>Records cluster center.</summary>

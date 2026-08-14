@@ -184,6 +184,26 @@ namespace Genix.Diagnostics
             }
         }
 
+        /// <summary>Records semantic support-surface budgets.</summary>
+        public void RecordSupportBudgets(IReadOnlyList<SupportBudgetDiagnostic> budgets)
+        {
+            if (_mode == DiagnosticsMode.None)
+                return;
+
+            _diagnostics.SupportBudgets.Clear();
+            if (budgets == null)
+                return;
+
+            foreach (SupportBudgetDiagnostic budget in budgets)
+            {
+                if (budget != null)
+                    _diagnostics.SupportBudgets.Add(new SupportBudgetDiagnostic(
+                        budget.Label,
+                        budget.TargetCount,
+                        budget.PlacedCount));
+            }
+        }
+
         /// <summary>Records stop reason.</summary>
         public void RecordStopReason(string stopReason)
         {
