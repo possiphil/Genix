@@ -42,20 +42,59 @@ namespace Genix.Placement
             _nextIndex = 0;
         }
 
+        /// <summary>Gets the maximum number of candidate seeds this pool may retain.</summary>
+        internal int CandidateBudget => _maxSeedCount;
+
+        /// <summary>Gets the number of candidate seeds generated into this pool.</summary>
+        internal int GeneratedCount => _seeds.Count;
+
+        /// <summary>Indicates that loading stopped because the configured candidate budget was reached.</summary>
+        internal bool BudgetExhausted => _budgetExhausted;
+
         internal bool TryTakeNext(out CandidateSeed seed)
         {
-            EnsureAvailable();
+            return TryTakeNext(null, out seed);
+        }
 
-            if (_nextIndex >= _seeds.Count)
+        internal bool TryTakeNext(Predicate<CandidateSeed> predicate, out CandidateSeed seed)
+        {
+            if (predicate == null)
             {
-                seed = default;
-                return false;
+                EnsureAvailable();
+
+                if (_nextIndex >= _seeds.Count)
+                {
+                    seed = default;
+                    return false;
+                }
+
+                seed = _seeds[_nextIndex];
+                _nextIndex++;
+                return true;
             }
 
-            seed = _seeds[_nextIndex];
-            _nextIndex++;
+            while (true)
+            {
+                for (int i = _nextIndex; i < _seeds.Count; i++)
+                {
+                    if (!predicate(_seeds[i]))
+                        continue;
 
-            return true;
+                    seed = _seeds[i];
+                    _seeds[i] = _seeds[_nextIndex];
+                    _seeds[_nextIndex] = seed;
+                    _nextIndex++;
+                    return true;
+                }
+
+                if (_exhausted)
+                {
+                    seed = default;
+                    return false;
+                }
+
+                LoadNextBatch();
+            }
         }
 
         private void EnsureAvailable()
