@@ -71,12 +71,14 @@ namespace Genix.Placement
             rejectionReason = RejectionReason.None;
             relatedObjectName = string.Empty;
             Bounds axisAlignedBounds = candidateBounds.ToAxisAlignedBounds();
+            OrientedBounds containmentBounds = RemoveSurfaceSink(candidateBounds, candidate, asset);
+            Bounds containmentAabb = containmentBounds.ToAxisAlignedBounds();
             bool isWallPlacement = candidate.PlacementType == PlacementType.Wall;
             bool isInsideSpacePlacement = candidate.PlacementType == PlacementType.InsideSpace;
             PlacementType placementType = candidate.PlacementType;
 
             long stepStart = StartValidationStep(profiler);
-            if (!FitsTargetHeight(axisAlignedBounds, context.TargetBounds))
+            if (!FitsTargetHeight(containmentAabb, context.TargetBounds))
             {
                 RecordValidationStep(profiler, placementType, ValidationProfileStep.Height, stepStart);
                 rejectionReason = RejectionReason.ExceedsTargetHeight;
@@ -118,7 +120,7 @@ namespace Genix.Placement
             RecordValidationStep(profiler, placementType, ValidationProfileStep.PlannedSpacing, stepStart);
 
             stepStart = StartValidationStep(profiler);
-            if (!context.Area.ContainsPlacementVolume(candidateBounds))
+            if (!context.Area.ContainsPlacementVolume(containmentBounds))
             {
                 RecordValidationStep(profiler, placementType, ValidationProfileStep.Volume, stepStart);
                 rejectionReason = RejectionReason.OutsideTargetVolume;
@@ -126,14 +128,50 @@ namespace Genix.Placement
             }
             RecordValidationStep(profiler, placementType, ValidationProfileStep.Volume, stepStart);
 
+            if (asset && asset.ReserveClearance)
+            {
+                stepStart = StartValidationStep(profiler);
+                OrientedBounds clearanceBounds = asset.CreateClearanceBounds(candidate);
+
+                if (!context.Area.ContainsClearanceVolume(clearanceBounds))
+                {
+                    RecordValidationStep(profiler, placementType, ValidationProfileStep.Clearance, stepStart);
+                    rejectionReason = RejectionReason.ClearanceOutsideTargetVolume;
+                    return false;
+                }
+
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.Clearance, stepStart);
+            }
+
             stepStart = StartValidationStep(profiler);
-            if (!RelativeAnchorProvider.IsCandidateInRange(candidate, context, out relatedObjectName))
+            if (!RelativeAnchorProvider.TryValidateCandidate(
+                    candidate,
+                    candidateBounds,
+                    asset,
+                    context,
+                    out rejectionReason,
+                    out relatedObjectName))
             {
                 RecordValidationStep(profiler, placementType, ValidationProfileStep.Relative, stepStart);
-                rejectionReason = RejectionReason.OutsideRelativeRadius;
                 return false;
             }
             RecordValidationStep(profiler, placementType, ValidationProfileStep.Relative, stepStart);
+            string matchedRelativeAnchorName = relatedObjectName;
+
+            stepStart = StartValidationStep(profiler);
+            if (!PathPlacementSource.TryValidate(
+                    context,
+                    asset,
+                    candidate.Position,
+                    out rejectionReason,
+                    out relatedObjectName))
+            {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.Relative, stepStart);
+                return false;
+            }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.Relative, stepStart);
+            if (string.IsNullOrEmpty(relatedObjectName))
+                relatedObjectName = matchedRelativeAnchorName;
 
             stepStart = StartValidationStep(profiler);
             if (TryFindOverlappingGeneratedObject(candidate, candidateBounds, context, out relatedObjectName))
@@ -157,6 +195,21 @@ namespace Genix.Placement
                 return false;
             }
             RecordValidationStep(profiler, placementType, ValidationProfileStep.GeneratedSceneSpacing, stepStart);
+
+            stepStart = StartValidationStep(profiler);
+            if (TryFindAssetSpacingViolation(
+                    axisAlignedBounds,
+                    placementType,
+                    candidate.SurfaceCollider,
+                    asset,
+                    context,
+                    out relatedObjectName))
+            {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.AssetSpacing, stepStart);
+                rejectionReason = RejectionReason.AssetSpacingViolation;
+                return false;
+            }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.AssetSpacing, stepStart);
 
             bool requiresAssetSurfaceValidation =
                 !isInsideSpacePlacement &&
@@ -190,6 +243,20 @@ namespace Genix.Placement
             }
 
             stepStart = StartValidationStep(profiler);
+            if (TryFindClearanceViolation(
+                    candidate,
+                    candidateBounds,
+                    asset,
+                    context,
+                    out relatedObjectName))
+            {
+                RecordValidationStep(profiler, placementType, ValidationProfileStep.Clearance, stepStart);
+                rejectionReason = RejectionReason.ClearanceBlocked;
+                return false;
+            }
+            RecordValidationStep(profiler, placementType, ValidationProfileStep.Clearance, stepStart);
+
+            stepStart = StartValidationStep(profiler);
             if (TryFindOverlappingFixedObject(candidate, candidateBounds, context, out relatedObjectName))
             {
                 RecordValidationStep(profiler, placementType, ValidationProfileStep.FixedOverlap, stepStart);
@@ -207,6 +274,7 @@ namespace Genix.Placement
             }
             RecordValidationStep(profiler, placementType, ValidationProfileStep.FixedSpacing, stepStart);
 
+            relatedObjectName = matchedRelativeAnchorName;
             return true;
         }
 
@@ -882,7 +950,7 @@ namespace Genix.Placement
 
             foreach (PlacementExclusionRegion region in context.ExclusionRegions)
             {
-                if (!region || !region.Intersects(candidateBounds, placementType))
+                if (!region || !region.Intersects(candidateBounds, placementType, asset))
                     continue;
 
                 relatedObjectName = region.name;
