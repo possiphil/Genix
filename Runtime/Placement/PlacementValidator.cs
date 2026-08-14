@@ -210,6 +210,25 @@ namespace Genix.Placement
             return true;
         }
 
+        private static OrientedBounds RemoveSurfaceSink(
+            OrientedBounds visualBounds,
+            PlacementCandidate candidate,
+            AssetDefinition asset)
+        {
+            if (!asset || asset.SurfaceSinkOffset <= 0f || candidate.PlacementType == PlacementType.InsideSpace)
+                return visualBounds;
+
+            Vector3 normal = candidate.SurfaceNormal.sqrMagnitude > 0.001f
+                ? candidate.SurfaceNormal.normalized
+                : candidate.PlacementType == PlacementType.Wall
+                    ? candidate.Rotation * Vector3.forward
+                    : candidate.Rotation * Vector3.up;
+            return new OrientedBounds(
+                visualBounds.Center + normal * asset.SurfaceSinkOffset,
+                visualBounds.Size,
+                visualBounds.Rotation);
+        }
+
         internal static bool TryRejectByPlannedSpacing(
             CandidateSeed seed,
             AssetDefinition asset,
