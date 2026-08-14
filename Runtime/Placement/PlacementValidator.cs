@@ -514,7 +514,8 @@ namespace Genix.Placement
             if (minDistance <= 0f)
                 return false;
 
-            IEnumerable<PlannedObject> nearbyObjects = placementType == PlacementType.Wall
+            bool includeHeight = UsesThreeDimensionalSpacing(placementType);
+            IEnumerable<PlannedObject> nearbyObjects = includeHeight
                 ? context.Plan.QuerySpatialSpacing(candidateBounds, minDistance)
                 : context.Plan.QueryHorizontalSpacing(candidateBounds, minDistance);
 
@@ -524,7 +525,7 @@ namespace Genix.Placement
                         candidateBounds.center,
                         plannedObject.Bounds.Center,
                         minDistance,
-                        placementType == PlacementType.Wall))
+                        includeHeight))
                 {
                     continue;
                 }
@@ -560,7 +561,9 @@ namespace Genix.Placement
 
             Bounds queryBounds;
 
-            if (placementType == PlacementType.Wall)
+            bool includeHeight = UsesThreeDimensionalSpacing(placementType);
+
+            if (includeHeight)
             {
                 queryBounds = candidateBounds;
                 queryBounds.Expand(minDistance * 2f);
@@ -585,7 +588,7 @@ namespace Genix.Placement
                         candidateBounds.center,
                         sceneObject.Bounds.center,
                         minDistance,
-                        placementType == PlacementType.Wall))
+                        includeHeight))
                     continue;
 
                 relatedObjectName = sceneObject.ObjectName;
@@ -668,6 +671,9 @@ namespace Genix.Placement
 
             return dx * dx + dy * dy + dz * dz < minDistanceSquared;
         }
+
+        private static bool UsesThreeDimensionalSpacing(PlacementType placementType) =>
+            placementType is PlacementType.Wall or PlacementType.InsideSpace;
 
         private static bool BoundsOverlap(OrientedBounds a, Bounds b)
         {
