@@ -166,7 +166,10 @@ namespace Genix.Placement
             return position;
         }
 
-        private static float CreateStableWallHeightFactor(CandidateSeed seed, int randomSeed)
+        private static float CreateStableWallHeightFactor(CandidateSeed seed, int randomSeed) =>
+            CreateStableFactor(seed, randomSeed, 0u);
+
+        private static float CreateStableFactor(CandidateSeed seed, int randomSeed, uint salt)
         {
             unchecked
             {
@@ -238,6 +241,36 @@ namespace Genix.Placement
             return rotation;
         }
 
+
+        private static Quaternion CreatePathRelativeRotationWithVariation(
+            CandidateSeed seed,
+            GenerationContext context,
+            AssetDefinition asset,
+            PathPlacementFrame frame)
+        {
+            Vector3 direction = asset.PathPlacement.Facing switch
+            {
+                PathPlacementFacing.AlongPath => frame.Forward,
+                PathPlacementFacing.AgainstPath => -frame.Forward,
+                PathPlacementFacing.TowardPath => frame.Center - seed.Position,
+                PathPlacementFacing.AwayFromPath => seed.Position - frame.Center,
+                _ => seed.Rotation * Vector3.forward
+            };
+            direction = Vector3.ProjectOnPlane(direction, Vector3.up);
+            if (direction.sqrMagnitude <= 0.001f)
+                return seed.Rotation;
+
+            Quaternion rotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
+            float variation = asset.PathPlacement.FacingVariationDegrees;
+            if (variation <= 0f)
+                return rotation;
+
+            float deviation = Mathf.Lerp(
+                -variation,
+                variation,
+                CreateStableFactor(seed, context.RandomSeed, 0x85ebca6bu));
+            return Quaternion.AngleAxis(deviation, Vector3.up) * rotation;
+        }
         private static bool TryApplyAdaptiveSurfaceFit(
             CandidateSeed seed,
             GenerationContext context,
