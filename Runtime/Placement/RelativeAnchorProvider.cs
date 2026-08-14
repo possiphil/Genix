@@ -859,6 +859,29 @@ namespace Genix.Placement
                 : root.rotation;
         }
 
+        /// <summary>
+        /// Determines whether an asset has no relative dependency or can resolve that dependency
+        /// from the current plan, previous output, or an explicit scene anchor.
+        /// </summary>
+        public static bool CanAttemptAsset(
+            GenerationContext context,
+            AssetDefinition asset)
+        {
+            AssetRelativePlacementRule rule = asset ? asset.AssetRelativePlacement : null;
+            return context != null &&
+                   (rule?.IsConfigured != true || HasMatchingAssetAnchor(context, asset, rule));
+        }
+
+        internal static bool ShouldPrioritizeAsset(
+            GenerationContext context,
+            AssetDefinition asset)
+        {
+            AssetRelativePlacementRule rule = asset ? asset.AssetRelativePlacement : null;
+            return context != null &&
+                   rule?.IsConfigured == true &&
+                   context.Plan.GetAssetCount(asset) == 0;
+        }
+
         private static bool HasMatchingAssetAnchor(
             GenerationContext context,
             AssetDefinition asset,
