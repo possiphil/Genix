@@ -635,6 +635,129 @@ namespace Genix.Placement
             }
         }
 
+        internal static IReadOnlyList<RelativeAnchor> CollectMatchingAssetAnchors(
+            GenerationContext context,
+            AssetRelativePlacementRule rule,
+            bool includePlannedObjects = true,
+            AssetDefinition dependentAsset = null)
+        {
+            if (context == null || rule?.IsConfigured != true)
+                return System.Array.Empty<RelativeAnchor>();
+
+            List<RelativeAnchor> anchors = new();
+            HashSet<object> identities = new();
+
+            void AddIfMatching(RelativeAnchor anchor)
+            {
+                if (!anchor.Matches(rule))
+                    return;
+
+                object identity = anchor.Identity ?? $"{anchor.Name}:{anchor.Position}";
+                if (identities.Add(identity))
+                    anchors.Add(anchor);
+            }
+
+            if (rule.Source is AssetRelativeAnchorSource.Any or AssetRelativeAnchorSource.GeneratedObjects)
+            {
+                if (includePlannedObjects)
+                {
+                    foreach (PlannedObject plannedObject in context.Plan.Objects)
+                        AddIfMatching(CreatePlannedAnchor(plannedObject));
+                }
+
+                foreach (SceneObjectIndex.Entry entry in context.GeneratedSceneObjects.Entries)
+                {
+                    if (!entry.AssetDefinition)
+                        continue;
+
+                    Quaternion rotation = GetPlacementRotation(entry.Root, entry.AssetDefinition);
+                    AddIfMatching(new RelativeAnchor(
+                        entry.Bounds.center,
+                        entry.Bounds,
+                        entry.ObjectName,
+                        rotation * Vector3.forward,
+                        rotation * Vector3.right,
+                        entry.AssetDefinition,
+                        supportSurface: entry.SupportSurface,
+                        identity: entry.Root ? entry.Root : entry.ObjectName,
+                        source: AssetRelativeAnchorSource.GeneratedObjects));
+                }
+            }
+
+            if (rule.Source is AssetRelativeAnchorSource.Any or AssetRelativeAnchorSource.SceneAnchors)
+            {
+                foreach (RelativeAnchor anchor in context.AssetRelationAnchors.Anchors)
+                    AddIfMatching(anchor);
+
+                if (rule.UsesPathStations && dependentAsset)
+                {
+                    foreach (RelativeAnchor anchor in context.GetPathStationAnchors(dependentAsset))
+                    {
+                        AddIfMatching(anchor);
+                    }
+                }
+            }
+
+            return anchors;
+        }
+
+        internal static IReadOnlyList<RelativeAnchor> CollectMatchingAssetAnchors(
+            GenerationContext context,
+            AssetPoolAnchorGroupLimit group,
+            bool includePlannedObjects = true)
+        {
+            if (context == null || group?.IsConfigured != true)
+                return System.Array.Empty<RelativeAnchor>();
+
+            List<RelativeAnchor> anchors = new();
+            HashSet<object> identities = new();
+
+            void AddIfMatching(RelativeAnchor anchor)
+            {
+                if (!group.MatchesAnchor(anchor.Asset, anchor.AssetTags))
+                    return;
+
+                object identity = anchor.Identity ?? $"{anchor.Name}:{anchor.Position}";
+                if (identities.Add(identity))
+                    anchors.Add(anchor);
+            }
+
+            if (group.Source is AssetRelativeAnchorSource.Any or AssetRelativeAnchorSource.GeneratedObjects)
+            {
+                if (includePlannedObjects)
+                {
+                    foreach (PlannedObject plannedObject in context.Plan.Objects)
+                        AddIfMatching(CreatePlannedAnchor(plannedObject));
+                }
+
+                foreach (SceneObjectIndex.Entry entry in context.GeneratedSceneObjects.Entries)
+                {
+                    if (!entry.AssetDefinition)
+                        continue;
+
+                    Quaternion rotation = GetPlacementRotation(entry.Root, entry.AssetDefinition);
+                    AddIfMatching(new RelativeAnchor(
+                        entry.Bounds.center,
+                        entry.Bounds,
+                        entry.ObjectName,
+                        rotation * Vector3.forward,
+                        rotation * Vector3.right,
+                        entry.AssetDefinition,
+                        supportSurface: entry.SupportSurface,
+                        identity: entry.Root ? entry.Root : entry.ObjectName,
+                        source: AssetRelativeAnchorSource.GeneratedObjects));
+                }
+            }
+
+            if (group.Source is AssetRelativeAnchorSource.Any or AssetRelativeAnchorSource.SceneAnchors)
+            {
+                foreach (RelativeAnchor anchor in context.AssetRelationAnchors.Anchors)
+                    AddIfMatching(anchor);
+            }
+
+            return anchors;
+        }
+
         internal static RelativeAnchor CreatePlannedAnchor(PlannedObject plannedObject) => new(
             plannedObject.Bounds.Center,
             plannedObject.Bounds.ToAxisAlignedBounds(),
