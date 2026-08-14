@@ -106,6 +106,20 @@ namespace Genix.Diagnostics
             _diagnostics.Placements.Add(new PlacementDiagnostic(asset.AssetName, objectName, candidate.Position, candidate.Rotation, candidate.PlacementType));
         }
 
+        /// <summary>Removes placement records created by a rolled-back required composition.</summary>
+        public void RollbackPlacements(int placementCount)
+        {
+            placementCount = Mathf.Clamp(placementCount, 0, _diagnostics.Placements.Count);
+            if (placementCount < _diagnostics.Placements.Count)
+            {
+                int removed = _diagnostics.Placements.Count - placementCount;
+                _diagnostics.Placements.RemoveRange(
+                    placementCount,
+                    removed);
+                _diagnostics.RollbackAcceptedOutcomes(removed);
+            }
+        }
+
         /// <summary>Records target budgets.</summary>
         public void RecordTargetBudgets(IReadOnlyDictionary<PlacementType, int> targetCounts, IReadOnlyDictionary<PlacementType, int> placedCounts)
         {

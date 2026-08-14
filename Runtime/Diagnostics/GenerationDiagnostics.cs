@@ -122,6 +122,23 @@ namespace Genix.Diagnostics
             _candidateRejectionCounts[rejectionReason] = count + 1;
         }
 
+        /// <summary>Removes accepted outcomes whose placements were transactionally rolled back.</summary>
+        public void RollbackAcceptedOutcomes(int count)
+        {
+            int removed = Mathf.Clamp(count, 0, AcceptedCandidateCount);
+            AcceptedCandidateCount -= removed;
+            TestedCandidateCount = Mathf.Max(0, TestedCandidateCount - removed);
+
+            for (int i = Candidates.Count - 1; i >= 0 && removed > 0; i--)
+            {
+                if (!Candidates[i].Accepted)
+                    continue;
+
+                Candidates.RemoveAt(i);
+                removed--;
+            }
+        }
+
         /// <summary>Stores top rejection reason.</summary>
         public string TopRejectionReason
         {
