@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
 using Genix.Core;
+using Genix.Diagnostics;
+using Genix.Extensions;
 using Genix.Placement;
 
 namespace Genix.Editor.Generation
@@ -120,6 +122,45 @@ namespace Genix.Editor.Generation
 
             AssetRelativePlacementRule relation = asset.AssetRelativePlacement;
             return relation?.IsConfigured == true && anchor.Matches(relation);
+        }
+
+        private void AddFailure(AssetDefinition dependent, RelativeAnchor anchor, int missing)
+        {
+            string detail = string.IsNullOrEmpty(_lastRequiredFailureDetail)
+                ? string.Empty
+                : $" ({_lastRequiredFailureDetail})";
+            _failures.Add($"{dependent.AssetName} {Math.Max(1, missing)} missing at {anchor.Name}{detail}");
+        }
+
+        private static Dictionary<RejectionReason, int> CaptureRejectionCounts(IDiagnosticsSink diagnostics) =>
+            diagnostics is DiagnosticsRecorder recorder
+                ? recorder.Diagnostics.CandidateRejectionCounts.ToDictionary(entry => entry.Key, entry => entry.Value)
+                : null;
+
+        private static string FormatRejectionDelta(
+            IDiagnosticsSink diagnostics,
+            IReadOnlyDictionary<RejectionReason, int> checkpoint)
+        {
+            if (checkpoint == null || diagnostics is not DiagnosticsRecorder recorder)
+                return string.Empty;
+
+            KeyValuePair<RejectionReason, int> top = recorder.Diagnostics.CandidateRejectionCounts
+                .Select(entry => new KeyValuePair<RejectionReason, int>(
+                    entry.Key,
+                    entry.Value - (checkpoint.TryGetValue(entry.Key, out int previous) ? previous : 0)))
+                .Where(entry => entry.Value > 0)
+                .OrderByDescending(entry => entry.Value)
+                .FirstOrDefault();
+            return top.Value > 0 ? $"{top.Key.ToDisplayName()}: {top.Value}" : string.Empty;
+        }
+
+        private void AddGroupFailure(
+            AssetPoolAnchorGroupLimit group,
+            RelativeAnchor anchor,
+            int missing)
+        {
+            string tagName = group.MemberTag ? group.MemberTag.DisplayName : "asset group";
+            _failures.Add($"{tagName} group {Math.Max(1, missing)} missing at {anchor.Name}");
         }
 
         private readonly struct LocalPoolKey : IEquatable<LocalPoolKey>
