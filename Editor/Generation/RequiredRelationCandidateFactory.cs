@@ -18,6 +18,52 @@ namespace Genix.Editor.Generation
         private const int MaximumCandidateSeeds = 160;
         private const float PositionQuantization = 10_000f;
 
+        private static List<CandidateSeed> CreateInsideSpaceSeeds(
+            GenerationContext context,
+            AssetDefinition asset,
+            RelativeAnchor anchor,
+            IGenerationProfiler profiler)
+        {
+            Stopwatch generationStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
+            AssetRelativePlacementRule rule = asset.AssetRelativePlacement;
+            Bounds bounds = CreateVolumeSamplingBounds(context, asset, anchor, rule);
+            List<Vector3> positions = CreateVolumePositions(context, bounds, asset, anchor, rule);
+            List<CandidateSeed> seeds = new();
+
+            profiler.RecordRawSamples(PlacementType.InsideSpace, positions.Count);
+            foreach (Vector3 position in positions)
+            {
+                Stopwatch projectionStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
+                bool inside = context.Area.ContainsVolumePoint(position);
+                projectionStopwatch?.Stop();
+                profiler.RecordProjection(
+                    PlacementType.InsideSpace,
+                    inside,
+                    projectionStopwatch != null ? (float)projectionStopwatch.Elapsed.TotalMilliseconds : 0f);
+                if (!inside)
+                    continue;
+
+                CandidateSeed seed = new(
+                    position,
+                    Quaternion.identity,
+                    surfaceNormal: Vector3.up,
+                    placementType: PlacementType.InsideSpace);
+                if (!RelativeAnchorProvider.IsPotentialSeedForAnchor(context, seed, asset, anchor))
+                    continue;
+
+                seeds.Add(seed);
+                if (seeds.Count >= MaximumCandidateSeeds)
+                    break;
+            }
+
+            profiler.RecordCandidateSeeds(PlacementType.InsideSpace, seeds.Count);
+            generationStopwatch?.Stop();
+            profiler.AddSeedGenerationTime(
+                PlacementType.InsideSpace,
+                generationStopwatch != null ? (float)generationStopwatch.Elapsed.TotalMilliseconds : 0f);
+            return seeds;
+        }
+
         private static Bounds CreateSamplingBounds(
             GenerationContext context,
             AssetDefinition asset,
