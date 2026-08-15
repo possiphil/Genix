@@ -364,6 +364,26 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void WallAssetRelativeFacingDoesNotDisableRandomRoll()
+        {
+            AssetDefinition anchor = CreateAsset("Wall Relation Anchor", PlacementType.Wall, Vector3.one);
+            AssetDefinition asset = CreateAsset("Related Wall Asset", PlacementType.Wall, Vector3.one);
+            SetSerialized(asset, "randomRollRotation", true);
+            asset.AssetRelativePlacement.ConfigureAsset(
+                anchor,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                3f,
+                AssetRelativeFacing.Toward);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, PlacementTarget.Wall);
+
+            Assert.That(
+                CandidateFactory.GetRotationAttemptCount(context, asset, PlacementType.Wall),
+                Is.EqualTo(8));
+        }
+
+        [Test]
         public void ValidatorAcceptsContainedFloorCandidate()
         {
             AssetDefinition asset = CreateAsset("Floor", PlacementType.Floor, Vector3.one);
