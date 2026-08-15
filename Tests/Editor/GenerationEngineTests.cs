@@ -4,6 +4,9 @@ using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Editor.Generation;
 using Genix.Placement;
+using Genix.Sampling;
+using Genix.Semantics;
+using Genix.Styles;
 using Genix.Tests.Framework;
 using NUnit.Framework;
 using UnityEngine;
@@ -60,6 +63,44 @@ namespace Genix.Tests
             Assert.That(outcome.PlacedCount, Is.EqualTo(1));
             Assert.That(context.Plan.GetAssetCount(asset), Is.EqualTo(1));
             Assert.That(outcome.Message, Does.Contain("Max Placements"));
+        }
+
+        [Test]
+        public void ImpossibleRequestReportsExhaustedCandidateBudget()
+        {
+            AssetDefinition asset = _scene.CreateAsset(
+                "Oversized Floor Asset",
+                PlacementType.Floor,
+                Vector3.one * 100f);
+            GenerationRequest template = _scene.CreateRequest(count: 2, bestEffort: true);
+            StyleSettings style = template.StyleSettings;
+            style.candidates = new CandidateSettings(multiplier: 2, minimumCount: 1, shuffle: false);
+            GenerationRequest request = new(
+                template.AreaSource,
+                template.AssetPool,
+                template.ObjectCount,
+                template.PlacementTargets,
+                template.TargetDistributionMode,
+                template.TargetDistributionWeights,
+                style,
+                template.AreaBuildSettings,
+                template.RelativePlacement,
+                template.StyleName,
+                template.UseFixedSeed,
+                template.RandomSeed,
+                template.BestEffort,
+                template.DetailedDiagnostics,
+                template.SupportDistribution);
+            GenerationContext context = _scene.CreateContext(request);
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { asset },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.ShouldApply, Is.False);
+            Assert.That(outcome.Message, Does.Contain("Candidate search budget exhausted"));
+            Assert.That(outcome.Message, Does.Contain("4 candidates"));
         }
 
         [Test]
@@ -124,6 +165,39 @@ namespace Genix.Tests
             Assert.That(outcome.ShouldApply, Is.False);
             Assert.That(outcome.PlacedCount, Is.Zero);
             Assert.That(outcome.Message, Does.Contain("No selected placement target"));
+        }
+
+        private void CreateRelationAnchor(string name, AssetDefinition asset, Vector3 position)
+        {
+            GameObject anchorObject = _scene.CreateGameObject(name);
+            anchorObject.transform.position = position;
+            AssetRelationAnchor anchor = anchorObject.AddComponent<AssetRelationAnchor>();
+            anchor.SetRepresentedAsset(asset);
+            anchor.SetCustomBounds(true, Vector3.zero, Vector3.one);
+        }
+
+        private void CreateSupportedRelationAnchor(string name, AssetDefinition asset, Vector3 position)
+        {
+            GameObject anchorObject = _scene.CreateGameObject(name);
+            anchorObject.transform.position = position;
+            BoxCollider collider = anchorObject.AddComponent<BoxCollider>();
+            collider.size = new Vector3(2f, 0.1f, 1f);
+            PlacementSurfaceDescriptor surface = anchorObject.AddComponent<PlacementSurfaceDescriptor>();
+            AssetRelationAnchor anchor = anchorObject.AddComponent<AssetRelationAnchor>();
+            anchor.SetRepresentedAsset(asset);
+            anchor.SetSupportSurface(surface);
+            anchor.SetCustomBounds(true, Vector3.zero, collider.size);
+        }
+
+        private SemanticTag CreateAssetTag(string name)
+        {
+            TagCategory category = _scene.Track(ScriptableObject.CreateInstance<TagCategory>());
+            category.name = name + " Category";
+            category.Initialize(categoryUsage: TagCategoryUsage.Asset);
+            SemanticTag tag = _scene.Track(ScriptableObject.CreateInstance<SemanticTag>());
+            tag.name = name;
+            tag.Initialize(category);
+            return tag;
         }
     }
 }
