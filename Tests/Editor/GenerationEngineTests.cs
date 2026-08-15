@@ -3,6 +3,7 @@ using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Editor.Generation;
+using Genix.Layouts;
 using Genix.Placement;
 using Genix.Sampling;
 using Genix.Semantics;
@@ -101,6 +102,89 @@ namespace Genix.Tests
             Assert.That(outcome.ShouldApply, Is.False);
             Assert.That(outcome.Message, Does.Contain("Candidate search budget exhausted"));
             Assert.That(outcome.Message, Does.Contain("4 candidates"));
+        }
+
+        [Test]
+        public void PlacementLimitCountsExistingGeneratedObjectsAcrossRuns()
+        {
+            AssetDefinition asset = _scene.CreateAsset("Persistent Smoke Detector");
+            asset.SetPlacementLimit(true, 1);
+            GameObject existing = _scene.Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            existing.name = "Existing Smoke Detector";
+            existing.transform.SetParent(_scene.GeneratedRoot.transform);
+            existing.AddComponent<GeneratedObjectMetadata>()
+                .Initialize(PlacementType.Floor, null, asset);
+            SceneObjectIndex generated = SceneObjectIndex.CollectGenerated(_scene.GeneratedRoot.transform);
+            GenerationRequest request = _scene.CreateRequest(count: 1);
+            GenerationContext context = new(
+                request,
+                _scene.GeneratedRoot.transform,
+                _scene.Area,
+                0f,
+                null,
+                generated,
+                SceneObjectIndex.Empty);
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { asset },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(generated.GetAssetCount(asset), Is.EqualTo(1));
+            Assert.That(outcome.ShouldApply, Is.False);
+            Assert.That(outcome.PlacedCount, Is.Zero);
+            Assert.That(context.Plan.Count, Is.Zero);
+            Assert.That(outcome.Message, Does.Contain("Max Placements"));
+        }
+
+        [Test]
+        public void SharedTagCountIncludesExistingVariantAcrossRuns()
+        {
+            SemanticTag coatRack = CreateAssetTag("Persistent Coat Rack Choice");
+            AssetDefinition standing = _scene.CreateAsset(
+                "Existing Standing Coat Rack",
+                PlacementType.Floor,
+                Vector3.one * 0.25f);
+            AssetDefinition wall = _scene.CreateAsset(
+                "Candidate Wall Coat Rack",
+                PlacementType.Wall,
+                Vector3.one * 0.25f);
+            AssetDefinition filler = _scene.CreateAsset(
+                "Persistent Office Filler",
+                PlacementType.Floor,
+                Vector3.one * 0.25f);
+            standing.AddTag(coatRack);
+            wall.AddTag(coatRack);
+            AssetPoolTagLimit choice = new();
+            choice.Configure(coatRack, 1, 1);
+            _scene.Pool.SetTagPlacementLimits(new[] { choice });
+
+            GameObject existing = _scene.Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            existing.transform.SetParent(_scene.GeneratedRoot.transform);
+            existing.AddComponent<GeneratedObjectMetadata>()
+                .Initialize(PlacementType.Floor, null, standing);
+            SceneObjectIndex generated = SceneObjectIndex.CollectGenerated(_scene.GeneratedRoot.transform);
+            GenerationRequest request = _scene.CreateRequest(
+                count: 2,
+                targets: PlacementTarget.Floor | PlacementTarget.Wall,
+                seed: 913);
+            GenerationContext context = new(
+                request,
+                _scene.GeneratedRoot.transform,
+                _scene.Area,
+                0f,
+                null,
+                generated,
+                SceneObjectIndex.Empty);
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { standing, wall, filler },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.IsComplete, Is.True, outcome.Message);
+            Assert.That(context.Plan.GetAssetCount(filler), Is.EqualTo(2));
+            Assert.That(context.Plan.GetAssetTagCount(coatRack), Is.Zero);
         }
 
         [Test]
