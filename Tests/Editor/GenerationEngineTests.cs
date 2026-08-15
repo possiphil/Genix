@@ -587,6 +587,199 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void RequiredFloorRelationDoesNotClipFallbackToDifferentAnchorSupport()
+        {
+            _scene.Dispose();
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                ~0,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.AllMatchingSurfacesInVolume);
+            _scene = new GenerationTestScene(
+                settings,
+                new Bounds(new Vector3(0f, 2f, 0f), new Vector3(20f, 4f, 12f)));
+
+            TagCategory supportKind = _scene.Track(ScriptableObject.CreateInstance<TagCategory>());
+            supportKind.Initialize(categoryUsage: TagCategoryUsage.Surface);
+            SemanticTag floorTag = _scene.Track(ScriptableObject.CreateInstance<SemanticTag>());
+            floorTag.Initialize(supportKind);
+            SemanticTag desktopTag = _scene.Track(ScriptableObject.CreateInstance<SemanticTag>());
+            desktopTag.Initialize(supportKind);
+
+            GameObject floorObject = _scene.CreateGameObject("Required Relation Floor");
+            floorObject.transform.position = new Vector3(0f, -0.05f, 0f);
+            BoxCollider floorCollider = floorObject.AddComponent<BoxCollider>();
+            floorCollider.size = new Vector3(20f, 0.1f, 12f);
+            floorObject.AddComponent<PlacementSurfaceDescriptor>().SetSurfaceTags(new[] { floorTag });
+
+            AssetDefinition desk = _scene.CreateAsset("Required Relation Desk", size: new Vector3(2f, 0.1f, 1f));
+            GameObject deskObject = _scene.CreateGameObject("Required Relation Desk Anchor");
+            deskObject.transform.position = new Vector3(0f, 1f, 0f);
+            BoxCollider deskCollider = deskObject.AddComponent<BoxCollider>();
+            deskCollider.size = new Vector3(2f, 0.1f, 1f);
+            PlacementSurfaceDescriptor desktop = deskObject.AddComponent<PlacementSurfaceDescriptor>();
+            desktop.SetSurfaceTags(new[] { desktopTag });
+
+            AssetDefinition chair = _scene.CreateAsset(
+                "Required Relation Chair",
+                PlacementType.Floor,
+                new Vector3(0.5f, 1f, 0.5f));
+            chair.SetRequiredSupportTags(new[] { floorTag });
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Front,
+                0f,
+                0.8f,
+                AssetRelativeFacing.Toward,
+                sameSupportSurface: false);
+            chair.AssetRelativePlacement.SetAlignment(AssetRelativeAlignment.Center);
+
+            Physics.SyncTransforms();
+            RelativeAnchor anchor = new(
+                deskCollider.bounds.center,
+                deskCollider.bounds,
+                deskObject.name,
+                deskObject.transform.forward,
+                deskObject.transform.right,
+                desk,
+                supportSurface: desktop,
+                identity: deskObject);
+
+            var seeds = RequiredRelationCandidateFactory.Create(
+                _scene.CreateContext(_scene.CreateRequest(count: 1)),
+                chair,
+                anchor,
+                null);
+
+            Assert.That(seeds, Is.Not.Empty);
+            Assert.That(seeds, Has.All.Matches<CandidateSeed>(seed =>
+                PlacementSupportRules.GetDescriptor(seed.SurfaceCollider)?.HasTag(floorTag) == true));
+            Assert.That(seeds[0].Position.x, Is.EqualTo(anchor.Position.x).Within(0.001f));
+            Assert.That(seeds.Any(seed =>
+                seed.Position.x < deskCollider.bounds.min.x ||
+                seed.Position.x > deskCollider.bounds.max.x ||
+                seed.Position.z < deskCollider.bounds.min.z ||
+                seed.Position.z > deskCollider.bounds.max.z), Is.True);
+
+            chair.AssetRelativePlacement.SetAlignment(AssetRelativeAlignment.Start);
+            var startSeeds = RequiredRelationCandidateFactory.Create(
+                _scene.CreateContext(_scene.CreateRequest(count: 1)),
+                chair,
+                anchor,
+                null);
+            chair.AssetRelativePlacement.SetAlignment(AssetRelativeAlignment.End);
+            var endSeeds = RequiredRelationCandidateFactory.Create(
+                _scene.CreateContext(_scene.CreateRequest(count: 1)),
+                chair,
+                anchor,
+                null);
+
+            Assert.That(startSeeds[0].Position.x, Is.LessThan(anchor.Position.x));
+            Assert.That(endSeeds[0].Position.x, Is.GreaterThan(anchor.Position.x));
+        }
+
+        [Test]
+        public void RequiredFloorRelationTargetsCenterOfCompatibleSemanticSupport()
+        {
+            _scene.Dispose();
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                ~0,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.AllMatchingSurfacesInVolume);
+            _scene = new GenerationTestScene(
+                settings,
+                new Bounds(new Vector3(0f, 2f, 0f), new Vector3(24f, 4f, 20f)));
+
+            TagCategory supportCategory = _scene.Track(ScriptableObject.CreateInstance<TagCategory>());
+            supportCategory.Initialize(categoryUsage: TagCategoryUsage.Surface);
+            SemanticTag markerSupport = _scene.Track(ScriptableObject.CreateInstance<SemanticTag>());
+            markerSupport.Initialize(supportCategory);
+
+            Vector3 supportPosition = new(3.137f, 1f, 2.719f);
+            GameObject supportObject = _scene.CreateGameObject("Semantic Marker Support");
+            supportObject.transform.position = supportPosition;
+            BoxCollider supportCollider = supportObject.AddComponent<BoxCollider>();
+            supportCollider.size = new Vector3(0.9f, 0.1f, 0.9f);
+            supportObject.AddComponent<PlacementSurfaceDescriptor>().SetSurfaceTags(new[] { markerSupport });
+
+            AssetDefinition anchorAsset = _scene.CreateAsset("Trailhead", size: Vector3.one);
+            AssetDefinition sign = _scene.CreateAsset(
+                "Semantic Sign",
+                PlacementType.Floor,
+                new Vector3(0.4f, 1f, 0.4f));
+            sign.SetRequiredSupportTags(new[] { markerSupport });
+            sign.AssetRelativePlacement.ConfigureAsset(
+                anchorAsset,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                10f,
+                AssetRelativeFacing.Any);
+            Physics.SyncTransforms();
+
+            RelativeAnchor anchor = new(
+                Vector3.zero,
+                new Bounds(Vector3.zero, Vector3.one),
+                "Trailhead Anchor",
+                Vector3.forward,
+                Vector3.right,
+                anchorAsset,
+                identity: supportObject);
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(
+                count: 1,
+                targets: PlacementTarget.Floor,
+                areaSettings: settings));
+
+            var seeds = RequiredRelationCandidateFactory.Create(context, sign, anchor, null);
+
+            Assert.That(seeds, Has.Some.Matches<CandidateSeed>(seed =>
+                seed.SurfaceCollider == supportCollider &&
+                Vector2.Distance(
+                    new Vector2(seed.Position.x, seed.Position.z),
+                    new Vector2(supportCollider.bounds.center.x, supportCollider.bounds.center.z)) < 0.001f));
+        }
+
+        [Test]
+        public void RequiredInsideSpaceRelationUsesCenteredLocalFallbackAboveAnchor()
+        {
+            AssetDefinition desk = _scene.CreateAsset(
+                "Floating Relation Desk",
+                size: new Vector3(2f, 1f, 1f));
+            AssetDefinition coin = _scene.CreateAsset(
+                "Floating Relation Coin",
+                PlacementType.InsideSpace,
+                Vector3.one * 0.2f);
+            coin.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Above,
+                0.25f,
+                1.5f,
+                AssetRelativeFacing.Any);
+            coin.AssetRelativePlacement.SetAlignment(AssetRelativeAlignment.Center);
+            coin.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+            Vector3 anchorPosition = new(0f, 2f, 0f);
+            CreateRelationAnchor("Floating Relation Desk Anchor", desk, anchorPosition);
+
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(
+                count: 1,
+                targets: PlacementTarget.InsideSpace,
+                seed: 482));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { coin },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.IsComplete, Is.True, outcome.Message);
+            PlannedObject planned = context.Plan.Objects.Single();
+            Assert.That(planned.Asset, Is.EqualTo(coin));
+            Assert.That(planned.Candidate.Position.y, Is.GreaterThan(anchorPosition.y));
+            Assert.That(planned.Candidate.Position.x, Is.EqualTo(anchorPosition.x).Within(0.001f));
+            Assert.That(planned.Candidate.Position.z, Is.EqualTo(anchorPosition.z).Within(0.001f));
+        }
+
+        [Test]
         public void FailedRequiredCompositionRollsBackRootAndAcceptedDiagnostics()
         {
             AssetDefinition monitor = _scene.CreateAsset("Rollback Monitor", size: Vector3.one * 0.2f);
