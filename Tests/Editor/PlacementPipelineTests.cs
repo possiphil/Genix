@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
@@ -110,6 +111,27 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void CandidateFactoryUsesCorrectedBoundsForSurfaceOffset()
+        {
+            AssetDefinition asset = CreateAsset("Sideways Floor", PlacementType.Floor, new Vector3(2f, 3f, 4f));
+            asset.SetPrefabRotationOffset(new Vector3(90f, 0f, 0f));
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, PlacementTarget.Floor);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+            OrientedBounds bounds = CandidateFactory.GetBounds(candidate, asset);
+
+            Assert.That(asset.BoundsSize.y, Is.EqualTo(4f).Within(0.0001f));
+            Assert.That(candidate.Position.y, Is.EqualTo(2f).Within(0.0001f));
+            Assert.That(bounds.ToAxisAlignedBounds().min.y, Is.EqualTo(0f).Within(0.0001f));
+            Assert.That(candidate.Rotation, Is.EqualTo(Quaternion.identity));
+        }
+
+        [Test]
         public void CandidateFactoryPlacesZeroHeightWallAssetFlushWithBaseline()
         {
             AssetDefinition asset = CreateAsset("Wall", PlacementType.Wall, new Vector3(2f, 3f, 4f));
@@ -123,6 +145,50 @@ namespace Genix.Tests
             PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
 
             Assert.That(candidate.Position.y, Is.EqualTo(3.5f));
+        }
+
+        [Test]
+        public void CandidateFactoryAppliesSurfaceSinkWithoutAdaptiveFit()
+        {
+            AssetDefinition asset = CreateAsset("Strict Wall", PlacementType.Wall, new Vector3(2f, 3f, 0.4f));
+            SetSerialized(asset, "surfaceSinkOffset", 0.05f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, PlacementTarget.Wall);
+            CandidateSeed seed = new(
+                new Vector3(1f, 2f, 3f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.back,
+                placementType: PlacementType.Wall);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+
+            Assert.That(candidate.Position.z, Is.EqualTo(2.85f).Within(0.0001f));
+            Assert.That(candidate.HasSurfaceFit, Is.False);
+        }
+
+        [Test]
+        public void ValidatorIgnoresConfiguredSurfaceSinkForTargetContainment()
+        {
+            AssetDefinition asset = CreateAsset("Sunk Wall", PlacementType.Wall, new Vector3(2f, 3f, 0.4f));
+            SetSerialized(asset, "surfaceSinkOffset", 0.05f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, PlacementTarget.Wall);
+            CandidateSeed seed = new(
+                new Vector3(0f, 2f, context.TargetBounds.max.z),
+                Quaternion.identity,
+                surfaceNormal: Vector3.back,
+                placementType: PlacementType.Wall);
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, asset),
+                context,
+                asset,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(reason, Is.Not.EqualTo(RejectionReason.OutsideTargetVolume));
+            Assert.That(reason, Is.Not.EqualTo(RejectionReason.ExceedsTargetHeight));
+            Assert.That(valid || reason != RejectionReason.OutsideTargetVolume, Is.True);
         }
 
         [Test]
@@ -182,6 +248,38 @@ namespace Genix.Tests
             Assert.That(candidate.HasSurfaceFit, Is.False);
             Assert.That(valid, Is.False);
             Assert.That(reason, Is.EqualTo(RejectionReason.InsufficientSurfaceSupport));
+        }
+
+        [Test]
+        public void AdaptiveWallValidationRechecksTheFinalAlignedFootprint()
+        {
+            GameObject wall = CreateGameObject("Narrow Final Wall Surface");
+            wall.transform.position = new Vector3(0f, 2.5f, -5.25f);
+            BoxCollider collider = wall.AddComponent<BoxCollider>();
+            collider.size = new Vector3(0.5f, 5f, 0.5f);
+            Physics.SyncTransforms();
+            AssetDefinition asset = CreateAsset(
+                "Final Footprint Wall",
+                PlacementType.Wall,
+                new Vector3(2f, 2f, 0.5f));
+            SetSerialized(asset, "surfaceFitMode", SurfaceFitMode.Adaptive);
+            SetSerialized(asset, "minSurfaceSupport", 1f);
+            PlacementCandidate candidate = new(
+                new Vector3(0f, 2.5f, -4.75f),
+                Quaternion.LookRotation(Vector3.forward, Vector3.up),
+                collider,
+                Vector3.forward,
+                placementType: PlacementType.Wall,
+                hasSurfaceFit: true,
+                surfaceFit: new SurfaceFitResult(
+                    new Vector3(0f, 2.5f, -5f),
+                    Vector3.forward,
+                    0f,
+                    1f));
+
+            bool supported = _area.ContainsPlacementFootprint(candidate, asset);
+
+            Assert.That(supported, Is.False);
         }
 
         [Test]
