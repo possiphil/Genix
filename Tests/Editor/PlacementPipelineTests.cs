@@ -1556,6 +1556,189 @@ namespace Genix.Tests
             Assert.That(seed.PlacementType, Is.EqualTo(PlacementType.InsideSpace));
         }
 
+        [Test]
+        public void PathPlacementValidatesDistanceAndAuthoredSide()
+        {
+            SemanticTag path = CreateAssetTag("Trail Path");
+            CreatePathSource(path);
+            AssetDefinition asset = CreateAsset("Trail Bench", PlacementType.Floor, Vector3.one);
+            asset.PathPlacement.Configure(
+                path,
+                1f,
+                3f,
+                PathPlacementSide.Right,
+                PathPlacementFacing.Any,
+                0f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+
+            Assert.That(PathPlacementSource.TryValidate(
+                context,
+                asset,
+                new Vector3(2f, 0f, 0f),
+                out RejectionReason acceptedReason,
+                out _), Is.True);
+            Assert.That(acceptedReason, Is.EqualTo(RejectionReason.None));
+
+            Assert.That(PathPlacementSource.TryValidate(
+                context,
+                asset,
+                new Vector3(-2f, 0f, 0f),
+                out RejectionReason sideReason,
+                out _), Is.False);
+            Assert.That(sideReason, Is.EqualTo(RejectionReason.WrongPathSide));
+
+            Assert.That(PathPlacementSource.TryValidate(
+                context,
+                asset,
+                new Vector3(4f, 0f, 0f),
+                out RejectionReason distanceReason,
+                out _), Is.False);
+            Assert.That(distanceReason, Is.EqualTo(RejectionReason.OutsidePathDistance));
+        }
+
+        [Test]
+        public void PathFacingTurnsFloorAssetTowardNearestPathPoint()
+        {
+            SemanticTag path = CreateAssetTag("Facing Path");
+            CreatePathSource(path);
+            AssetDefinition asset = CreateAsset("Facing Bench", PlacementType.Floor, Vector3.one);
+            asset.PathPlacement.Configure(
+                path,
+                0f,
+                5f,
+                PathPlacementSide.Any,
+                PathPlacementFacing.TowardPath,
+                0f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            CandidateSeed seed = new(
+                new Vector3(2f, 0f, 0f),
+                Quaternion.identity,
+                null,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, asset, 0, 1, 0f);
+
+            Assert.That(Vector3.Angle(candidate.Rotation * Vector3.forward, Vector3.left), Is.LessThan(0.01f));
+        }
+
+        [Test]
+        public void PathPlacementRejectsConfiguredEndpointMargin()
+        {
+            SemanticTag path = CreateAssetTag("Endpoint Path");
+            CreatePathSource(path);
+            AssetDefinition asset = CreateAsset("Endpoint Sign", PlacementType.Floor, Vector3.one);
+            asset.PathPlacement.Configure(
+                path,
+                0f,
+                3f,
+                PathPlacementSide.Any,
+                PathPlacementFacing.AlongPath,
+                0f,
+                1.5f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+
+            Assert.That(PathPlacementSource.TryValidate(
+                context,
+                asset,
+                new Vector3(2f, 0f, 3.5f),
+                out RejectionReason endpointReason,
+                out _), Is.False);
+            Assert.That(endpointReason, Is.EqualTo(RejectionReason.TooCloseToPathEndpoint));
+
+            Assert.That(PathPlacementSource.TryValidate(
+                context,
+                asset,
+                new Vector3(2f, 0f, 0f),
+                out RejectionReason centerReason,
+                out _), Is.True);
+            Assert.That(centerReason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
+        public void PathPlacementFacingRemainsContinuousAcrossPolylineVertices()
+        {
+            SemanticTag path = CreateAssetTag("Curved Path");
+            GameObject sourceObject = CreateGameObject("Curved Path Source");
+            PathPlacementSource source = sourceObject.AddComponent<PathPlacementSource>();
+            source.SetPathTags(new[] { path });
+            source.SetWorldPoints(new[]
+            {
+                new Vector3(0f, 0f, -2f),
+                Vector3.zero,
+                new Vector3(2f, 0f, 0f)
+            });
+
+            Assert.That(source.TryGetNearestFrame(
+                new Vector3(0f, 0f, -0.01f),
+                out PathPlacementFrame beforeVertex), Is.True);
+            Assert.That(source.TryGetNearestFrame(
+                new Vector3(0.01f, 0f, 0f),
+                out PathPlacementFrame afterVertex), Is.True);
+
+            Assert.That(Vector3.Angle(beforeVertex.Forward, afterVertex.Forward), Is.LessThan(1f));
+            Assert.That(
+                Vector3.Angle(beforeVertex.Forward, new Vector3(1f, 0f, 1f)),
+                Is.LessThan(1f));
+        }
+
+        [Test]
+        public void RegularPathStationsCreatePairedAnchorsOnBothSides()
+        {
+            SemanticTag path = CreateAssetTag("Station Path");
+            CreatePathSource(path);
+            AssetDefinition asset = CreateAsset("Station Bollard", PlacementType.Floor, Vector3.one * 0.25f);
+            asset.AssetRelativePlacement.ConfigureTag(
+                path,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                0.75f,
+                AssetRelativeFacing.Any);
+            asset.AssetRelativePlacement.ConfigurePathStations(
+                PathPlacementSide.BothSides,
+                4f,
+                2f,
+                0f,
+                2);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+
+            IReadOnlyList<RelativeAnchor> anchors = context.GetPathStationAnchors(asset);
+
+            Assert.That(anchors, Has.Count.EqualTo(4));
+            Assert.That(anchors.Where(anchor => anchor.Position.x < 0f).Count(), Is.EqualTo(2));
+            Assert.That(anchors.Where(anchor => anchor.Position.x > 0f).Count(), Is.EqualTo(2));
+            Assert.That(anchors, Has.All.Matches<RelativeAnchor>(anchor =>
+                Mathf.Abs(Mathf.Abs(anchor.Position.x) - 2f) < 0.001f));
+        }
+
+        [Test]
+        public void RegularPathStationsAreCachedPerAssetAndRun()
+        {
+            SemanticTag path = CreateAssetTag("Cached Path");
+            CreatePathSource(path);
+            AssetDefinition asset = CreateAsset("Cached Bollard", PlacementType.Floor, Vector3.one * 0.25f);
+            asset.AssetRelativePlacement.ConfigureTag(
+                path,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                0.75f,
+                AssetRelativeFacing.Any);
+            asset.AssetRelativePlacement.ConfigurePathStations(
+                PathPlacementSide.BothSides,
+                4f,
+                2f,
+                0f,
+                2);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+
+            IReadOnlyList<RelativeAnchor> first = context.GetPathStationAnchors(asset);
+            IReadOnlyList<RelativeAnchor> second = context.GetPathStationAnchors(asset);
+
+            Assert.That(second, Is.SameAs(first));
+        }
+
         private GenerationContext CreateContext(
             SamplingAlgorithm algorithm,
             PlacementTarget targets = PlacementTarget.Floor,
@@ -1608,6 +1791,19 @@ namespace Genix.Tests
             return asset;
         }
 
+        private PathPlacementSource CreatePathSource(SemanticTag pathTag)
+        {
+            GameObject sourceObject = CreateGameObject("Path Source");
+            PathPlacementSource source = sourceObject.AddComponent<PathPlacementSource>();
+            source.SetPathTags(new[] { pathTag });
+            source.SetWorldPoints(new[]
+            {
+                new Vector3(0f, 0f, -4f),
+                new Vector3(0f, 0f, 4f)
+            });
+            return source;
+        }
+
         private GameObject CreateGameObject(string name)
         {
             GameObject value = new(name);
@@ -1626,9 +1822,33 @@ namespace Genix.Tests
 
         private SemanticTag CreateTag(string name)
         {
+            TagCategory category = CreateSurfaceCategory($"{name} Surface Category");
+            return CreateTag(name, category);
+        }
+
+        private TagCategory CreateSurfaceCategory(string name)
+        {
             TagCategory category = ScriptableObject.CreateInstance<TagCategory>();
-            category.name = $"{name} Surface Category";
+            category.name = name;
             category.Initialize(true, TagCategoryUsage.Surface);
+            _objects.Add(category);
+            return category;
+        }
+
+        private SemanticTag CreateTag(string name, TagCategory category)
+        {
+            SemanticTag tag = ScriptableObject.CreateInstance<SemanticTag>();
+            tag.name = name;
+            tag.Initialize(category);
+            _objects.Add(tag);
+            return tag;
+        }
+
+        private SemanticTag CreateAssetTag(string name)
+        {
+            TagCategory category = ScriptableObject.CreateInstance<TagCategory>();
+            category.name = $"{name} Asset Category";
+            category.Initialize(true, TagCategoryUsage.Asset);
             SemanticTag tag = ScriptableObject.CreateInstance<SemanticTag>();
             tag.name = name;
             tag.Initialize(category);
