@@ -138,6 +138,44 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void SharedTagCountSelectsExactlyOneVariantInLargerPool()
+        {
+            SemanticTag coatRack = CreateAssetTag("Coat Rack Choice");
+            AssetDefinition standing = _scene.CreateAsset(
+                "Standing Coat Rack",
+                PlacementType.Floor,
+                Vector3.one * 0.25f);
+            AssetDefinition wall = _scene.CreateAsset(
+                "Wall Coat Rack",
+                PlacementType.Wall,
+                Vector3.one * 0.25f);
+            AssetDefinition filler = _scene.CreateAsset(
+                "Office Filler",
+                PlacementType.Floor,
+                Vector3.one * 0.25f);
+            standing.AddTag(coatRack);
+            wall.AddTag(coatRack);
+            AssetPoolTagLimit choice = new();
+            choice.Configure(coatRack, 1, 1);
+            _scene.Pool.SetTagPlacementLimits(new[] { choice });
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(
+                count: 5,
+                targets: PlacementTarget.Floor | PlacementTarget.Wall,
+                seed: 412));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { standing, wall, filler },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.IsComplete, Is.True, outcome.Message);
+            Assert.That(context.Plan.GetAssetTagCount(coatRack), Is.EqualTo(1));
+            Assert.That(
+                context.Plan.GetAssetCount(standing) + context.Plan.GetAssetCount(wall),
+                Is.EqualTo(1));
+        }
+
+        [Test]
         public void SharedTagCountIncludesExistingVariantAcrossRuns()
         {
             SemanticTag coatRack = CreateAssetTag("Persistent Coat Rack Choice");
@@ -185,6 +223,37 @@ namespace Genix.Tests
             Assert.That(outcome.IsComplete, Is.True, outcome.Message);
             Assert.That(context.Plan.GetAssetCount(filler), Is.EqualTo(2));
             Assert.That(context.Plan.GetAssetTagCount(coatRack), Is.Zero);
+        }
+
+        [Test]
+        public void SharedTagCountReportsMissingRequiredVariant()
+        {
+            SemanticTag coatRack = CreateAssetTag("Impossible Coat Rack Choice");
+            AssetDefinition wall = _scene.CreateAsset(
+                "Wall-Only Coat Rack",
+                PlacementType.Wall,
+                Vector3.one * 0.25f);
+            AssetDefinition filler = _scene.CreateAsset(
+                "Floor-Only Office Filler",
+                PlacementType.Floor,
+                Vector3.one * 0.25f);
+            wall.AddTag(coatRack);
+            AssetPoolTagLimit choice = new();
+            choice.Configure(coatRack, 1, 1);
+            _scene.Pool.SetTagPlacementLimits(new[] { choice });
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(
+                count: 2,
+                targets: PlacementTarget.Floor,
+                seed: 177));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { wall, filler },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.IsComplete, Is.False);
+            Assert.That(outcome.PlacedCount, Is.EqualTo(1));
+            Assert.That(outcome.Message, Does.Contain("Impossible Coat Rack Choice 0/1"));
         }
 
         [Test]
