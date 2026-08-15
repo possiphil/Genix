@@ -616,6 +616,88 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void ValidatorUsesThreeDimensionalPoissonSpacingForInsideSpace()
+        {
+            AssetDefinition asset = CreateAsset("Volume", PlacementType.InsideSpace, Vector3.one);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.BridsonPoissonDisk,
+                PlacementTarget.InsideSpace,
+                poissonDistance: 1.2f);
+            context.Plan.Add(asset, InsideSpaceCandidate(new Vector3(0f, 1f, 0f)), "Existing Volume Object");
+            PlacementCandidate verticallySeparated = InsideSpaceCandidate(new Vector3(0f, 3f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                verticallySeparated,
+                new OrientedBounds(verticallySeparated.Position, Vector3.one, Quaternion.identity),
+                context,
+                asset,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.True);
+            Assert.That(reason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
+        public void ValidatorRejectsInsideSpaceCandidateWithinThreeDimensionalPoissonDistance()
+        {
+            AssetDefinition asset = CreateAsset("Volume", PlacementType.InsideSpace, Vector3.one);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.BridsonPoissonDisk,
+                PlacementTarget.InsideSpace,
+                poissonDistance: 1.2f);
+            context.Plan.Add(asset, InsideSpaceCandidate(new Vector3(0f, 1f, 0f)), "Existing Volume Object");
+            PlacementCandidate nearby = InsideSpaceCandidate(new Vector3(0f, 1.75f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                nearby,
+                new OrientedBounds(nearby.Position, Vector3.one, Quaternion.identity),
+                context,
+                asset,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.TooCloseToGenerated));
+            Assert.That(relatedName, Is.EqualTo("Existing Volume Object"));
+        }
+
+        [Test]
+        public void GeneratedSceneSpacingUsesThreeDimensionalDistanceForInsideSpace()
+        {
+            GameObject generated = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            generated.name = "Previous Volume Object";
+            generated.transform.SetParent(_generatedRoot.transform);
+            generated.transform.position = new Vector3(0f, 1f, 0f);
+            _objects.Add(generated);
+            Physics.SyncTransforms();
+            AssetDefinition asset = CreateAsset("Volume", PlacementType.InsideSpace, Vector3.one);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.BridsonPoissonDisk,
+                PlacementTarget.InsideSpace,
+                poissonDistance: 1.2f,
+                generatedObjects: SceneObjectIndex.CollectGenerated(_generatedRoot.transform));
+
+            Assert.That(PlacementValidator.TryRejectByGeneratedSceneSpacing(
+                new CandidateSeed(
+                    new Vector3(0f, 3f, 0f),
+                    Quaternion.identity,
+                    placementType: PlacementType.InsideSpace),
+                asset,
+                context,
+                out _), Is.False);
+            Assert.That(PlacementValidator.TryRejectByGeneratedSceneSpacing(
+                new CandidateSeed(
+                    new Vector3(0f, 1.75f, 0f),
+                    Quaternion.identity,
+                    placementType: PlacementType.InsideSpace),
+                asset,
+                context,
+                out string relatedName), Is.True);
+            Assert.That(relatedName, Is.EqualTo("Previous Volume Object"));
+        }
+
+        [Test]
         public void ValidatorRejectsOverlapWithPreviouslyGeneratedSceneObject()
         {
             GameObject generated = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -1566,6 +1648,12 @@ namespace Genix.Tests
             Quaternion.identity,
             surfaceNormal: Vector3.forward,
             placementType: PlacementType.Wall);
+
+        private static PlacementCandidate InsideSpaceCandidate(Vector3 position) => new(
+            position,
+            Quaternion.identity,
+            surfaceNormal: Vector3.up,
+            placementType: PlacementType.InsideSpace);
 
         private static PlacementTarget ToTarget(PlacementType placementType) => placementType switch
         {
