@@ -279,6 +279,69 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void SameRunAssetDependenciesUnlockAndPlanInOrder()
+        {
+            AssetDefinition monitor = _scene.CreateAsset("Monitor", size: Vector3.one * 0.25f);
+            AssetDefinition keyboard = _scene.CreateAsset("Keyboard", size: Vector3.one * 0.25f);
+            AssetDefinition mouse = _scene.CreateAsset("Mouse", size: Vector3.one * 0.25f);
+            keyboard.AssetRelativePlacement.ConfigureAsset(
+                monitor,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                100f,
+                AssetRelativeFacing.Any);
+            mouse.AssetRelativePlacement.ConfigureAsset(
+                keyboard,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                100f,
+                AssetRelativeFacing.Any);
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(count: 3, seed: 9281));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { mouse, keyboard, monitor },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.IsComplete, Is.True, outcome.Message);
+            Assert.That(
+                context.Plan.Objects.Select(item => item.Asset),
+                Is.EqualTo(new[] { monitor, keyboard, mouse }));
+        }
+
+        [Test]
+        public void CircularSameRunAssetDependenciesReportAnchorProblem()
+        {
+            AssetDefinition first = _scene.CreateAsset("First", size: Vector3.one * 0.25f);
+            AssetDefinition second = _scene.CreateAsset("Second", size: Vector3.one * 0.25f);
+            first.AssetRelativePlacement.ConfigureAsset(
+                second,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                2f,
+                AssetRelativeFacing.Any);
+            second.AssetRelativePlacement.ConfigureAsset(
+                first,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                2f,
+                AssetRelativeFacing.Any);
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(count: 1));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { first, second },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.ShouldApply, Is.False);
+            Assert.That(outcome.Message, Does.Contain("missing or circular asset-relative anchors"));
+        }
+
+        [Test]
         public void BalancedDistributionHonorsPerTargetBudgets()
         {
             AssetDefinition floor = _scene.CreateAsset("Balanced Floor", PlacementType.Floor);
