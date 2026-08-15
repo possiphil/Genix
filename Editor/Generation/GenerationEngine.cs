@@ -29,6 +29,12 @@ namespace Genix.Editor.Generation
                     "No selected placement target has usable assets and matching area surfaces after prefab, semantic tag, and area filtering.");
             }
 
+            if (AreAllUsableAssetsWaitingForAnchors(context, assets, usableTargets))
+            {
+                return GenerationOutcome.Failed(
+                    "All eligible assets are waiting for missing or circular asset-relative anchors.");
+            }
+
             long namingStart = StartPlanningStep(profiler);
             GeneratedObjectNamer namer = new(context.GeneratedParent);
             StopAndRecordPlanningStep(profiler, PlanningProfileStep.ObjectNaming, namingStart);
@@ -243,7 +249,24 @@ namespace Genix.Editor.Generation
                                 (usableTargets & ToPlacementTarget(asset.PlacementType)) != 0)
                 .ToList();
             return usableAssets.Count > 0 && usableAssets.All(asset =>
-                asset.HasReachedPlacementLimit(context.Plan.GetAssetCount(asset)));
+                context.AssetPool.HasReachedPlacementLimit(asset, context));
+        }
+
+        private static bool AreAllUsableAssetsWaitingForAnchors(
+            GenerationContext context,
+            IReadOnlyList<AssetDefinition> assets,
+            PlacementTarget usableTargets)
+        {
+            if (context == null || assets == null)
+                return false;
+
+            List<AssetDefinition> availableByLimit = assets
+                .Where(asset => asset && asset.Prefab &&
+                                (usableTargets & ToPlacementTarget(asset.PlacementType)) != 0 &&
+                                !context.AssetPool.HasReachedPlacementLimit(asset, context))
+                .ToList();
+            return availableByLimit.Count > 0 && availableByLimit.All(asset =>
+                !RelativeAnchorProvider.CanAttemptAsset(context, asset));
         }
 
         private static PlacementTarget ToPlacementTarget(PlacementType placementType) =>
@@ -351,6 +374,16 @@ namespace Genix.Editor.Generation
 
             float milliseconds = (float)((Stopwatch.GetTimestamp() - startTimestamp) * 1000.0 / Stopwatch.Frequency);
             profiler.RecordPlanningStep(step, milliseconds);
+        }
+
+        private static GenerationOutcome CreateRequiredRelationFailureOutcome(
+            GenerationContext context,
+            RequiredRelationPlanner relationPlanner)
+        {
+            string message = $"Required asset relations could not be completed.{relationPlanner.FailureSummary}";
+            return context.BestEffort && context.Plan.Count > 0
+                ? GenerationOutcome.Partial(context.Plan.Count, $"Best Effort planned {context.Plan.Count} objects. {message}")
+                : GenerationOutcome.Failed(context.Plan.Count, message);
         }
     }
 
