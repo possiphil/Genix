@@ -47,6 +47,346 @@ namespace Genix.Editor.Generation
         public bool CanStart(AssetDefinition asset, int remainingSlots) =>
             asset && !_cyclicAssets.Contains(asset) && GetClosureCost(asset) <= remainingSlots;
 
+        public void CompleteExistingAnchors(
+            Func<PlacementType, CandidatePool> getPool,
+            GeneratedObjectNamer namer,
+            IDiagnosticsSink diagnostics,
+            IGenerationProfiler profiler,
+            Action<PlacementCandidate> onPlaced)
+        {
+            foreach (AssetDefinition dependent in _assets)
+            {
+                AssetRelativePlacementRule rule = dependent.AssetRelativePlacement;
+                if (rule?.IsConfigured != true || !rule.HasMinimumPerAnchor)
+                    continue;
+
+                IReadOnlyList<RelativeAnchor> anchors =
+                    RelativeAnchorProvider.CollectMatchingAssetAnchors(
+                        _context,
+                        rule,
+                        includePlannedObjects: false,
+                        dependentAsset: dependent);
+                foreach (RelativeAnchor anchor in anchors)
+                {
+                    int missing = rule.MinimumPerAnchor -
+                                  RelativeAnchorProvider.GetAssignedAssetCount(_context, dependent, rule, anchor);
+                    for (int i = 0; i < missing; i++)
+                    {
+                        if (!TryPlanComposition(
+                                dependent,
+                                anchor,
+                                getPool,
+                                namer,
+                                diagnostics,
+                                profiler,
+                                onPlaced))
+                        {
+                            AddFailure(dependent, anchor, missing - i);
+                            break;
+                        }
+                    }
+                }
+            }
+
+
+            foreach (AssetPoolAnchorGroupLimit group in _context.AssetPool.AnchorGroupLimits)
+            {
+                if (group is not { IsConfigured: true, HasMinimumPerAnchor: true })
+                    continue;
+
+                IReadOnlyList<RelativeAnchor> anchors =
+                    RelativeAnchorProvider.CollectMatchingAssetAnchors(
+                        _context,
+                        group,
+                        includePlannedObjects: false);
+                foreach (RelativeAnchor anchor in anchors)
+                {
+                    CompleteAnchorGroup(
+                        group,
+                        anchor,
+                        getPool,
+                        namer,
+                        diagnostics,
+                        profiler,
+                        onPlaced,
+                        null,
+                        new HashSet<AssetDefinition>());
+                }
+            }
+        }
+
+        public bool CompleteNewAnchor(
+            PlannedObject root,
+            Func<PlacementType, CandidatePool> getPool,
+            GeneratedObjectNamer namer,
+            IDiagnosticsSink diagnostics,
+            IGenerationProfiler profiler,
+            Action<PlacementCandidate> onPlaced)
+        {
+            if (!root.Asset || _cyclicAssets.Contains(root.Asset))
+                return false;
+
+            int failureCheckpoint = _failures.Count;
+            List<PlacementCandidate> placedCandidates = new();
+            bool completed = CompleteDependents(
+                RelativeAnchorProvider.CreatePlannedAnchor(root),
+                getPool,
+                namer,
+                diagnostics,
+                profiler,
+                placedCandidates,
+                new HashSet<AssetDefinition> { root.Asset });
+            if (completed)
+            {
+                foreach (PlacementCandidate candidate in placedCandidates)
+                    onPlaced?.Invoke(candidate);
+            }
+            else if (_failures.Count > failureCheckpoint)
+            {
+                _lastRollbackFailure = string.Join(
+                    "; ",
+                    _failures.Skip(failureCheckpoint).Distinct());
+                _failures.RemoveRange(failureCheckpoint, _failures.Count - failureCheckpoint);
+            }
+
+            return completed;
+        }
+
+        private bool TryPlanComposition(
+            AssetDefinition rootAsset,
+            RelativeAnchor requiredAnchor,
+            Func<PlacementType, CandidatePool> getPool,
+            GeneratedObjectNamer namer,
+            IDiagnosticsSink diagnostics,
+            IGenerationProfiler profiler,
+            Action<PlacementCandidate> onPlaced)
+        {
+            List<PlacementCandidate> placedCandidates = new();
+            if (!CanStart(rootAsset, _context.Count - _context.Plan.Count) ||
+                !TryPlanRequiredBranch(
+                    rootAsset,
+                    requiredAnchor,
+                    getPool,
+                    namer,
+                    diagnostics,
+                    profiler,
+                    placedCandidates,
+                    new HashSet<AssetDefinition>(),
+                    out _))
+            {
+                return false;
+            }
+
+            foreach (PlacementCandidate candidate in placedCandidates)
+                onPlaced?.Invoke(candidate);
+            return true;
+        }
+
+        private bool CompleteDependents(
+            RelativeAnchor anchor,
+            Func<PlacementType, CandidatePool> getPool,
+            GeneratedObjectNamer namer,
+            IDiagnosticsSink diagnostics,
+            IGenerationProfiler profiler,
+            List<PlacementCandidate> placedCandidates,
+            HashSet<AssetDefinition> ancestry)
+        {
+            if (anchor.Asset && _dependentsByAnchor.TryGetValue(anchor.Asset, out List<AssetDefinition> dependents))
+            {
+                foreach (AssetDefinition dependent in dependents)
+                {
+                    AssetRelativePlacementRule rule = dependent.AssetRelativePlacement;
+                    int missing = rule.MinimumPerAnchor -
+                                  RelativeAnchorProvider.GetAssignedAssetCount(_context, dependent, rule, anchor);
+
+                    for (int i = 0; i < missing; i++)
+                    {
+                        if (ancestry.Contains(dependent) ||
+                            !CanStart(dependent, _context.Count - _context.Plan.Count) ||
+                            !TryPlanRequiredBranch(
+                                dependent,
+                                anchor,
+                                getPool,
+                                namer,
+                                diagnostics,
+                                profiler,
+                                placedCandidates,
+                                ancestry,
+                                out _))
+                        {
+                            AddFailure(dependent, anchor, missing - i);
+                            return false;
+                        }
+                    }
+                }
+            }
+
+            foreach (AssetPoolAnchorGroupLimit group in _context.AssetPool.AnchorGroupLimits)
+            {
+                if (group is not { IsConfigured: true, HasMinimumPerAnchor: true } ||
+                    group.Source is not (AssetRelativeAnchorSource.Any or AssetRelativeAnchorSource.GeneratedObjects) ||
+                    !group.MatchesAnchor(anchor.Asset, anchor.AssetTags))
+                {
+                    continue;
+                }
+
+                if (!CompleteAnchorGroup(
+                        group,
+                        anchor,
+                        getPool,
+                        namer,
+                        diagnostics,
+                        profiler,
+                        null,
+                        placedCandidates,
+                        ancestry))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private bool CompleteAnchorGroup(
+            AssetPoolAnchorGroupLimit group,
+            RelativeAnchor anchor,
+            Func<PlacementType, CandidatePool> getPool,
+            GeneratedObjectNamer namer,
+            IDiagnosticsSink diagnostics,
+            IGenerationProfiler profiler,
+            Action<PlacementCandidate> onPlaced,
+            List<PlacementCandidate> placedCandidates,
+            HashSet<AssetDefinition> ancestry)
+        {
+            int assigned = RelativeAnchorProvider.GetAssignedAssetTagCount(_context, group, anchor);
+            int missing = Math.Max(0, group.MinimumPerAnchor - assigned);
+            if (missing == 0)
+                return true;
+
+            List<AssetDefinition> choices = _assets
+                .Where(asset => IsEligibleGroupMember(asset, group, anchor))
+                .OrderBy(asset => asset.AssetName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            _context.Random.Shuffle(choices);
+
+            for (int requiredIndex = 0; requiredIndex < missing; requiredIndex++)
+            {
+                bool placed = false;
+                foreach (AssetDefinition choice in choices)
+                {
+                    if (ancestry.Contains(choice) ||
+                        !CanStart(choice, _context.Count - _context.Plan.Count))
+                    {
+                        continue;
+                    }
+
+                    int candidateCheckpoint = placedCandidates?.Count ?? 0;
+                    List<PlacementCandidate> branchCandidates = placedCandidates ?? new List<PlacementCandidate>();
+                    if (TryPlanRequiredBranch(
+                            choice,
+                            anchor,
+                            getPool,
+                            namer,
+                            diagnostics,
+                            profiler,
+                            branchCandidates,
+                            ancestry,
+                            out _))
+                    {
+                        if (placedCandidates == null)
+                        {
+                            foreach (PlacementCandidate candidate in branchCandidates)
+                                onPlaced?.Invoke(candidate);
+                        }
+
+                        placed = true;
+                        break;
+                    }
+
+                    if (placedCandidates != null && placedCandidates.Count > candidateCheckpoint)
+                    {
+                        placedCandidates.RemoveRange(
+                            candidateCheckpoint,
+                            placedCandidates.Count - candidateCheckpoint);
+                    }
+                }
+
+                if (placed)
+                    continue;
+
+                AddGroupFailure(group, anchor, missing - requiredIndex);
+                return false;
+            }
+
+            return true;
+        }
+
+        private bool TryPlanRequiredBranch(
+            AssetDefinition asset,
+            RelativeAnchor anchor,
+            Func<PlacementType, CandidatePool> getPool,
+            GeneratedObjectNamer namer,
+            IDiagnosticsSink diagnostics,
+            IGenerationProfiler profiler,
+            List<PlacementCandidate> placedCandidates,
+            HashSet<AssetDefinition> ancestry,
+            out PlannedObject plannedObject)
+        {
+            plannedObject = default;
+
+            for (int attempt = 0; attempt < MaximumRequiredBranchAttempts; attempt++)
+            {
+                int planCheckpoint = _context.Plan.Count;
+                int candidateCheckpoint = placedCandidates.Count;
+                int failureCheckpoint = _failures.Count;
+
+                if (!TryPlanRequiredAsset(
+                        asset,
+                        anchor,
+                        getPool,
+                        namer,
+                        diagnostics,
+                        profiler,
+                        out PlannedObject attemptObject))
+                {
+                    return false;
+                }
+
+                placedCandidates.Add(attemptObject.Candidate);
+                ancestry.Add(asset);
+                bool completed = CompleteDependents(
+                    RelativeAnchorProvider.CreatePlannedAnchor(attemptObject),
+                    getPool,
+                    namer,
+                    diagnostics,
+                    profiler,
+                    placedCandidates,
+                    ancestry);
+                ancestry.Remove(asset);
+
+                if (completed)
+                {
+                    plannedObject = attemptObject;
+                    return true;
+                }
+
+                _context.Plan.RollbackTo(planCheckpoint);
+                diagnostics.RollbackPlacements(planCheckpoint);
+                if (placedCandidates.Count > candidateCheckpoint)
+                {
+                    placedCandidates.RemoveRange(
+                        candidateCheckpoint,
+                        placedCandidates.Count - candidateCheckpoint);
+                }
+
+                if (_failures.Count > failureCheckpoint)
+                    _failures.RemoveRange(failureCheckpoint, _failures.Count - failureCheckpoint);
+            }
+
+            return false;
+        }
+
         private bool TryPlanRequiredAsset(
             AssetDefinition asset,
             RelativeAnchor anchor,
