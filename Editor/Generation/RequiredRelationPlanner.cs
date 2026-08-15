@@ -6,6 +6,7 @@ using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Extensions;
 using Genix.Placement;
+using Genix.Profiling;
 
 namespace Genix.Editor.Generation
 {
@@ -45,6 +46,85 @@ namespace Genix.Editor.Generation
 
         public bool CanStart(AssetDefinition asset, int remainingSlots) =>
             asset && !_cyclicAssets.Contains(asset) && GetClosureCost(asset) <= remainingSlots;
+
+        private bool TryPlanRequiredAsset(
+            AssetDefinition asset,
+            RelativeAnchor anchor,
+            Func<PlacementType, CandidatePool> getPool,
+            GeneratedObjectNamer namer,
+            IDiagnosticsSink diagnostics,
+            IGenerationProfiler profiler,
+            out PlannedObject plannedObject)
+        {
+            plannedObject = default;
+            CandidatePool pool = getPool?.Invoke(asset.PlacementType);
+            Dictionary<RejectionReason, int> rejectionCheckpoint = CaptureRejectionCounts(diagnostics);
+
+            object previousRequiredAnchor = _context.RequiredAssetRelationAnchorIdentity;
+            _context.RequiredAssetRelationAnchorIdentity = anchor.Identity;
+            try
+            {
+                string objectName = namer.Next(asset);
+                PlacementCandidate candidate = default;
+                CandidatePool localPool = GetLocalPool(asset, anchor, diagnostics, profiler);
+                bool found = localPool.Count > 0 && PlacementSolver.TryGetValidCandidate(
+                    _context,
+                    asset,
+                    localPool,
+                    out candidate,
+                    diagnostics,
+                    objectName,
+                    profiler);
+                if (!found)
+                {
+                    found = pool != null && pool.Count > 0 && PlacementSolver.TryGetValidCandidate(
+                        _context,
+                        asset,
+                        pool,
+                        out candidate,
+                        diagnostics,
+                        objectName,
+                        profiler,
+                        seed => RelativeAnchorProvider.IsPotentialSeedForAnchor(_context, seed, asset, anchor));
+                }
+
+                if (!found)
+                {
+                    _lastRequiredFailureDetail = FormatRejectionDelta(diagnostics, rejectionCheckpoint);
+                    return false;
+                }
+
+                _lastRequiredFailureDetail = string.Empty;
+                _context.Plan.Add(asset, candidate, objectName, anchor.Identity);
+                plannedObject = _context.Plan.Objects[_context.Plan.Count - 1];
+                return true;
+            }
+            finally
+            {
+                _context.RequiredAssetRelationAnchorIdentity = previousRequiredAnchor;
+            }
+        }
+
+        private CandidatePool GetLocalPool(
+            AssetDefinition asset,
+            RelativeAnchor anchor,
+            IDiagnosticsSink diagnostics,
+            IGenerationProfiler profiler)
+        {
+            LocalPoolKey key = new(asset, anchor.Identity);
+            if (_localCandidatePools.TryGetValue(key, out CandidatePool pool))
+                return pool;
+
+            List<CandidateSeed> seeds = RequiredRelationCandidateFactory.Create(
+                _context,
+                asset,
+                anchor,
+                profiler);
+            diagnostics.RecordCandidatePool(seeds.Count, seeds);
+            pool = new CandidatePool(seeds);
+            _localCandidatePools[key] = pool;
+            return pool;
+        }
 
         private void BuildGraph()
         {
