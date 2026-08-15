@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Genix.Assets;
+using Genix.Core;
+using Genix.Placement;
+
+namespace Genix.Editor.Generation
+{
+    /// <summary>Plans mandatory per-anchor dependents as complete, budgeted local compositions.</summary>
+    internal sealed class RequiredRelationPlanner
+    {
+        private const int MaximumRequiredBranchAttempts = 32;
+
+        private readonly GenerationContext _context;
+        private readonly IReadOnlyList<AssetDefinition> _assets;
+        private readonly Dictionary<AssetDefinition, List<AssetDefinition>> _dependentsByAnchor = new();
+        private readonly Dictionary<AssetDefinition, int> _closureCosts = new();
+        private readonly HashSet<AssetDefinition> _cyclicAssets = new();
+        private readonly Dictionary<LocalPoolKey, CandidatePool> _localCandidatePools = new();
+        private readonly List<string> _failures = new();
+        private string _lastRollbackFailure = string.Empty;
+        private string _lastRequiredFailureDetail = string.Empty;
+
+        public bool HasFailures => _failures.Count > 0;
+        public string FailureSummary => _failures.Count == 0
+            ? string.Empty
+            : $" Required relations not completed: {string.Join("; ", _failures.Distinct())}.";
+        public string LastRollbackSummary => string.IsNullOrEmpty(_lastRollbackFailure)
+            ? string.Empty
+            : $" Required composition rolled back: {_lastRollbackFailure}.";
+
+        public RequiredRelationPlanner(
+            GenerationContext context,
+            IReadOnlyList<AssetDefinition> assets)
+        {
+            _context = context;
+            _assets = assets != null
+                ? assets.Where(asset => asset && asset.Prefab).Distinct().ToList()
+                : Array.Empty<AssetDefinition>();
+            BuildGraph();
+        }
+
+        public bool CanStart(AssetDefinition asset, int remainingSlots) =>
+            asset && !_cyclicAssets.Contains(asset) && GetClosureCost(asset) <= remainingSlots;
+
+        private void BuildGraph()
+        {
+            foreach (AssetDefinition anchor in _assets)
+            {
+                List<AssetDefinition> dependents = _assets
+                    .Where(dependent => IsMandatoryGeneratedDependent(dependent, anchor))
+                    .OrderBy(dependent => dependent.AssetName, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (dependents.Count > 0)
+                    _dependentsByAnchor[anchor] = dependents;
+            }
+
+            foreach (AssetDefinition asset in _assets)
+                ComputeClosureCost(asset, new HashSet<AssetDefinition>());
+        }
+
+        private bool IsMandatoryGeneratedDependent(AssetDefinition dependent, AssetDefinition anchor)
+        {
+            AssetRelativePlacementRule rule = dependent.AssetRelativePlacement;
+            return rule?.IsConfigured == true &&
+                   rule.HasMinimumPerAnchor &&
+                   rule.Source is AssetRelativeAnchorSource.Any or AssetRelativeAnchorSource.GeneratedObjects &&
+                   rule.Matches(anchor, anchor.SemanticTags);
+        }
+
+        private int GetClosureCost(AssetDefinition asset) =>
+            _closureCosts.TryGetValue(asset, out int cost) ? cost : int.MaxValue;
+
+        private int ComputeClosureCost(AssetDefinition asset, HashSet<AssetDefinition> ancestry)
+        {
+            if (_closureCosts.TryGetValue(asset, out int cached))
+                return cached;
+            if (!ancestry.Add(asset))
+            {
+                foreach (AssetDefinition cyclic in ancestry)
+                    _cyclicAssets.Add(cyclic);
+                return int.MaxValue;
+            }
+
+            long cost = 1;
+            if (_dependentsByAnchor.TryGetValue(asset, out List<AssetDefinition> dependents))
+            {
+                foreach (AssetDefinition dependent in dependents)
+                {
+                    int dependentCost = ComputeClosureCost(dependent, ancestry);
+                    if (dependentCost == int.MaxValue)
+                    {
+                        cost = int.MaxValue;
+                        break;
+                    }
+
+                    cost += (long)dependent.AssetRelativePlacement.MinimumPerAnchor * dependentCost;
+                    if (cost >= int.MaxValue)
+                    {
+                        cost = int.MaxValue;
+                        break;
+                    }
+                }
+            }
+
+            ancestry.Remove(asset);
+            int resolved = (int)cost;
+            _closureCosts[asset] = resolved;
+            return resolved;
+        }
+
+        private static bool IsEligibleGroupMember(
+            AssetDefinition asset,
+            AssetPoolAnchorGroupLimit group,
+            RelativeAnchor anchor)
+        {
+            if (!group.MatchesMember(asset))
+                return false;
+
+            AssetRelativePlacementRule relation = asset.AssetRelativePlacement;
+            return relation?.IsConfigured == true && anchor.Matches(relation);
+        }
+
+        private readonly struct LocalPoolKey : IEquatable<LocalPoolKey>
+        {
+            private readonly AssetDefinition _asset;
+            private readonly object _anchorIdentity;
+
+            public LocalPoolKey(AssetDefinition asset, object anchorIdentity)
+            {
+                _asset = asset;
+                _anchorIdentity = anchorIdentity;
+            }
+
+            public bool Equals(LocalPoolKey other) =>
+                _asset == other._asset && Equals(_anchorIdentity, other._anchorIdentity);
+
+            public override bool Equals(object obj) => obj is LocalPoolKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    return ((_asset ? _asset.GetHashCode() : 0) * 397) ^
+                           (_anchorIdentity?.GetHashCode() ?? 0);
+                }
+            }
+        }
+    }
+}
