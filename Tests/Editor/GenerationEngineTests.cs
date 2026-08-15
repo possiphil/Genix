@@ -1,4 +1,5 @@
 using System.Linq;
+using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
@@ -309,6 +310,206 @@ namespace Genix.Tests
             Assert.That(
                 context.Plan.Objects.Select(item => item.Asset),
                 Is.EqualTo(new[] { monitor, keyboard, mouse }));
+        }
+
+        [Test]
+        public void ExactRelationsCompleteTransitiveCompositionLocally()
+        {
+            AssetDefinition monitor = _scene.CreateAsset("Required Monitor", size: Vector3.one * 0.2f);
+            AssetDefinition keyboard = _scene.CreateAsset("Required Keyboard", size: Vector3.one * 0.2f);
+            AssetDefinition mouse = _scene.CreateAsset("Required Mouse", size: Vector3.one * 0.2f);
+            keyboard.AssetRelativePlacement.ConfigureAsset(
+                monitor,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                100f,
+                AssetRelativeFacing.Any);
+            keyboard.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+            mouse.AssetRelativePlacement.ConfigureAsset(
+                keyboard,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                100f,
+                AssetRelativeFacing.Any);
+            mouse.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(count: 3, seed: 9281));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { mouse, keyboard, monitor },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.IsComplete, Is.True, outcome.Message);
+            Assert.That(
+                context.Plan.Objects.Select(item => item.Asset),
+                Is.EqualTo(new[] { monitor, keyboard, mouse }));
+            Assert.That(context.Plan.Objects[1].RelationAnchorIdentity, Is.Not.Null);
+            Assert.That(context.Plan.Objects[2].RelationAnchorIdentity, Is.Not.Null);
+        }
+
+        [Test]
+        public void RequiredCompositionDoesNotStartWithoutEnoughObjectBudget()
+        {
+            AssetDefinition monitor = _scene.CreateAsset("Budget Monitor", size: Vector3.one * 0.2f);
+            AssetDefinition keyboard = _scene.CreateAsset("Budget Keyboard", size: Vector3.one * 0.2f);
+            AssetDefinition mouse = _scene.CreateAsset("Budget Mouse", size: Vector3.one * 0.2f);
+            keyboard.AssetRelativePlacement.ConfigureAsset(
+                monitor,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                100f,
+                AssetRelativeFacing.Any);
+            keyboard.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.AtLeast, 1);
+            mouse.AssetRelativePlacement.ConfigureAsset(
+                keyboard,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                100f,
+                AssetRelativeFacing.Any);
+            mouse.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.AtLeast, 1);
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(count: 2));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { mouse, keyboard, monitor },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.ShouldApply, Is.False);
+            Assert.That(context.Plan.Count, Is.Zero);
+        }
+
+        [Test]
+        public void BudgetPlannerUsesIndependentAssetsInsteadOfStartingIncompleteComposition()
+        {
+            AssetDefinition monitor = _scene.CreateAsset("Reserved Monitor", size: Vector3.one * 0.2f);
+            AssetDefinition keyboard = _scene.CreateAsset("Reserved Keyboard", size: Vector3.one * 0.2f);
+            AssetDefinition mouse = _scene.CreateAsset("Reserved Mouse", size: Vector3.one * 0.2f);
+            AssetDefinition book = _scene.CreateAsset("Independent Book", size: Vector3.one * 0.2f);
+            keyboard.AssetRelativePlacement.ConfigureAsset(
+                monitor,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                100f,
+                AssetRelativeFacing.Any);
+            keyboard.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+            mouse.AssetRelativePlacement.ConfigureAsset(
+                keyboard,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                100f,
+                AssetRelativeFacing.Any);
+            mouse.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(count: 2, seed: 713));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { mouse, keyboard, monitor, book },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.IsComplete, Is.True, outcome.Message);
+            Assert.That(context.Plan.Objects, Has.All.Matches<PlannedObject>(item => item.Asset == book));
+        }
+
+        [Test]
+        public void ExactDesktopCompositionUsesLocalFallbackForTightRequiredRelations()
+        {
+            _scene.Dispose();
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                ~0,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.AllMatchingSurfacesInVolume);
+            _scene = new GenerationTestScene(
+                settings,
+                new Bounds(new Vector3(0f, 2f, 0f), new Vector3(20f, 4f, 12f)));
+            AssetDefinition desk = _scene.CreateAsset("Fallback Desk", size: new Vector3(2f, 0.1f, 1f));
+            AssetDefinition monitor = _scene.CreateAsset("Fallback Monitor", size: new Vector3(0.5f, 0.35f, 0.12f));
+            AssetDefinition keyboard = _scene.CreateAsset("Fallback Keyboard", size: new Vector3(0.45f, 0.04f, 0.15f));
+            AssetDefinition mouse = _scene.CreateAsset("Fallback Mouse", size: new Vector3(0.1f, 0.04f, 0.06f));
+            GenerationTestScene.SetSerialized(monitor, "randomYawRotation", false);
+            GenerationTestScene.SetSerialized(keyboard, "randomYawRotation", false);
+            GenerationTestScene.SetSerialized(mouse, "randomYawRotation", false);
+            monitor.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Back,
+                0f,
+                1f,
+                AssetRelativeFacing.Any,
+                true);
+            monitor.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+            keyboard.AssetRelativePlacement.ConfigureAsset(
+                monitor,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Front,
+                0f,
+                0.4f,
+                AssetRelativeFacing.Any,
+                true);
+            keyboard.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+            mouse.AssetRelativePlacement.ConfigureAsset(
+                keyboard,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Right,
+                0f,
+                0.1f,
+                AssetRelativeFacing.Any,
+                true);
+            mouse.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+
+            for (int i = 0; i < 4; i++)
+                CreateSupportedRelationAnchor($"Fallback Desk {i + 1}", desk, new Vector3(-6f + i * 4f, 1f, 0f));
+
+            Physics.SyncTransforms();
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(count: 12, seed: 381));
+            DiagnosticsRecorder diagnostics = new(context, DiagnosticsMode.Summary);
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { mouse, keyboard, monitor },
+                diagnostics);
+
+            string rejections = string.Join(", ", diagnostics.Diagnostics.CandidateRejectionCounts
+                .OrderByDescending(entry => entry.Value)
+                .Select(entry => $"{entry.Key}: {entry.Value}"));
+
+            Assert.That(outcome.IsComplete, Is.True, $"{outcome.Message} Rejections: {rejections}");
+            Assert.That(context.Plan.GetAssetCount(monitor), Is.EqualTo(4));
+            Assert.That(context.Plan.GetAssetCount(keyboard), Is.EqualTo(4));
+            Assert.That(context.Plan.GetAssetCount(mouse), Is.EqualTo(4));
+        }
+
+        [Test]
+        public void FailedRequiredCompositionRollsBackRootAndAcceptedDiagnostics()
+        {
+            AssetDefinition monitor = _scene.CreateAsset("Rollback Monitor", size: Vector3.one * 0.2f);
+            AssetDefinition keyboard = _scene.CreateAsset("Impossible Keyboard", size: Vector3.one * 0.2f);
+            keyboard.AssetRelativePlacement.ConfigureAsset(
+                monitor,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                100f,
+                100f,
+                AssetRelativeFacing.Any);
+            keyboard.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(count: 2));
+            DiagnosticsRecorder recorder = new(context, DiagnosticsMode.Summary);
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { keyboard, monitor },
+                recorder);
+
+            Assert.That(outcome.ShouldApply, Is.False);
+            Assert.That(context.Plan.Count, Is.Zero);
+            Assert.That(recorder.Diagnostics.PlacedObjectCount, Is.Zero);
+            Assert.That(recorder.Diagnostics.AcceptedCandidateCount, Is.Zero);
+            Assert.That(outcome.Message, Does.Contain("Required composition rolled back"));
         }
 
         [Test]
