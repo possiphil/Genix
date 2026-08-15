@@ -417,6 +417,108 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void ExactlyCompletesEachExplicitSceneAnchorAndPreventsOverflow()
+        {
+            AssetDefinition desk = _scene.CreateAsset("Scene Desk", size: Vector3.one * 0.2f);
+            AssetDefinition bin = _scene.CreateAsset("Scene Bin", size: Vector3.one * 0.2f);
+            bin.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                4f,
+                AssetRelativeFacing.Any);
+            bin.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+            CreateRelationAnchor("Left Scene Desk", desk, new Vector3(-4f, 0f, 0f));
+            CreateRelationAnchor("Right Scene Desk", desk, new Vector3(4f, 0f, 0f));
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(count: 3, seed: 811));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { bin },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.ShouldApply, Is.True, outcome.Message);
+            Assert.That(outcome.IsComplete, Is.False);
+            Assert.That(context.Plan.GetAssetCount(bin), Is.EqualTo(2));
+            Assert.That(
+                context.Plan.Objects.Select(item => item.RelationAnchorIdentity).Distinct().Count(),
+                Is.EqualTo(2));
+        }
+
+        [Test]
+        public void BetweenCompletesMinimumForEveryExplicitSceneAnchor()
+        {
+            AssetDefinition desk = _scene.CreateAsset("Between Scene Desk", size: Vector3.one * 0.2f);
+            AssetDefinition monitor = _scene.CreateAsset("Between Scene Monitor", size: Vector3.one * 0.2f);
+            monitor.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                4f,
+                AssetRelativeFacing.Any);
+            monitor.AssetRelativePlacement.SetCardinalityRange(1, 2);
+            CreateRelationAnchor("First Between Desk", desk, new Vector3(-4f, 0f, 0f));
+            CreateRelationAnchor("Second Between Desk", desk, new Vector3(4f, 0f, 0f));
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(count: 2, seed: 117));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { monitor },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.IsComplete, Is.True, outcome.Message);
+            Assert.That(context.Plan.GetAssetCount(monitor), Is.EqualTo(2));
+            Assert.That(
+                context.Plan.Objects.Select(item => item.RelationAnchorIdentity).Distinct().Count(),
+                Is.EqualTo(2));
+        }
+
+        [Test]
+        public void AnchorGroupExactlyCompletesOneTaggedVariantForEveryDesk()
+        {
+            SemanticTag display = CreateAssetTag("Display Group");
+            AssetDefinition desk = _scene.CreateAsset("Grouped Desk", size: Vector3.one * 0.2f);
+            AssetDefinition monitor = _scene.CreateAsset("Grouped Monitor", size: Vector3.one * 0.2f);
+            AssetDefinition laptop = _scene.CreateAsset("Grouped Laptop", size: Vector3.one * 0.2f);
+            monitor.AddTag(display);
+            laptop.AddTag(display);
+            monitor.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                4f,
+                AssetRelativeFacing.Any);
+            laptop.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                4f,
+                AssetRelativeFacing.Any);
+            AssetPoolAnchorGroupLimit group = new();
+            group.ConfigureAsset(desk, display, AssetRelativeAnchorSource.SceneAnchors);
+            group.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+            _scene.Pool.SetAnchorGroupLimits(new[] { group });
+            CreateRelationAnchor("Left Grouped Desk", desk, new Vector3(-4f, 0f, 0f));
+            CreateRelationAnchor("Right Grouped Desk", desk, new Vector3(4f, 0f, 0f));
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(count: 2, seed: 917));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { monitor, laptop },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.IsComplete, Is.True, outcome.Message);
+            Assert.That(context.Plan.GetAssetTagCount(display), Is.EqualTo(2));
+            Assert.That(
+                context.Plan.Objects.Select(item => item.RelationAnchorIdentity).Distinct().Count(),
+                Is.EqualTo(2));
+        }
+
+        [Test]
         public void ExactDesktopCompositionUsesLocalFallbackForTightRequiredRelations()
         {
             _scene.Dispose();
