@@ -549,7 +549,8 @@ namespace Genix.Editor.Windows
                 _useGenerationSeed,
                 _generationSeed,
                 _bestEffort,
-                _detailedDiagnostics);
+                _detailedDiagnostics,
+                CreateSupportDistributionSettings());
 
             return true;
         }

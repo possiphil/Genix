@@ -158,7 +158,8 @@ namespace Genix.Editor.Windows
                 _relativeSceneLayers,
                 _useGenerationSeed,
                 _generationSeed,
-                _bestEffort);
+                _bestEffort,
+                CreateSupportDistributionSettings());
         }
 
         private void ApplyGenerationPreset(GenerationPreset preset)
@@ -173,6 +174,7 @@ namespace Genix.Editor.Windows
             _placementTargets = settings.PlacementTargets;
             _targetDistributionMode = settings.TargetDistributionMode;
             _targetDistributionWeights = settings.TargetDistributionWeights;
+            ApplySupportDistributionSettings(settings.SupportDistribution);
             _areaDecompositionMode = settings.AreaDecompositionMode;
             _surfaceDiscoveryMode = settings.SurfaceDiscoveryMode;
             _floorSurfaceLayers = settings.FloorSurfaceLayers;
