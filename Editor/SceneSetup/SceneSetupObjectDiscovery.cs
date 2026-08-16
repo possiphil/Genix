@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Assets;
 using Genix.Layouts;
 using Genix.Placement;
 using Genix.Semantics;
@@ -63,6 +64,82 @@ namespace Genix.Editor.SceneConfiguration
             (DetailTarget == target || RelationAnchor == target);
     }
 
+    /// <summary>Captures designer-authored placement-surface settings for explicit copy and paste.</summary>
+    internal sealed class PlacementSurfaceSettingsSnapshot
+    {
+        private readonly SemanticTag[] _surfaceTags;
+        private readonly TagCategory[] _noneTagCategories;
+        private readonly SemanticTag[] _allowedAssetTags;
+        private readonly SemanticTag[] _forbiddenAssetTags;
+        private readonly bool _limitCapacity;
+        private readonly int _maxCapacity;
+        private readonly CapacityRuleSnapshot[] _capacityRules;
+
+        public string SourceName { get; }
+
+        private PlacementSurfaceSettingsSnapshot(PlacementSurfaceDescriptor source)
+        {
+            SourceName = source.gameObject.name;
+            _surfaceTags = source.SurfaceTags.Where(tag => tag).ToArray();
+            _noneTagCategories = source.NoneTagCategories.Where(category => category).ToArray();
+            _allowedAssetTags = source.AllowedAssetTags.Where(tag => tag).ToArray();
+            _forbiddenAssetTags = source.ForbiddenAssetTags.Where(tag => tag).ToArray();
+            _limitCapacity = source.LimitCapacity;
+            _maxCapacity = source.MaxCapacity;
+            _capacityRules = source.AssetCapacityRules
+                .Where(rule => rule != null)
+                .Select(rule => new CapacityRuleSnapshot(rule))
+                .ToArray();
+        }
+
+        public static PlacementSurfaceSettingsSnapshot Capture(PlacementSurfaceDescriptor source) =>
+            source ? new PlacementSurfaceSettingsSnapshot(source) : null;
+
+        public void ApplyTo(PlacementSurfaceDescriptor target)
+        {
+            if (!target)
+                return;
+
+            target.ResetTagSelections();
+            target.SetSurfaceTags(_surfaceTags);
+
+            foreach (TagCategory category in _noneTagCategories)
+                target.SetCategorySelection(category, new List<SemanticTag>(), selectNone: true);
+
+            target.SetAllowedAssetTags(_allowedAssetTags);
+            target.SetForbiddenAssetTags(_forbiddenAssetTags);
+            target.SetCapacity(_limitCapacity, _maxCapacity);
+            target.SetAssetCapacityRules(_capacityRules.Select(rule => rule.CreateRule()));
+        }
+
+        private readonly struct CapacityRuleSnapshot
+        {
+            private readonly PlacementSurfaceCapacityRuleScope _scope;
+            private readonly AssetDefinition _asset;
+            private readonly SemanticTag _assetTag;
+            private readonly int _maxCapacity;
+
+            public CapacityRuleSnapshot(PlacementSurfaceCapacityRule source)
+            {
+                _scope = source.Scope;
+                _asset = source.Asset;
+                _assetTag = source.AssetTag;
+                _maxCapacity = source.MaxCapacity;
+            }
+
+            public PlacementSurfaceCapacityRule CreateRule()
+            {
+                PlacementSurfaceCapacityRule rule = new();
+
+                if (_scope == PlacementSurfaceCapacityRuleScope.Asset)
+                    rule.ConfigureAsset(_asset, _maxCapacity);
+                else
+                    rule.ConfigureTag(_assetTag, _maxCapacity);
+
+                return rule;
+            }
+        }
+    }
 
     /// <summary>Creates explicit, editable collider regions for otherwise hidden support surfaces.</summary>
     internal static class SupportSurfaceRegionAuthoring
@@ -270,7 +347,8 @@ namespace Genix.Editor.SceneConfiguration
         private static bool ContainsLayer(LayerMask mask, int layer) =>
             (mask.value & (1 << layer)) != 0;
     }
-    /// <summary>Finds editable Genix surfaces and exclusion regions in all loaded scenes.</summary>
+
+    /// <summary>Finds editable Genix surfaces, fixed relation anchors, and exclusion regions in loaded scenes.</summary>
     internal static class SceneSetupObjectDiscovery
     {
         public static List<SceneSetupObjectEntry> Collect(LayerMask configuredSurfaceLayers)

@@ -31,6 +31,7 @@ namespace Genix.Editor.Windows
         private SceneSetupTypeFilter _sceneSetupTypeFilter;
         private bool _sceneSetupIssuesOnly;
         private bool _sceneSetupDirty = true;
+        private PlacementSurfaceSettingsSnapshot _surfaceSettingsClipboard;
 
         private void DrawSceneSetupTab(AssetCatalog catalog)
         {
