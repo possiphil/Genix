@@ -1540,6 +1540,234 @@ namespace Genix.Tests
             Assert.That(reason, Is.EqualTo(RejectionReason.OutsideAssetRelationRange));
         }
 
+        [TestCase(AssetRelativeFacing.Toward, 0f, 0f, -1f)]
+        [TestCase(AssetRelativeFacing.Away, 0f, 0f, 1f)]
+        [TestCase(AssetRelativeFacing.MatchForward, 1f, 0f, 0f)]
+        public void AssetRelativeFacingUsesMatchedAnchor(
+            AssetRelativeFacing facing,
+            float expectedX,
+            float expectedY,
+            float expectedZ)
+        {
+            AssetDefinition desk = CreateAsset("Facing Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Facing Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                3f,
+                facing);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(
+                desk,
+                new PlacementCandidate(
+                    new Vector3(0f, 0.5f, 0f),
+                    Quaternion.Euler(0f, 90f, 0f),
+                    surfaceNormal: Vector3.up,
+                    placementType: PlacementType.Floor),
+                "Facing Desk Instance");
+            CandidateSeed seed = new(
+                new Vector3(0f, 0f, 2f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, chair, 0, 1, 0f);
+            Vector3 expected = new(expectedX, expectedY, expectedZ);
+
+            Assert.That(
+                Vector3.Dot(candidate.Rotation * Vector3.forward, expected),
+                Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(CandidateFactory.GetRotationAttemptCount(context, chair, PlacementType.Floor), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AssetRelativeFacingVariationStaysWithinConfiguredAngleAndIsDeterministic()
+        {
+            AssetDefinition desk = CreateAsset("Varied Facing Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Varied Facing Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                3f,
+                AssetRelativeFacing.Toward);
+            chair.AssetRelativePlacement.SetFacingVariation(45f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(desk, FloorCandidate(Vector3.zero), "Facing Desk");
+            CandidateSeed seed = new(
+                new Vector3(0f, 0f, 2f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor);
+
+            PlacementCandidate first = CandidateFactory.Create(seed, context, chair, 0, 1, 0f);
+            PlacementCandidate second = CandidateFactory.Create(seed, context, chair, 0, 1, 0f);
+            Vector3 exactDirection = Vector3.back;
+
+            Assert.That(Vector3.Angle(first.Rotation * Vector3.forward, exactDirection), Is.LessThanOrEqualTo(45.001f));
+            Assert.That(Quaternion.Angle(first.Rotation, second.Rotation), Is.LessThan(0.0001f));
+        }
+
+        [Test]
+        public void AssetRelativeFacingOverridesSupportForwardOrientation()
+        {
+            AssetDefinition desk = CreateAsset("Priority Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Priority Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                3f,
+                AssetRelativeFacing.Toward);
+            SetSerialized(chair, "orientationMode", Genix.Orientation.OrientationMode.MatchSupportForward);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(desk, FloorCandidate(Vector3.zero), "Priority Desk Instance");
+            GameObject support = CreateGameObject("Conflicting Forward Surface");
+            support.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            support.AddComponent<PlacementSurfaceDescriptor>();
+            CandidateSeed seed = new(
+                new Vector3(0f, 0f, 2f),
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, chair, 0, 1, 0f);
+
+            Assert.That(
+                Vector3.Dot(candidate.Rotation * Vector3.forward, Vector3.back),
+                Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(candidate.RelationAnchorIdentity, Is.EqualTo("planned:Priority Desk Instance"));
+        }
+
+        [Test]
+        public void AssetRelativeFacingUsesRaisedFloorCenterForAnchorRange()
+        {
+            AssetDefinition desk = CreateAsset("Elevated Anchor Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Raised Center Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                1.1f,
+                AssetRelativeFacing.Toward);
+            GameObject anchorObject = CreateGameObject("Elevated Desk Anchor");
+            anchorObject.transform.position = new Vector3(0.9f, 1f, 0f);
+            AssetRelationAnchor anchor = anchorObject.AddComponent<AssetRelationAnchor>();
+            anchor.SetRepresentedAsset(desk);
+            anchor.SetCustomBounds(true, Vector3.zero, Vector3.one * 0.01f);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, chair, 0, 1, 0f);
+
+            Assert.That(candidate.RelationAnchorIdentity, Is.SameAs(anchor));
+            Assert.That(
+                Vector3.Angle(candidate.Rotation * Vector3.forward, new Vector3(0.9f, 0f, 0f)),
+                Is.LessThan(0.001f));
+        }
+
+        [Test]
+        public void AssetRelativeFacingRebindsAfterAdaptiveFitChangesCandidateHeight()
+        {
+            AssetDefinition marker = CreateAsset(
+                "Adaptive Direction Marker",
+                PlacementType.Floor,
+                new Vector3(1f, 2f, 1f));
+            AssetDefinition anchorAsset = CreateAsset(
+                "Adaptive Direction Anchor",
+                PlacementType.Floor,
+                Vector3.one);
+            SetSerialized(marker, "surfaceFitMode", SurfaceFitMode.Adaptive);
+            marker.AssetRelativePlacement.ConfigureAsset(
+                anchorAsset,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                1.1f,
+                AssetRelativeFacing.MatchForward);
+
+            GameObject anchorObject = CreateGameObject("Adaptive Direction Anchor");
+            anchorObject.transform.SetPositionAndRotation(
+                new Vector3(0.9f, 1f, 0f),
+                Quaternion.Euler(0f, 90f, 0f));
+            AssetRelationAnchor anchor = anchorObject.AddComponent<AssetRelationAnchor>();
+            anchor.SetRepresentedAsset(anchorAsset);
+            anchor.SetCustomBounds(true, Vector3.zero, Vector3.one * 0.01f);
+
+            GameObject supportObject = CreateGameObject("Adaptive Direction Support");
+            supportObject.transform.position = new Vector3(0f, -0.25f, 0f);
+            BoxCollider supportCollider = supportObject.AddComponent<BoxCollider>();
+            supportCollider.size = new Vector3(10f, 0.5f, 10f);
+            Physics.SyncTransforms();
+
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            CandidateSeed seed = new(
+                new Vector3(0f, 3f, 0f),
+                Quaternion.identity,
+                supportCollider,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, marker, 0, 1, 0f);
+
+            Assert.That(candidate.HasSurfaceFit, Is.True);
+            Assert.That(candidate.Position.y, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(candidate.RelationAnchorIdentity, Is.SameAs(anchor));
+            Assert.That(
+                Vector3.Dot(candidate.Rotation * Vector3.forward, Vector3.right),
+                Is.EqualTo(1f).Within(0.0001f));
+        }
+
+        [Test]
+        public void AssetRelativeFacingPrefersNearestCenterWhenBoundsDistancesAreEffectivelyTied()
+        {
+            AssetDefinition desk = CreateAsset("Ambiguous Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Ambiguous Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                5f,
+                AssetRelativeFacing.Toward);
+
+            GameObject wideAnchorObject = CreateGameObject("Wide Distant Desk");
+            wideAnchorObject.transform.position = new Vector3(3f, 0f, 0f);
+            AssetRelationAnchor wideAnchor = wideAnchorObject.AddComponent<AssetRelationAnchor>();
+            wideAnchor.SetRepresentedAsset(desk);
+            wideAnchor.SetCustomBounds(true, Vector3.zero, new Vector3(5.9f, 1f, 1f));
+
+            GameObject nearAnchorObject = CreateGameObject("Near Desk");
+            nearAnchorObject.transform.position = new Vector3(0f, 0f, 0.06f);
+            AssetRelationAnchor nearAnchor = nearAnchorObject.AddComponent<AssetRelationAnchor>();
+            nearAnchor.SetRepresentedAsset(desk);
+            nearAnchor.SetCustomBounds(true, Vector3.zero, Vector3.one * 0.01f);
+
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor);
+
+            PlacementCandidate candidate = CandidateFactory.Create(seed, context, chair, 0, 1, 0f);
+
+            Assert.That(
+                Vector3.Dot(candidate.Rotation * Vector3.forward, Vector3.forward),
+                Is.EqualTo(1f).Within(0.0001f));
+        }
+
         [Test]
         public void RequiredRelationSeedBelongsToNearestMatchingAnchorWhenRangesOverlap()
         {
