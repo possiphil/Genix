@@ -26,7 +26,7 @@ namespace Genix.Editor.Inspectors
             "Surface or volume target this asset can use: Floor, Wall, Ceiling, or Inside Space.");
         private static readonly GUIContent OrientationModeLabel = new(
             "Orientation",
-            "None keeps the sampled orientation. Face Target uses a relative-placement anchor. Match Support Forward uses the direction provided by a Placement Surface Descriptor.");
+            "None keeps the sampled orientation. Face Target uses a relative-placement anchor. Match Support Forward automatically uses the support object's local Z direction, or local X when Z is perpendicular to the surface.");
         private static readonly GUIContent BoundsSizeLabel = new(
             "Size",
             "World-space size used for containment, spacing, overlap, and surface-fit validation.");
@@ -43,13 +43,20 @@ namespace Genix.Editor.Inspectors
         private SerializedProperty _forbiddenSupportAnyCategories;
         private SerializedProperty _limitPlacements;
         private SerializedProperty _maxPlacements;
+        private SerializedProperty _spacingRules;
+        private SerializedProperty _assetRelativePlacement;
+        private SerializedProperty _pathPlacement;
         private SerializedProperty _placementType;
         private SerializedProperty _wallVerticalPlacementMode;
         private SerializedProperty _placementHeight;
         private SerializedProperty _wallMinHeight;
         private SerializedProperty _wallMaxHeight;
+        private SerializedProperty _prefabRotationOffset;
         private SerializedProperty _boundsSize;
         private SerializedProperty _boundsCenterOffset;
+        private SerializedProperty _reserveClearance;
+        private SerializedProperty _clearanceSize;
+        private SerializedProperty _clearanceCenterOffset;
         private SerializedProperty _orientationMode;
         private SerializedProperty _surfaceFitMode;
         private SerializedProperty _surfaceAlignmentMode;
@@ -74,13 +81,20 @@ namespace Genix.Editor.Inspectors
             _forbiddenSupportAnyCategories = serializedObject.FindProperty("forbiddenSupportAnyCategories");
             _limitPlacements = serializedObject.FindProperty("limitPlacements");
             _maxPlacements = serializedObject.FindProperty("maxPlacements");
+            _spacingRules = serializedObject.FindProperty("spacingRules");
+            _assetRelativePlacement = serializedObject.FindProperty("assetRelativePlacement");
+            _pathPlacement = serializedObject.FindProperty("pathPlacement");
             _placementType = serializedObject.FindProperty("placementType");
             _wallVerticalPlacementMode = serializedObject.FindProperty("wallVerticalPlacementMode");
             _placementHeight = serializedObject.FindProperty("placementHeight");
             _wallMinHeight = serializedObject.FindProperty("wallMinHeight");
             _wallMaxHeight = serializedObject.FindProperty("wallMaxHeight");
+            _prefabRotationOffset = serializedObject.FindProperty("prefabRotationOffset");
             _boundsSize = serializedObject.FindProperty("boundsSize");
             _boundsCenterOffset = serializedObject.FindProperty("boundsCenterOffset");
+            _reserveClearance = serializedObject.FindProperty("reserveClearance");
+            _clearanceSize = serializedObject.FindProperty("clearanceSize");
+            _clearanceCenterOffset = serializedObject.FindProperty("clearanceCenterOffset");
             _orientationMode = serializedObject.FindProperty("orientationMode");
             _surfaceFitMode = serializedObject.FindProperty("surfaceFitMode");
             _surfaceAlignmentMode = serializedObject.FindProperty("surfaceAlignmentMode");
@@ -156,7 +170,7 @@ namespace Genix.Editor.Inspectors
             EditorGUILayout.PropertyField(_placementType, PlacementTypeLabel);
             EditorGUILayout.PropertyField(_limitPlacements, new GUIContent(
                 "Limit Placements",
-                "Restrict how often this asset may be accepted in one generation run."));
+                "Restrict how often this asset may exist in the generated output across repeated runs."));
 
             if (_limitPlacements.boolValue)
             {
@@ -210,24 +224,19 @@ namespace Genix.Editor.Inspectors
 
         private void DrawSupportSurfaceSection()
         {
-            EditorGUILayout.LabelField("Support Surface", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox(
-                "Required defaults to Any and restricts surfaces only when tags are selected. Forbidden defaults to None and always takes precedence. Selecting None under Required or Any under Forbidden intentionally blocks this asset.",
-                MessageType.Info);
-
-            if (IsInsideSpacePlacementType())
-            {
-                EditorGUILayout.HelpBox(
-                    "Inside Space assets do not use a support collider, so support tags are ignored.",
-                    MessageType.Info);
-            }
+            EditorGUILayout.LabelField(new GUIContent(
+                    "Support Surface",
+                    IsInsideSpacePlacementType()
+                        ? "Inside Space assets do not use a support collider, so support tags are ignored."
+                        : "Required defaults to Any and restricts surfaces only when tags are selected. Forbidden defaults to None and always takes precedence. Selecting None under Required or Any under Forbidden intentionally blocks this asset."),
+                EditorStyles.boldLabel);
 
             DrawSupportTagList(
                 _requiredSupportTags,
                 _requiredSupportNoneCategories,
                 true,
                 "Required Tags",
-                "Any adds no restriction. None deliberately disables placement. Otherwise at least one selected tag must match.");
+                "Any adds no restriction. None deliberately disables placement. Within one category, any selected tag may match; every category containing a selection must match.");
             DrawSupportTagList(
                 _forbiddenSupportTags,
                 _forbiddenSupportAnyCategories,
@@ -303,7 +312,7 @@ namespace Genix.Editor.Inspectors
             {
                 EditorGUILayout.HelpBox(
                     "Create a tag category with Usage set to Surface or Asset and Surface before assigning support tags.",
-                    MessageType.Info);
+                    MessageType.Warning);
                 return;
             }
 
@@ -579,12 +588,7 @@ namespace Genix.Editor.Inspectors
                 .ToList();
 
             if (categories.Count == 0)
-            {
-                EditorGUILayout.HelpBox(
-                    "No Asset or Asset and Surface tag categories are available.",
-                    MessageType.Info);
                 return;
-            }
 
             foreach (TagCategory category in categories)
                 DrawSemanticTagCategoryField(catalog, category);
