@@ -879,10 +879,209 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void SupportRulesRequireAtLeastOneConfiguredTag()
+        public void AssetRelativePlacementMatchesGeneratedAssetWithinLocalFrontSector()
         {
-            SemanticTag desktop = CreateTag("Desktop");
-            SemanticTag shelf = CreateTag("Shelf");
+            AssetDefinition desk = CreateAsset("Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Front,
+                0.5f,
+                3f,
+                AssetRelativeFacing.Any);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(
+                desk,
+                new PlacementCandidate(
+                    new Vector3(0f, 0.5f, 0f),
+                    Quaternion.Euler(0f, 90f, 0f),
+                    surfaceNormal: Vector3.up,
+                    placementType: PlacementType.Floor),
+                "Generated Desk");
+            PlacementCandidate candidate = FloorCandidate(new Vector3(2f, 0f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, chair),
+                context,
+                chair,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.True);
+            Assert.That(reason, Is.EqualTo(RejectionReason.None));
+            Assert.That(relatedName, Is.EqualTo("Generated Desk"));
+        }
+
+        [Test]
+        public void AssetRelativePlacementReportsWrongSideForRotatedGeneratedAnchor()
+        {
+            AssetDefinition desk = CreateAsset("Side Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Side Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Front,
+                0f,
+                3f,
+                AssetRelativeFacing.Any);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(
+                desk,
+                new PlacementCandidate(
+                    new Vector3(0f, 0.5f, 0f),
+                    Quaternion.Euler(0f, 90f, 0f),
+                    surfaceNormal: Vector3.up,
+                    placementType: PlacementType.Floor),
+                "Rotated Desk");
+            PlacementCandidate candidate = FloorCandidate(new Vector3(0f, 0f, 2f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, chair),
+                context,
+                chair,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.WrongAssetRelationSide));
+        }
+
+        [Test]
+        public void AssetRelativePlacementAcceptsAnySelectedLocalSide()
+        {
+            AssetDefinition desk = CreateAsset("Multi Side Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition bin = CreateAsset("Multi Side Bin", PlacementType.Floor, Vector3.one);
+            bin.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Left,
+                0f,
+                3f,
+                AssetRelativeFacing.Any);
+            bin.AssetRelativePlacement.SetSides(new[]
+            {
+                AssetRelativeSide.Left,
+                AssetRelativeSide.Right
+            });
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(desk, FloorCandidate(Vector3.zero), "Desk");
+            PlacementCandidate left = FloorCandidate(new Vector3(-2f, 0f, 0f));
+            PlacementCandidate right = FloorCandidate(new Vector3(2f, 0f, 0f));
+            PlacementCandidate front = FloorCandidate(new Vector3(0f, 0f, 2f));
+
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                left,
+                CandidateFactory.GetBounds(left, bin),
+                context,
+                bin,
+                out _,
+                out _), Is.True);
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                right,
+                CandidateFactory.GetBounds(right, bin),
+                context,
+                bin,
+                out _,
+                out _), Is.True);
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                front,
+                CandidateFactory.GetBounds(front, bin),
+                context,
+                bin,
+                out RejectionReason reason,
+                out _), Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.WrongAssetRelationSide));
+        }
+
+        [Test]
+        public void AssetRelativePlacementSupportsAboveAndBelowSectors()
+        {
+            AssetDefinition desk = CreateAsset("Vertical Anchor", PlacementType.Floor, Vector3.one);
+            AssetDefinition dependent = CreateAsset("Vertical Dependent", PlacementType.Floor, Vector3.one);
+            dependent.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Above,
+                0f,
+                10f,
+                AssetRelativeFacing.Any);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(desk, FloorCandidate(Vector3.zero), "Vertical Anchor");
+            PlacementCandidate above = FloorCandidate(new Vector3(0f, 2f, 0f));
+            PlacementCandidate below = FloorCandidate(new Vector3(0f, -2f, 0f));
+
+            bool aboveValid = RelativeAnchorProvider.TryValidateCandidate(
+                above,
+                CandidateFactory.GetBounds(above, dependent),
+                dependent,
+                context,
+                out RejectionReason aboveReason,
+                out _);
+            bool belowValid = RelativeAnchorProvider.TryValidateCandidate(
+                below,
+                CandidateFactory.GetBounds(below, dependent),
+                dependent,
+                context,
+                out RejectionReason belowReason,
+                out _);
+
+            Assert.That(aboveValid, Is.True);
+            Assert.That(aboveReason, Is.EqualTo(RejectionReason.None));
+            Assert.That(belowValid, Is.False);
+            Assert.That(belowReason, Is.EqualTo(RejectionReason.WrongAssetRelationSide));
+
+            dependent.AssetRelativePlacement.SetSides(new[] { AssetRelativeSide.Below });
+            Assert.That(RelativeAnchorProvider.TryValidateCandidate(
+                below,
+                CandidateFactory.GetBounds(below, dependent),
+                dependent,
+                context,
+                out _,
+                out _), Is.True);
+        }
+
+        [Test]
+        public void HorizontalAssetRelationSidesIgnoreVerticalOffset()
+        {
+            AssetDefinition desk = CreateAsset("Raised Anchor", PlacementType.Floor, Vector3.one);
+            AssetDefinition dependent = CreateAsset("Horizontal Dependent", PlacementType.Floor, Vector3.one);
+            dependent.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Front,
+                0f,
+                10f,
+                AssetRelativeFacing.Any);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate raisedAnchor = new(
+                new Vector3(0f, 3.5f, 0f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor);
+            context.Plan.Add(desk, raisedAnchor, "Raised Anchor");
+            PlacementCandidate frontAndBelow = FloorCandidate(new Vector3(0f, 0f, 2f));
+
+            bool valid = RelativeAnchorProvider.TryValidateCandidate(
+                frontAndBelow,
+                CandidateFactory.GetBounds(frontAndBelow, dependent),
+                dependent,
+                context,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.True);
+            Assert.That(reason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
+        public void SupportRulesAcceptAnyConfiguredTagWithinCategory()
+        {
+            TagCategory supportKind = CreateSurfaceCategory("Support Kind");
+            SemanticTag desktop = CreateTag("Desktop", supportKind);
+            SemanticTag shelf = CreateTag("Shelf", supportKind);
             AssetDefinition asset = CreateAsset("Monitor", PlacementType.Floor, Vector3.one);
             asset.SetRequiredSupportTags(new[] { desktop, shelf });
             GameObject support = CreateGameObject("Desk Top");
