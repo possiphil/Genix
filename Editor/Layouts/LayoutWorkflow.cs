@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
@@ -67,6 +68,14 @@ namespace Genix.Editor.Layouts
         /// <summary>Deletes a saved layout from the project.</summary>
         public static bool DeleteLayout(SavedLayout layout, out string error) =>
             LayoutRepository.Delete(layout, out error);
+
+        /// <summary>Deletes the supplied saved layouts and their owned prefabs in one asset-editing batch.</summary>
+        public static bool DeleteLayouts(
+            IEnumerable<SavedLayout> layouts,
+            bool includeLocked,
+            out int deletedCount,
+            out string error) =>
+            LayoutRepository.DeleteMany(layouts, includeLocked, out deletedCount, out error);
 
         /// <summary>Clears layouts.</summary>
         public static bool ClearLayouts(out int deletedCount, out string error) =>

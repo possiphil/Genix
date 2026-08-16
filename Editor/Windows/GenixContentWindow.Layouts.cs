@@ -255,6 +255,37 @@ namespace Genix.Editor.Windows
             Repaint();
         }
 
+        private void DeleteMatchingLayouts(IReadOnlyList<SavedLayout> layouts)
+        {
+            SavedLayout[] targets = layouts.Where(layout => layout).Distinct().ToArray();
+            if (targets.Length == 0)
+                return;
+
+            int lockedCount = targets.Count(layout => layout.Locked);
+            string warning = lockedCount > 0
+                ? $"\n\nThis includes {lockedCount:N0} locked evaluation layout(s). Reports that reference deleted layouts retain their numeric results, but those observations can no longer be applied or used as visual evidence."
+                : string.Empty;
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Delete Matching Layouts",
+                $"Delete all {targets.Length:N0} layouts matching the current scope and search filters, together with their saved prefabs?{warning}\n\nThis cannot be undone.",
+                $"Delete {targets.Length:N0}",
+                "Cancel");
+            if (!confirmed)
+                return;
+
+            _selectedLayout = null;
+            DestroySelectedObjectEditor();
+            if (!LayoutWorkflow.DeleteLayouts(targets, true, out int deletedCount, out string error))
+            {
+                Debug.LogWarning(error);
+                return;
+            }
+
+            _layoutPage = 0;
+            Debug.Log($"Deleted {deletedCount:N0} saved Genix layout(s) and their owned prefabs.");
+            Repaint();
+        }
+
         private void DrawLayoutSortDropdown()
         {
             LayoutSortMode[] modes =

@@ -138,6 +138,7 @@ namespace Genix.Editor.Windows
         private string _layoutSearch = string.Empty;
         private LayoutSortMode _layoutSortMode = LayoutSortMode.NewestFirst;
         private LayoutScopeFilter _layoutScopeFilter = LayoutScopeFilter.CurrentScene;
+        private int _layoutPage;
 
         private AssetPool _targetStaticPool;
         private readonly LocationPanelHost _locationPanel = new();

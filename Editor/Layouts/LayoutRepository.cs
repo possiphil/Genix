@@ -133,35 +133,82 @@ namespace Genix.Editor.Layouts
             return true;
         }
 
-        private static void DeleteUnlocked(IEnumerable<SavedLayout> layouts, out int deletedCount)
+        public static bool DeleteMany(
+            IEnumerable<SavedLayout> layouts,
+            bool includeLocked,
+            out int deletedCount,
+            out string error)
         {
             deletedCount = 0;
+            error = string.Empty;
+
+            SavedLayout[] targets = layouts?
+                .Where(layout => layout && (includeLocked || !layout.Locked))
+                .Distinct()
+                .ToArray() ?? Array.Empty<SavedLayout>();
+            if (targets.Length == 0)
+                return true;
+
             HashSet<string> prefabPaths = new(StringComparer.OrdinalIgnoreCase);
             List<string> layoutPaths = new();
-
-            foreach (SavedLayout layout in layouts.Where(layout => layout && !layout.Locked))
+            foreach (SavedLayout layout in targets)
             {
                 string layoutPath = AssetDatabase.GetAssetPath(layout);
-
                 if (!string.IsNullOrWhiteSpace(layoutPath))
                     layoutPaths.Add(layoutPath);
 
                 string prefabPath = GetOwnedPrefabPath(layout);
-
                 if (!string.IsNullOrWhiteSpace(prefabPath))
                     prefabPaths.Add(prefabPath);
             }
 
-            foreach (string prefabPath in prefabPaths)
-                AssetDatabase.DeleteAsset(prefabPath);
-
-            foreach (string layoutPath in layoutPaths)
+            LayoutPreviewService.ClearAll();
+            AssetDatabase.StartAssetEditing();
+            try
             {
-                if (AssetDatabase.DeleteAsset(layoutPath))
-                    deletedCount++;
+                int completed = 0;
+                int total = prefabPaths.Count + layoutPaths.Count;
+                foreach (string prefabPath in prefabPaths)
+                {
+                    ShowDeleteProgress(completed++, total, prefabPath);
+                    AssetDatabase.DeleteAsset(prefabPath);
+                }
+
+                foreach (string layoutPath in layoutPaths)
+                {
+                    ShowDeleteProgress(completed++, total, layoutPath);
+                    if (AssetDatabase.DeleteAsset(layoutPath))
+                        deletedCount++;
+                }
+            }
+            catch (Exception exception)
+            {
+                error = $"Layout deletion stopped: {exception.Message}";
+                return false;
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+                EditorUtility.ClearProgressBar();
+                InvalidateCache();
+                AssetDatabase.SaveAssets();
             }
 
-            FinishChanges();
+            return true;
+        }
+
+        private static void DeleteUnlocked(IEnumerable<SavedLayout> layouts, out int deletedCount)
+        {
+            DeleteMany(layouts, false, out deletedCount, out _);
+        }
+
+        private static void ShowDeleteProgress(int completed, int total, string path)
+        {
+            if (completed % 25 != 0 && completed + 1 < total)
+                return;
+
+            float progress = total > 0 ? completed / (float)total : 1f;
+            EditorUtility.DisplayProgressBar("Deleting Genix Layouts", path, progress);
         }
 
         private static void DeleteOwnedPrefab(SavedLayout layout)
