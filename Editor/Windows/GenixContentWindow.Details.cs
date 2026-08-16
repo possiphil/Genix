@@ -67,6 +67,7 @@ namespace Genix.Editor.Windows
                 {
                     DrawAssetPreviewStat("Prefab", asset.Prefab ? asset.Prefab.name : "Missing");
                     DrawAssetPreviewStat("Placement", asset.PlacementType.ToDisplayName());
+                    DrawAssetPreviewStat("Rotation Offset", FormatVector(asset.PrefabRotationOffset));
                     DrawAssetPreviewStat("Bounds", FormatVector(asset.BoundsSize));
                     DrawAssetPreviewStat("Center Offset", FormatVector(asset.BoundsCenterOffset));
                     DrawAssetPreviewStat("Surface Fit", asset.SurfaceFitMode.ToDisplayName());
