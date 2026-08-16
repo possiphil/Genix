@@ -1077,6 +1077,145 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void AssetRelativePlacementLimitsDependentsPerNearestGeneratedAnchor()
+        {
+            AssetDefinition desk = CreateAsset("Capacity Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition bin = CreateAsset("Capacity Bin", PlacementType.Floor, Vector3.one);
+            bin.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                3f,
+                AssetRelativeFacing.Any);
+            bin.AssetRelativePlacement.SetPerAnchorLimit(true, 1);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(desk, FloorCandidate(new Vector3(-4f, 0f, 0f)), "Left Desk");
+            context.Plan.Add(desk, FloorCandidate(new Vector3(4f, 0f, 0f)), "Right Desk");
+            PlacementCandidate first = FloorCandidate(new Vector3(-2f, 0f, 0f));
+            context.Plan.Add(bin, first, "Left Bin");
+            PlacementCandidate secondAtLeft = FloorCandidate(new Vector3(-4f, 0f, 2.5f));
+            PlacementCandidate firstAtRight = FloorCandidate(new Vector3(2f, 0f, 0f));
+
+            bool secondLeftValid = PlacementValidator.TryValidateCandidate(
+                secondAtLeft,
+                CandidateFactory.GetBounds(secondAtLeft, bin),
+                context,
+                bin,
+                out RejectionReason leftReason,
+                out string relatedName);
+            bool firstRightValid = PlacementValidator.TryValidateCandidate(
+                firstAtRight,
+                CandidateFactory.GetBounds(firstAtRight, bin),
+                context,
+                bin,
+                out RejectionReason rightReason,
+                out _);
+
+            Assert.That(secondLeftValid, Is.False);
+            Assert.That(leftReason, Is.EqualTo(RejectionReason.AssetRelationAnchorCapacityReached));
+            Assert.That(relatedName, Is.EqualTo("Left Desk"));
+            Assert.That(firstRightValid, Is.True);
+            Assert.That(rightReason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
+        public void AssetRelativePlacementKeepsPerAnchorLimitAcrossRuns()
+        {
+            AssetDefinition desk = CreateAsset("Persistent Capacity Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition bin = CreateAsset("Persistent Capacity Bin", PlacementType.Floor, Vector3.one);
+            bin.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                3f,
+                AssetRelativeFacing.Any);
+            bin.AssetRelativePlacement.SetPerAnchorLimit(true, 1);
+
+            GameObject leftObject = CreateGameObject("Persistent Left Desk");
+            leftObject.transform.position = new Vector3(-4f, 0.5f, 0f);
+            AssetRelationAnchor leftAnchor = leftObject.AddComponent<AssetRelationAnchor>();
+            leftAnchor.SetRepresentedAsset(desk);
+            leftAnchor.SetCustomBounds(true, Vector3.zero, Vector3.one);
+            GameObject rightObject = CreateGameObject("Persistent Right Desk");
+            rightObject.transform.position = new Vector3(4f, 0.5f, 0f);
+            AssetRelationAnchor rightAnchor = rightObject.AddComponent<AssetRelationAnchor>();
+            rightAnchor.SetRepresentedAsset(desk);
+            rightAnchor.SetCustomBounds(true, Vector3.zero, Vector3.one);
+
+            GameObject existingBin = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _objects.Add(existingBin);
+            existingBin.name = "Existing Left Bin";
+            existingBin.transform.SetParent(_generatedRoot.transform);
+            existingBin.transform.position = new Vector3(-2f, 0.5f, 0f);
+            existingBin.AddComponent<Genix.Layouts.GeneratedObjectMetadata>()
+                .Initialize(PlacementType.Floor, sourceAsset: bin);
+            SceneObjectIndex generated = SceneObjectIndex.CollectGenerated(_generatedRoot.transform);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                generatedObjects: generated);
+            PlacementCandidate secondAtLeft = FloorCandidate(new Vector3(-4f, 0f, 2.5f));
+            PlacementCandidate firstAtRight = FloorCandidate(new Vector3(2f, 0f, 0f));
+
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                secondAtLeft,
+                CandidateFactory.GetBounds(secondAtLeft, bin),
+                context,
+                bin,
+                out RejectionReason leftReason,
+                out _), Is.False);
+            Assert.That(leftReason, Is.EqualTo(RejectionReason.AssetRelationAnchorCapacityReached));
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                firstAtRight,
+                CandidateFactory.GetBounds(firstAtRight, bin),
+                context,
+                bin,
+                out RejectionReason rightReason,
+                out _), Is.True);
+            Assert.That(rightReason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
+        public void AssetRelativePlacementBetweenAllowsMaximumAndRejectsOverflow()
+        {
+            AssetDefinition desk = CreateAsset("Between Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition monitor = CreateAsset("Between Monitor", PlacementType.Floor, Vector3.one * 0.25f);
+            monitor.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                10f,
+                AssetRelativeFacing.Any);
+            monitor.AssetRelativePlacement.SetCardinalityRange(1, 2);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(desk, FloorCandidate(Vector3.zero), "Desk");
+            context.Plan.Add(monitor, FloorCandidate(new Vector3(-1f, 0f, 0f)), "First Monitor");
+
+            PlacementCandidate second = FloorCandidate(new Vector3(1f, 0f, 0f));
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                second,
+                CandidateFactory.GetBounds(second, monitor),
+                context,
+                monitor,
+                out RejectionReason secondReason,
+                out _), Is.True);
+            Assert.That(secondReason, Is.EqualTo(RejectionReason.None));
+            context.Plan.Add(monitor, second, "Second Monitor");
+
+            PlacementCandidate third = FloorCandidate(new Vector3(0f, 0f, 2f));
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                third,
+                CandidateFactory.GetBounds(third, monitor),
+                context,
+                monitor,
+                out RejectionReason thirdReason,
+                out _), Is.False);
+            Assert.That(thirdReason, Is.EqualTo(RejectionReason.AssetRelationAnchorCapacityReached));
+        }
+
+        [Test]
         public void SupportRulesAcceptAnyConfiguredTagWithinCategory()
         {
             TagCategory supportKind = CreateSurfaceCategory("Support Kind");
