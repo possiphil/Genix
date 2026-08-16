@@ -2592,6 +2592,53 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void AssetSpacingRuleAppliesSymmetricallyAcrossGenerationOrder()
+        {
+            AssetDefinition chair = CreateAsset("Spacing Chair", PlacementType.Floor, Vector3.one);
+            AssetDefinition heater = CreateAsset("Spacing Heater", PlacementType.Floor, Vector3.one);
+            AssetSpacingRule rule = new();
+            rule.ConfigureAsset(chair, 3f);
+            heater.SetSpacingRules(new[] { rule });
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(heater, FloorCandidate(Vector3.zero), "Heater");
+            PlacementCandidate chairCandidate = FloorCandidate(new Vector3(2f, 0f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                chairCandidate,
+                CandidateFactory.GetBounds(chairCandidate, chair),
+                context,
+                chair,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.AssetSpacingViolation));
+            Assert.That(relatedName, Is.EqualTo("Heater"));
+        }
+
+        [Test]
+        public void AssetTagSpacingDoesNotRejectUnrelatedNeighbor()
+        {
+            SemanticTag hazardTag = CreateAssetTag("Spacing Hazard");
+            AssetDefinition chair = CreateAsset("Tag Spacing Chair", PlacementType.Floor, Vector3.one);
+            AssetDefinition plant = CreateAsset("Unrelated Plant", PlacementType.Floor, Vector3.one);
+            AssetSpacingRule rule = new();
+            rule.ConfigureTag(hazardTag, 4f);
+            chair.SetSpacingRules(new[] { rule });
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(plant, FloorCandidate(Vector3.zero), "Plant");
+            PlacementCandidate candidate = FloorCandidate(new Vector3(2f, 0f, 0f));
+
+            Assert.That(PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, chair),
+                context,
+                chair,
+                out _,
+                out _), Is.True);
+        }
+
+        [Test]
         public void MatchSupportForwardUsesDescriptorTransformDirection()
         {
             AssetDefinition asset = CreateAsset("Support Facing", PlacementType.Floor, Vector3.one);
