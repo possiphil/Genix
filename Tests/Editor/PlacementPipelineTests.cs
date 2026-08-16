@@ -2202,6 +2202,128 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void AnchorGroupMaximumIsSharedAcrossTaggedVariantsAtOneAnchor()
+        {
+            SemanticTag display = CreateAssetTag("Per Desk Display");
+            AssetDefinition desk = CreateAsset("Quota Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition monitor = CreateAsset("Quota Monitor", PlacementType.Floor, Vector3.one * 0.25f);
+            AssetDefinition laptop = CreateAsset("Quota Laptop", PlacementType.Floor, Vector3.one * 0.25f);
+            monitor.AddTag(display);
+            laptop.AddTag(display);
+            monitor.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                4f,
+                AssetRelativeFacing.Any);
+            laptop.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                4f,
+                AssetRelativeFacing.Any);
+            AssetPoolAnchorGroupLimit group = new();
+            group.ConfigureAsset(desk, display, AssetRelativeAnchorSource.SceneAnchors);
+            group.SetCardinality(AssetRelativeCardinalityMode.AtMost, 1);
+            _pool.SetAnchorGroupLimits(new[] { group });
+
+            GameObject anchorObject = CreateGameObject("Quota Desk Anchor");
+            AssetRelationAnchor anchor = anchorObject.AddComponent<AssetRelationAnchor>();
+            anchor.SetRepresentedAsset(desk);
+            anchor.SetCustomBounds(true, Vector3.zero, Vector3.one);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate monitorCandidate = new(
+                new Vector3(1f, 0.5f, 0f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor,
+                relationAnchorIdentity: anchor);
+            context.Plan.Add(monitor, monitorCandidate, "Existing Monitor", anchor);
+            PlacementCandidate laptopCandidate = new(
+                new Vector3(-1f, 0.5f, 0f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor,
+                relationAnchorIdentity: anchor);
+
+            bool valid = RelativeAnchorProvider.TryValidateCandidate(
+                laptopCandidate,
+                CandidateFactory.GetBounds(laptopCandidate, laptop),
+                laptop,
+                context,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.AssetRelationGroupCapacityReached));
+        }
+
+        [Test]
+        public void AnchorGroupMaximumCountsPersistedRelationAssignmentsAcrossRuns()
+        {
+            SemanticTag display = CreateAssetTag("Persistent Per Desk Display");
+            AssetDefinition desk = CreateAsset("Persistent Quota Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition monitor = CreateAsset("Persistent Quota Monitor", PlacementType.Floor, Vector3.one * 0.25f);
+            AssetDefinition laptop = CreateAsset("Persistent Quota Laptop", PlacementType.Floor, Vector3.one * 0.25f);
+            monitor.AddTag(display);
+            laptop.AddTag(display);
+            monitor.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                4f,
+                AssetRelativeFacing.Any);
+            laptop.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                4f,
+                AssetRelativeFacing.Any);
+            AssetPoolAnchorGroupLimit group = new();
+            group.ConfigureAsset(desk, display, AssetRelativeAnchorSource.SceneAnchors);
+            group.SetCardinality(AssetRelativeCardinalityMode.AtMost, 1);
+            _pool.SetAnchorGroupLimits(new[] { group });
+
+            GameObject anchorObject = CreateGameObject("Persistent Quota Desk Anchor");
+            AssetRelationAnchor anchor = anchorObject.AddComponent<AssetRelationAnchor>();
+            anchor.SetRepresentedAsset(desk);
+            anchor.SetCustomBounds(true, Vector3.zero, Vector3.one);
+            GameObject existing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _objects.Add(existing);
+            existing.transform.SetParent(_generatedRoot.transform);
+            existing.AddComponent<Genix.Layouts.GeneratedObjectMetadata>().Initialize(
+                PlacementType.Floor,
+                null,
+                monitor,
+                RelativeAnchorProvider.GetPersistentIdentityKey(anchor));
+            SceneObjectIndex generated = SceneObjectIndex.CollectGenerated(_generatedRoot.transform);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                generatedObjects: generated);
+            PlacementCandidate laptopCandidate = new(
+                new Vector3(1f, 0.5f, 0f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor,
+                relationAnchorIdentity: anchor);
+
+            bool valid = RelativeAnchorProvider.TryValidateCandidate(
+                laptopCandidate,
+                CandidateFactory.GetBounds(laptopCandidate, laptop),
+                laptop,
+                context,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.AssetRelationGroupCapacityReached));
+        }
+
+        [Test]
         public void SupportCapacityCountsObjectsAlreadyAcceptedIntoPlan()
         {
             AssetDefinition asset = CreateAsset("Capacity Asset", PlacementType.Floor, Vector3.one);
