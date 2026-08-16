@@ -144,6 +144,9 @@ namespace Genix.Editor.Windows
         private PlacementTarget _placementTargets = PlacementTarget.All;
         private TargetDistributionMode _targetDistributionMode = TargetDistributionMode.Random;
         private TargetDistributionWeights _targetDistributionWeights = TargetDistributionWeights.Default;
+        private bool _supportDistributionEnabled;
+        private int _defaultSupportWeight = 1;
+        private readonly List<SupportDistributionRule> _supportDistributionRules = new();
         private RelativePlacementSource _relativeSource = RelativePlacementSource.None;
         private LayerMask _relativeSceneLayers = ~0;
 
