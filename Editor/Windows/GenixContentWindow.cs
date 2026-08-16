@@ -93,6 +93,7 @@ namespace Genix.Editor.Windows
         private double _assetCreationMessageUntil;
 
         private const float ListHeight = 240f;
+        private const int LayoutPageSize = 100;
 
         private ContentTab _tab = ContentTab.Assets;
 
