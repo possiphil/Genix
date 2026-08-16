@@ -1902,6 +1902,49 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void SupportRulesRequireOneMatchingTagFromEveryConfiguredCategory()
+        {
+            TagCategory supportKind = CreateSurfaceCategory("Support Kind");
+            TagCategory supportCondition = CreateSurfaceCategory("Support Condition");
+            SemanticTag desktop = CreateTag("Desktop", supportKind);
+            SemanticTag shelf = CreateTag("Shelf", supportKind);
+            SemanticTag dry = CreateTag("Dry", supportCondition);
+            SemanticTag wet = CreateTag("Wet", supportCondition);
+            AssetDefinition asset = CreateAsset("Category-Aware Monitor", PlacementType.Floor, Vector3.one);
+            asset.SetRequiredSupportTags(new[] { desktop, shelf, dry });
+            GameObject support = CreateGameObject("Incomplete Desk Top");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetSurfaceTags(new[] { desktop, wet });
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool incomplete = PlacementSupportRules.TryValidate(
+                seed,
+                asset,
+                CreateContext(SamplingAlgorithm.Random),
+                out RejectionReason incompleteReason,
+                out _);
+
+            descriptor.SetSurfaceTags(new[] { desktop, dry });
+            bool complete = PlacementSupportRules.TryValidate(
+                seed,
+                asset,
+                CreateContext(SamplingAlgorithm.Random),
+                out RejectionReason completeReason,
+                out _);
+
+            Assert.That(incomplete, Is.False);
+            Assert.That(incompleteReason, Is.EqualTo(RejectionReason.UnsupportedSupportSurface));
+            Assert.That(complete, Is.True);
+            Assert.That(completeReason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
         public void ForbiddenSupportTagTakesPrecedenceOverRequiredTag()
         {
             SemanticTag desktop = CreateTag("Desktop");
@@ -1929,6 +1972,61 @@ namespace Genix.Tests
             Assert.That(valid, Is.False);
             Assert.That(reason, Is.EqualTo(RejectionReason.UnsupportedSupportSurface));
             Assert.That(relatedName, Is.EqualTo(descriptor.name));
+        }
+
+        [Test]
+        public void SurfaceAssetTagsAllowMatchingAssetsAndRejectUnrelatedAssets()
+        {
+            SemanticTag monitorTag = CreateAssetTag("Allowed Monitor");
+            AssetDefinition monitor = CreateAsset("Allowed Monitor Asset", PlacementType.Floor, Vector3.one);
+            AssetDefinition keyboard = CreateAsset("Rejected Keyboard", PlacementType.Floor, Vector3.one);
+            monitor.AddTag(monitorTag);
+            GameObject support = CreateGameObject("Restricted Desktop");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetAllowedAssetTags(new[] { monitorTag });
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+
+            Assert.That(PlacementSupportRules.TryValidate(seed, monitor, context, out _, out _), Is.True);
+            Assert.That(
+                PlacementSupportRules.TryValidate(seed, keyboard, context, out RejectionReason reason, out _),
+                Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.SurfaceRejectsAsset));
+        }
+
+        [Test]
+        public void SurfaceForbiddenAssetTagTakesPrecedenceOverAllowedTag()
+        {
+            SemanticTag monitorTag = CreateAssetTag("Conflicting Monitor");
+            AssetDefinition monitor = CreateAsset("Conflicting Monitor Asset", PlacementType.Floor, Vector3.one);
+            monitor.AddTag(monitorTag);
+            GameObject support = CreateGameObject("Conflicting Desktop");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetAllowedAssetTags(new[] { monitorTag });
+            descriptor.SetForbiddenAssetTags(new[] { monitorTag });
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            Assert.That(
+                PlacementSupportRules.TryValidate(
+                    seed,
+                    monitor,
+                    CreateContext(SamplingAlgorithm.Random),
+                    out RejectionReason reason,
+                    out _),
+                Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.SurfaceRejectsAsset));
         }
 
         [Test]
