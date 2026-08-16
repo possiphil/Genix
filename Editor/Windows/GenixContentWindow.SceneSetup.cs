@@ -268,7 +268,7 @@ namespace Genix.Editor.Windows
                 }
 
                 EditorGUI.LabelField(columns.Capacity, "-", EditorStyles.centeredGreyMiniLabel);
-                EditorGUI.LabelField(columns.Forward, "-", EditorStyles.centeredGreyMiniLabel);
+                DrawSurfaceRelationField(catalog, entry, columns.Relation);
                 return;
             }
 
@@ -283,10 +283,8 @@ namespace Genix.Editor.Windows
             if (GUI.Button(
                     columns.Capacity,
                     new GUIContent(
-                        descriptor.LimitCapacity ? descriptor.MaxCapacity.ToString() : "∞",
-                        descriptor.LimitCapacity
-                            ? $"Maximum {descriptor.MaxCapacity} placements on this surface."
-                            : "Unlimited placement capacity."),
+                        GetCapacitySummary(descriptor),
+                        GetCapacityTooltip(descriptor)),
                     EditorStyles.miniButton))
             {
                 ShowCapacityMenu(descriptor);
@@ -848,6 +846,32 @@ namespace Genix.Editor.Windows
             menu.ShowAsContext();
         }
 
+        private static string GetCapacitySummary(PlacementSurfaceDescriptor descriptor)
+        {
+            string total = descriptor.LimitCapacity ? descriptor.MaxCapacity.ToString() : "∞";
+            int specificRules = descriptor.AssetCapacityRules.Count(rule => rule?.IsConfigured == true);
+            return specificRules > 0 ? $"{total} +{specificRules}" : total;
+        }
+
+        private static string GetCapacityTooltip(PlacementSurfaceDescriptor descriptor)
+        {
+            List<string> lines = new()
+            {
+                descriptor.LimitCapacity
+                    ? $"Total capacity: {descriptor.MaxCapacity} placements."
+                    : "Total capacity: Unlimited."
+            };
+            lines.AddRange(descriptor.AssetCapacityRules
+                .Where(rule => rule?.IsConfigured == true)
+                .Select(rule => $"{rule.DisplayName}: maximum {rule.MaxCapacity}"));
+
+            if (lines.Count == 1)
+                lines.Add("No asset-specific limits.");
+
+            lines.Add("Open Details to edit asset-specific limits.");
+            return string.Join("\n", lines);
+        }
+
         private void SetSurfaceCapacity(
             PlacementSurfaceDescriptor descriptor,
             bool limited,
@@ -978,7 +1002,6 @@ namespace Genix.Editor.Windows
             public Rect Tags { get; }
             public Rect Relation { get; }
             public Rect Capacity { get; }
-            public Rect Forward { get; }
             public Rect Status { get; }
 
             public SceneSetupColumns(Rect row)
