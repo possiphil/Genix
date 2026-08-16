@@ -2918,6 +2918,76 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void ChildColliderExclusionUsesExactHierarchyAndAllowsTaggedAssets()
+        {
+            SemanticTag pathFurniture = CreateAssetTag("Path Furniture");
+            GameObject regionObject = CreateGameObject("Curved Path");
+            PlacementExclusionRegion region = regionObject.AddComponent<PlacementExclusionRegion>();
+            region.ConfigureChildColliders(PlacementTarget.Floor);
+            region.SetExemptAssetTags(new[] { pathFurniture });
+            GameObject segment = CreateGameObject("Path Segment");
+            segment.transform.SetParent(regionObject.transform);
+            segment.AddComponent<BoxCollider>().size = new Vector3(3f, 0.2f, 1f);
+            Physics.SyncTransforms();
+
+            AssetDefinition ordinary = CreateAsset("Ordinary Rock", PlacementType.Floor, Vector3.one);
+            AssetDefinition exempt = CreateAsset("Path Bollard", PlacementType.Floor, Vector3.one);
+            SerializedObject serialized = new(exempt);
+            SerializedProperty tags = serialized.FindProperty("semanticTags");
+            tags.arraySize = 1;
+            tags.GetArrayElementAtIndex(0).objectReferenceValue = pathFurniture;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            OrientedBounds overlapping = new(Vector3.zero, Vector3.one, Quaternion.identity);
+
+            Assert.That(region.Intersects(overlapping, PlacementType.Floor, ordinary), Is.True);
+            Assert.That(region.Intersects(overlapping, PlacementType.Floor, exempt), Is.False);
+            Assert.That(
+                region.Intersects(
+                    new OrientedBounds(Vector3.right * 5f, Vector3.one, Quaternion.identity),
+                    PlacementType.Floor,
+                    ordinary),
+                Is.False);
+        }
+
+        [Test]
+        public void AssetRelationCanRequireCompleteBoundsInsideSemanticRegion()
+        {
+            SemanticTag parking = CreateAssetTag("Parking Region");
+            GameObject regionObject = CreateGameObject("Parking Region");
+            AssetRelationAnchor region = regionObject.AddComponent<AssetRelationAnchor>();
+            region.SetAssetTags(new[] { parking });
+            region.SetCustomBounds(true, new Vector3(0f, 1f, 0f), new Vector3(4f, 4f, 4f));
+            AssetDefinition car = CreateAsset("Region Car", PlacementType.Floor, Vector3.one);
+            car.AssetRelativePlacement.ConfigureTag(
+                parking,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                0.1f,
+                AssetRelativeFacing.Any);
+            car.AssetRelativePlacement.SetRequireInsideAnchorBounds(true);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate inside = FloorCandidate(Vector3.zero);
+            PlacementCandidate crossingEdge = FloorCandidate(new Vector3(1.75f, 0f, 0f));
+
+            Assert.That(RelativeAnchorProvider.TryValidateCandidate(
+                inside,
+                new OrientedBounds(inside.Position, Vector3.one, Quaternion.identity),
+                car,
+                context,
+                out RejectionReason insideReason,
+                out _), Is.True, insideReason.ToString());
+            Assert.That(RelativeAnchorProvider.TryValidateCandidate(
+                crossingEdge,
+                new OrientedBounds(crossingEdge.Position, Vector3.one, Quaternion.identity),
+                car,
+                context,
+                out RejectionReason outsideReason,
+                out _), Is.False);
+            Assert.That(outsideReason, Is.EqualTo(RejectionReason.OutsideAssetRelationBounds));
+        }
+
+        [Test]
         public void ValidatorRejectsOverlapWithFixedSceneObject()
         {
             GameObject fixedObject = CreateFixedBox("Fixed Obstacle", new Vector3(0f, 0.5f, 0f));
