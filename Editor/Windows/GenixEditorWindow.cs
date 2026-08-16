@@ -407,7 +407,7 @@ namespace Genix.Editor.Windows
         {
             EditorGUI.BeginChangeCheck();
             bool profileRun = EditorGUILayout.Toggle(
-                new GUIContent("Profile Run", "Capture phase timings, counters, memory statistics, and rejection costs for the next runs. Adds measurement overhead."),
+                new GUIContent("Profile Run", "Capture phase timings, counters, memory statistics, and rejection costs for Generate, Re-Generate, and Preview Run until disabled. Adds measurement overhead."),
                 GenerationProfilerService.ProfilingEnabled);
 
             if (EditorGUI.EndChangeCheck())
