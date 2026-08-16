@@ -2165,6 +2165,43 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void NearWallRecognizesSteepTerrainAndFlatTerrainProvidesNoWall()
+        {
+            PlacementArea ridgeArea = CreateTerrainArea("Wall Ridge", true);
+            AssetDefinition asset = CreateAsset("Terrain Wall Desk", PlacementType.Floor, Vector3.one);
+            asset.SetWallProximity(WallProximityMode.NearWall, 0.75f);
+            GenerationContext ridgeContext = CreateContext(
+                SamplingAlgorithm.Random,
+                area: ridgeArea);
+            OrientedBounds closeToSlope = new(
+                new Vector3(-1.25f, 1f, 0f),
+                Vector3.one,
+                Quaternion.identity);
+
+            Assert.That(WallProximityRules.TryValidate(
+                asset,
+                closeToSlope,
+                ridgeContext,
+                out RejectionReason ridgeReason,
+                out string terrainName), Is.True, ridgeReason.ToString());
+            Assert.That(terrainName, Is.EqualTo("Wall Ridge"));
+
+            GameObject.Find("Wall Ridge").SetActive(false);
+            Physics.SyncTransforms();
+            PlacementArea flatArea = CreateTerrainArea("Flat Ground", false);
+            GenerationContext flatContext = CreateContext(
+                SamplingAlgorithm.Random,
+                area: flatArea);
+            Assert.That(WallProximityRules.TryValidate(
+                asset,
+                closeToSlope,
+                flatContext,
+                out RejectionReason flatReason,
+                out _), Is.False);
+            Assert.That(flatReason, Is.EqualTo(RejectionReason.MissingWallReference));
+        }
+
+        [Test]
         public void SupportCapacityCountsObjectsAlreadyAcceptedIntoPlan()
         {
             AssetDefinition asset = CreateAsset("Capacity Asset", PlacementType.Floor, Vector3.one);
@@ -2910,6 +2947,51 @@ namespace Genix.Tests
             value.AddComponent<BoxCollider>();
             Physics.SyncTransforms();
             return value;
+        }
+
+        private PlacementArea CreateTerrainArea(string name, bool ridge)
+        {
+            const int resolution = 33;
+            TerrainData data = new()
+            {
+                heightmapResolution = resolution,
+                size = new Vector3(10f, 5f, 10f)
+            };
+            float[,] heights = new float[resolution, resolution];
+            if (ridge)
+            {
+                for (int z = 0; z < resolution; z++)
+                for (int x = 0; x < resolution; x++)
+                {
+                    float normalizedX = x / (float)(resolution - 1);
+                    float distance = Mathf.Abs(normalizedX - 0.5f);
+                    heights[z, x] = distance < 0.25f
+                        ? 1f - distance / 0.25f
+                        : 0f;
+                }
+            }
+
+            data.SetHeights(0, 0, heights);
+            GameObject terrainObject = Terrain.CreateTerrainGameObject(data);
+            terrainObject.name = name;
+            terrainObject.transform.position = new Vector3(-5f, 0f, -5f);
+            _objects.Add(data);
+            _objects.Add(terrainObject);
+            Physics.SyncTransforms();
+
+            AreaBuildSettings settings = new(
+                AreaDecompositionMode.Precise,
+                ~0,
+                floorNormalYThreshold: 0.5f,
+                ceilingNormalYThreshold: -0.5f,
+                surfaceDiscoveryMode: SurfaceDiscoveryMode.AllMatchingSurfacesInVolume);
+            return new PlacementArea(
+                new SpatialSourceInfo("Test", name, name),
+                new Bounds(new Vector3(0f, 2.5f, 0f), new Vector3(10f, 5f, 10f)),
+                null,
+                null,
+                cellSize: 1f,
+                settings: settings);
         }
 
         private SemanticTag CreateTag(string name)
