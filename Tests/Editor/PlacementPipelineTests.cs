@@ -2639,6 +2639,125 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void CandidateClearanceRejectsPlannedVisualInsideReservedVolume()
+        {
+            AssetDefinition desk = CreateAsset("Clearance Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Clearance Chair", PlacementType.Floor, Vector3.one);
+            desk.SetClearance(true, Vector3.one, new Vector3(2f, 0f, 0f));
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(chair, FloorCandidate(new Vector3(2f, 0f, 0f)), "Chair");
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, desk),
+                context,
+                desk,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.ClearanceBlocked));
+            Assert.That(relatedName, Is.EqualTo("Chair"));
+        }
+
+        [Test]
+        public void ExistingClearanceRejectsLaterVisualWithoutOwnClearance()
+        {
+            AssetDefinition desk = CreateAsset("Existing Clearance Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Later Clearance Chair", PlacementType.Floor, Vector3.one);
+            desk.SetClearance(true, Vector3.one, new Vector3(-2f, 0f, 0f));
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(desk, FloorCandidate(new Vector3(2f, 0f, 0f)), "Desk");
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, chair),
+                context,
+                chair,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.ClearanceBlocked));
+            Assert.That(relatedName, Is.EqualTo("Desk"));
+        }
+
+        [Test]
+        public void ExistingGeneratedMetadataRestoresClearanceAcrossRuns()
+        {
+            AssetDefinition desk = CreateAsset("Persistent Clearance Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Persistent Clearance Chair", PlacementType.Floor, Vector3.one);
+            desk.SetClearance(true, Vector3.one, new Vector3(-2f, 0f, 0f));
+            GameObject existing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _objects.Add(existing);
+            existing.name = "Existing Desk";
+            existing.transform.SetParent(_generatedRoot.transform);
+            existing.transform.position = new Vector3(2f, 0.5f, 0f);
+            existing.AddComponent<Genix.Layouts.GeneratedObjectMetadata>()
+                .Initialize(PlacementType.Floor, sourceAsset: desk);
+            SceneObjectIndex generated = SceneObjectIndex.CollectGenerated(_generatedRoot.transform);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, generatedObjects: generated);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, chair),
+                context,
+                chair,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.ClearanceBlocked));
+            Assert.That(relatedName, Is.EqualTo("Existing Desk"));
+        }
+
+        [Test]
+        public void CandidateClearanceRejectsFixedCollider()
+        {
+            AssetDefinition desk = CreateAsset("Fixed Clearance Desk", PlacementType.Floor, Vector3.one);
+            desk.SetClearance(true, Vector3.one, new Vector3(2f, 0f, 0f));
+            CreateFixedBox("Fixed Obstacle", new Vector3(2f, 0.5f, 0f));
+            SceneObjectIndex fixedObjects = SceneObjectIndex.CollectFixed(_areaSource, _generatedRoot.transform);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, fixedObjects: fixedObjects);
+            PlacementCandidate candidate = FloorCandidate(Vector3.zero);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, desk),
+                context,
+                desk,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.ClearanceBlocked));
+            Assert.That(relatedName, Is.EqualTo("Fixed Obstacle"));
+        }
+
+        [Test]
+        public void ClearanceMustRemainInsideTargetVolume()
+        {
+            AssetDefinition desk = CreateAsset("Boundary Clearance Desk", PlacementType.Floor, Vector3.one);
+            desk.SetClearance(true, new Vector3(2f, 1f, 1f), new Vector3(1f, 0f, 0f));
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = FloorCandidate(new Vector3(4.4f, 0f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, desk),
+                context,
+                desk,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.ClearanceOutsideTargetVolume));
+        }
+
+        [Test]
         public void MatchSupportForwardUsesDescriptorTransformDirection()
         {
             AssetDefinition asset = CreateAsset("Support Facing", PlacementType.Floor, Vector3.one);
@@ -2760,6 +2879,30 @@ namespace Genix.Tests
             Assert.That(reason, Is.EqualTo(RejectionReason.InsideExclusionRegion));
             Assert.That(relatedName, Is.EqualTo(region.name));
             Assert.That(region.GetComponent<Collider>(), Is.Null);
+        }
+
+        [Test]
+        public void ValidatorKeepsReservedClearanceOutsideExclusionRegions()
+        {
+            GameObject regionObject = CreateGameObject("Machine Safety Zone");
+            PlacementExclusionRegion region = regionObject.AddComponent<PlacementExclusionRegion>();
+            region.ConfigureBox(Vector3.zero, Vector3.one, PlacementTarget.Floor);
+            AssetDefinition asset = CreateAsset("Safety Barricade", PlacementType.Floor, Vector3.one * 0.4f);
+            asset.SetClearance(true, new Vector3(2f, 0.4f, 2f), Vector3.zero);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = FloorCandidate(new Vector3(1.1f, 0.2f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                new OrientedBounds(candidate.Position, Vector3.one * 0.4f, Quaternion.identity),
+                context,
+                asset,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.ClearanceBlocked));
+            Assert.That(relatedName, Is.EqualTo(region.name));
         }
 
         [Test]
