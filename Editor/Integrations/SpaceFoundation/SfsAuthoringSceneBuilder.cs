@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Authoring;
 using SpaceFoundationSystem;
 using UnityEditor;
 using UnityEngine;
@@ -70,6 +71,13 @@ namespace Genix.SpaceFoundation.Editor
             GameObject root = new(plan.Name);
             Undo.RegisterCreatedObjectUndo(root, $"Create {plan.Name}");
             root.transform.position = plan.ActualCenter;
+            SfsAuthoringLayoutDisplay display = Undo.AddComponent<SfsAuthoringLayoutDisplay>(root);
+            display.Configure(plan.InteriorVolumes.Select(volume =>
+            {
+                Bounds worldBounds = volume.ToWorldBounds(plan.VoxelSize);
+                return new Bounds(root.transform.InverseTransformPoint(worldBounds.center), worldBounds.size);
+            }));
+            EditorUtility.SetDirty(display);
             GameObject delimiterRoot = CreateChild("Delimiters", root.transform);
             GameObject anchorRoot = CreateChild("Anchors", root.transform);
 
