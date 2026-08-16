@@ -173,12 +173,49 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void SceneSetupDiscoveryIncludesAssetRelationAnchorWithoutCollider()
+        {
+            AssetRelationAnchor anchor = CreateSceneObject("Fixed Desk Anchor")
+                .AddComponent<AssetRelationAnchor>();
+
+            List<SceneSetupObjectEntry> entries = SceneSetupObjectDiscovery.Collect(0);
+
+            Assert.That(entries.Any(entry =>
+                entry.Type == SceneSetupObjectType.RelationAnchor &&
+                entry.RelationAnchor == anchor &&
+                entry.DetailTarget == anchor), Is.True);
+        }
+
+        [Test]
+        public void SceneSetupDiscoveryMergesSurfaceAndAnchorOnSameObject()
+        {
+            GameObject surface = CreateSceneObject("Desktop Anchor");
+            surface.layer = 30;
+            surface.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = surface.AddComponent<PlacementSurfaceDescriptor>();
+            AssetRelationAnchor anchor = surface.AddComponent<AssetRelationAnchor>();
+
+            List<SceneSetupObjectEntry> entries = SceneSetupObjectDiscovery.Collect(1 << 30);
+            List<SceneSetupObjectEntry> matchingEntries = entries
+                .Where(entry => entry.GameObject == surface)
+                .ToList();
+
+            Assert.That(matchingEntries, Has.Count.EqualTo(1));
+            Assert.That(matchingEntries[0].Type, Is.EqualTo(SceneSetupObjectType.Surface));
+            Assert.That(matchingEntries[0].SurfaceDescriptor, Is.EqualTo(descriptor));
+            Assert.That(matchingEntries[0].RelationAnchor, Is.EqualTo(anchor));
+            Assert.That(matchingEntries[0].MatchesDetailTarget(descriptor), Is.True);
+            Assert.That(matchingEntries[0].MatchesDetailTarget(anchor), Is.True);
+        }
+
+        [Test]
         public void SceneSetupDiscoveryExcludesGeneratedObjects()
         {
             GameObject generated = CreateSceneObject("Generated Surface");
             generated.layer = 30;
             Collider collider = generated.AddComponent<BoxCollider>();
             generated.AddComponent<GeneratedObjectMetadata>();
+            AssetRelationAnchor anchor = generated.AddComponent<AssetRelationAnchor>();
 
             List<SceneSetupObjectEntry> entries = SceneSetupObjectDiscovery.Collect(1 << 30);
 
