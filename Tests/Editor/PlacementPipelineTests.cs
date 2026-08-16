@@ -1466,6 +1466,141 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void AssetRelativeValidationAndAnchorResolutionUseTheSameBoundsDistance()
+        {
+            AssetDefinition desk = CreateAsset("Bounds Distance Desk", PlacementType.Floor, new Vector3(4f, 1f, 2f));
+            AssetDefinition chair = CreateAsset("Bounds Distance Chair", PlacementType.Floor, new Vector3(0.4f, 1f, 2f));
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0.2f,
+                1.2f,
+                AssetRelativeFacing.Any);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(desk, FloorCandidate(Vector3.zero), "Bounds Distance Desk Instance");
+            PlacementCandidate candidate = new(
+                new Vector3(3.5f, 0.5f, 0f),
+                Quaternion.Euler(0f, 90f, 0f),
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor);
+            OrientedBounds candidateBounds = CandidateFactory.GetBounds(candidate, chair);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                candidateBounds,
+                context,
+                chair,
+                out RejectionReason reason,
+                out _);
+            bool resolved = RelativeAnchorProvider.TryFindAssetAnchor(
+                context,
+                chair,
+                candidate.Position,
+                candidateBounds.ToAxisAlignedBounds(),
+                null,
+                out RelativeAnchor anchor);
+
+            Assert.That(valid, Is.True, reason.ToString());
+            Assert.That(resolved, Is.True);
+            Assert.That(anchor.Name, Is.EqualTo("Bounds Distance Desk Instance"));
+        }
+
+        [Test]
+        public void AssetRelativeValidationUsesTheAnchorThatDeterminedFacing()
+        {
+            AssetDefinition desk = CreateAsset("Facing Identity Desk", PlacementType.Floor, new Vector3(2f, 1f, 2f));
+            AssetDefinition chair = CreateAsset("Facing Identity Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                1f,
+                AssetRelativeFacing.Toward);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(desk, FloorCandidate(new Vector3(-3f, 0f, 0f)), "Far Desk");
+            context.Plan.Add(desk, FloorCandidate(Vector3.zero), "Near Desk");
+            PlacementCandidate candidate = new(
+                new Vector3(1.6f, 0.5f, 0f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor,
+                relationAnchorIdentity: "planned:Far Desk");
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, chair),
+                context,
+                chair,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.OutsideAssetRelationRange));
+        }
+
+        [Test]
+        public void RequiredRelationSeedBelongsToNearestMatchingAnchorWhenRangesOverlap()
+        {
+            AssetDefinition desk = CreateAsset("Overlapping Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Overlapping Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                4f,
+                AssetRelativeFacing.Toward);
+
+            GameObject leftObject = CreateGameObject("Left Desk");
+            leftObject.transform.position = new Vector3(-1f, 0f, 0f);
+            AssetRelationAnchor left = leftObject.AddComponent<AssetRelationAnchor>();
+            left.SetRepresentedAsset(desk);
+            left.SetCustomBounds(true, Vector3.zero, Vector3.one * 0.1f);
+
+            GameObject rightObject = CreateGameObject("Right Desk");
+            rightObject.transform.position = new Vector3(1f, 0f, 0f);
+            AssetRelationAnchor right = rightObject.AddComponent<AssetRelationAnchor>();
+            right.SetRepresentedAsset(desk);
+            right.SetCustomBounds(true, Vector3.zero, Vector3.one * 0.1f);
+
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            Assert.That(left.TryGetBounds(out Bounds leftBounds), Is.True);
+            Assert.That(right.TryGetBounds(out Bounds rightBounds), Is.True);
+            CandidateSeed seed = new(
+                new Vector3(-0.25f, 0f, 0f),
+                Quaternion.identity,
+                surfaceNormal: Vector3.up,
+                placementType: PlacementType.Floor);
+
+            Assert.That(RelativeAnchorProvider.IsPotentialSeedForAnchor(
+                context,
+                seed,
+                chair,
+                new RelativeAnchor(
+                    leftBounds.center,
+                    leftBounds,
+                    left.name,
+                    left.Forward,
+                    left.Right,
+                    desk,
+                    identity: left)), Is.True);
+            Assert.That(RelativeAnchorProvider.IsPotentialSeedForAnchor(
+                context,
+                seed,
+                chair,
+                new RelativeAnchor(
+                    rightBounds.center,
+                    rightBounds,
+                    right.name,
+                    right.Forward,
+                    right.Right,
+                    desk,
+                    identity: right)), Is.False);
+        }
+
+        [Test]
         public void AssetRelativePlacementUsesExplicitSceneAnchorIdentityAndBounds()
         {
             SemanticTag workstation = CreateAssetTag("Scene Workstation");
