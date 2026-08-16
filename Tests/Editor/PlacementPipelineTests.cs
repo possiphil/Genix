@@ -2421,6 +2421,135 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void SupportTagCapacityCountsMatchingObjectsAcceptedIntoPlan()
+        {
+            SemanticTag monitorTag = CreateAssetTag("Monitor");
+            AssetDefinition monitor = CreateAsset("Monitor Asset", PlacementType.Floor, Vector3.one);
+            monitor.AddTag(monitorTag);
+            GameObject support = CreateGameObject("Desktop");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            PlacementSurfaceCapacityRule rule = new();
+            rule.ConfigureTag(monitorTag, 1);
+            descriptor.SetAssetCapacityRules(new[] { rule });
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = new(
+                Vector3.up * 0.5f,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            context.Plan.Add(monitor, candidate, "First Monitor");
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool valid = PlacementSupportRules.TryValidate(
+                seed,
+                monitor,
+                context,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.SupportAssetCapacityReached));
+            Assert.That(relatedName, Does.Contain("Monitor"));
+        }
+
+        [Test]
+        public void SupportTagCapacityDoesNotLimitUnrelatedAssets()
+        {
+            SemanticTag monitorTag = CreateAssetTag("Monitor Only");
+            AssetDefinition monitor = CreateAsset("Tagged Monitor", PlacementType.Floor, Vector3.one);
+            AssetDefinition keyboard = CreateAsset("Keyboard", PlacementType.Floor, Vector3.one);
+            monitor.AddTag(monitorTag);
+            GameObject support = CreateGameObject("Shared Desktop");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            PlacementSurfaceCapacityRule rule = new();
+            rule.ConfigureTag(monitorTag, 1);
+            descriptor.SetAssetCapacityRules(new[] { rule });
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = new(
+                Vector3.up * 0.5f,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            context.Plan.Add(monitor, candidate, "Monitor");
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool valid = PlacementSupportRules.TryValidate(seed, keyboard, context, out RejectionReason reason, out _);
+
+            Assert.That(valid, Is.True);
+            Assert.That(reason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
+        public void ConcreteAssetCapacityOfZeroBlocksOnlySelectedAsset()
+        {
+            AssetDefinition monitor = CreateAsset("Concrete Monitor", PlacementType.Floor, Vector3.one);
+            AssetDefinition keyboard = CreateAsset("Concrete Keyboard", PlacementType.Floor, Vector3.one);
+            GameObject support = CreateGameObject("Exact Asset Surface");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            PlacementSurfaceCapacityRule rule = new();
+            rule.ConfigureAsset(monitor, 0);
+            descriptor.SetAssetCapacityRules(new[] { rule });
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+
+            Assert.That(
+                PlacementSupportRules.TryValidate(seed, monitor, context, out RejectionReason monitorReason, out _),
+                Is.False);
+            Assert.That(monitorReason, Is.EqualTo(RejectionReason.SupportAssetCapacityReached));
+            Assert.That(PlacementSupportRules.TryValidate(seed, keyboard, context, out _, out _), Is.True);
+        }
+
+        [Test]
+        public void SupportAssetCapacityCountsExistingGeneratedMetadataAcrossRuns()
+        {
+            AssetDefinition monitor = CreateAsset("Persistent Monitor", PlacementType.Floor, Vector3.one);
+            GameObject support = CreateGameObject("Persistent Desktop");
+            BoxCollider collider = support.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor descriptor = support.AddComponent<PlacementSurfaceDescriptor>();
+            PlacementSurfaceCapacityRule rule = new();
+            rule.ConfigureAsset(monitor, 1);
+            descriptor.SetAssetCapacityRules(new[] { rule });
+            GameObject existing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _objects.Add(existing);
+            existing.transform.SetParent(_generatedRoot.transform);
+            existing.AddComponent<Genix.Layouts.GeneratedObjectMetadata>()
+                .Initialize(PlacementType.Floor, descriptor, monitor);
+            SceneObjectIndex generated = SceneObjectIndex.CollectGenerated(_generatedRoot.transform);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, generatedObjects: generated);
+            CandidateSeed seed = new(
+                Vector3.zero,
+                Quaternion.identity,
+                collider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool valid = PlacementSupportRules.TryValidate(seed, monitor, context, out RejectionReason reason, out _);
+
+            Assert.That(valid, Is.False);
+            Assert.That(reason, Is.EqualTo(RejectionReason.SupportAssetCapacityReached));
+        }
+
+        [Test]
         public void MatchSupportForwardUsesDescriptorTransformDirection()
         {
             AssetDefinition asset = CreateAsset("Support Facing", PlacementType.Floor, Vector3.one);
