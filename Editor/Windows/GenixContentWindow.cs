@@ -179,6 +179,7 @@ namespace Genix.Editor.Windows
         private void OnProjectChange()
         {
             AssetCatalogService.Refresh();
+            LayoutWorkflow.InvalidateLayoutCache();
             _locationPanel.Refresh();
             _layoutTargetAreaSelector.Refresh();
             Repaint();

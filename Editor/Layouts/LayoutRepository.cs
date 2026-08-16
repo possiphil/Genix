@@ -12,12 +12,17 @@ namespace Genix.Editor.Layouts
     /// <summary>Loads, filters, deletes, and bulk-clears saved layout assets.</summary>
     internal static class LayoutRepository
     {
+        private static SavedLayout[] _cachedLayouts;
+
         public static SavedLayout[] LoadAll()
         {
-            if (!AssetDatabase.IsValidFolder(ProjectContentPaths.Layouts))
-                return Array.Empty<SavedLayout>();
+            if (_cachedLayouts != null)
+                return _cachedLayouts;
 
-            return AssetDatabase
+            if (!AssetDatabase.IsValidFolder(ProjectContentPaths.Layouts))
+                return _cachedLayouts = Array.Empty<SavedLayout>();
+
+            return _cachedLayouts = AssetDatabase
                 .FindAssets($"t:{nameof(SavedLayout)}", new[] { ProjectContentPaths.Layouts })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Select(AssetDatabase.LoadAssetAtPath<SavedLayout>)
@@ -27,6 +32,8 @@ namespace Genix.Editor.Layouts
                 .ThenBy(layout => layout.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
         }
+
+        public static void InvalidateCache() => _cachedLayouts = null;
 
         public static SavedLayout[] LoadForArea(IAreaSource areaSource)
         {
@@ -176,8 +183,8 @@ namespace Genix.Editor.Layouts
         private static void FinishChanges()
         {
             LayoutPreviewService.ClearAll();
+            InvalidateCache();
             AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh();
         }
     }
 }

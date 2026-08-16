@@ -19,6 +19,9 @@ namespace Genix.Editor.Layouts
         public static SavedLayout[] LoadLayoutsForCurrentScene() =>
             LayoutRepository.LoadForCurrentScene();
 
+        /// <summary>Invalidates the editor-side saved-layout catalog after project asset changes.</summary>
+        public static void InvalidateLayoutCache() => LayoutRepository.InvalidateCache();
+
         /// <summary>Determines whether a layout was captured for the specified target area.</summary>
         public static bool MatchesArea(SavedLayout layout, IAreaSource areaSource) =>
             LayoutRepository.MatchesArea(layout, areaSource);
