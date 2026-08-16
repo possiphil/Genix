@@ -36,6 +36,12 @@ namespace Genix.Editor.Inspectors
         private static readonly GUIContent BoundsCenterLabel = new(
             "Center Offset",
             "Source-prefab local offset to the bounds center. Prefab scale and Rotation Offset are applied automatically during placement.");
+        private static readonly string[] WallDepthModeLabels =
+        {
+            "Average Depth",
+            "Deepest",
+            "Outermost"
+        };
 
         private SerializedProperty _prefab;
         private SerializedProperty _semanticTags;
@@ -515,40 +521,51 @@ namespace Genix.Editor.Inspectors
                     ? "Strict uses the sampled wall contact. Adaptive probes the complete wall-facing footprint and is recommended for uneven or curved walls."
                     : "Strict requires the footprint to fit its sampled region. Adaptive probes the real surface and is recommended for uneven terrain."));
 
-            if (!IsAdaptiveSurfaceFit())
-                return;
-
-            using (new EditorGUI.IndentLevelScope())
+            if (IsAdaptiveSurfaceFit())
             {
-                EditorGUILayout.PropertyField(_surfaceAlignmentMode, new GUIContent(
-                    "Rotation",
-                    isWall
-                        ? "Align To Surface follows the fitted wall normal. Keep Upright follows its horizontal direction without tilting vertically."
-                        : "Align To Surface follows the fitted normal. Keep Upright uses the fitted height without tilting."));
-
-                if (!isWall)
+                using (new EditorGUI.IndentLevelScope())
                 {
-                    EditorGUILayout.PropertyField(_surfaceHeightMode, new GUIContent(
-                        "Height",
-                        "Choose the Average, Lowest, or Highest supported probe height as the placement height."));
-                }
+                    EditorGUILayout.PropertyField(_surfaceAlignmentMode, new GUIContent(
+                        "Rotation",
+                        isWall
+                            ? "Align To Surface follows the fitted wall normal. Keep Upright follows its horizontal direction without tilting vertically."
+                            : "Align To Surface follows the fitted normal. Keep Upright uses the fitted height without tilting."));
 
-                EditorGUILayout.PropertyField(_maxSurfaceHeightDifference, new GUIContent(
-                    isWall ? "Max Depth Difference" : "Max Height Difference",
-                    isWall
-                        ? "Reject the placement when supported wall probes vary more than this distance along the wall normal."
-                        : "Reject the placement when supported footprint probes span a larger vertical range."));
-                EditorGUILayout.PropertyField(_minSurfaceSupport, new GUIContent(
-                    "Min Support",
-                    isWall
-                        ? "Minimum fraction of the wall-facing footprint that must find a compatible wall surface."
-                        : "Minimum fraction of footprint probes that must find a compatible surface."));
-                EditorGUILayout.PropertyField(_surfaceSinkOffset, new GUIContent(
-                    "Sink Offset",
-                    isWall
-                        ? "Move the fitted asset into the wall by this distance to avoid visible gaps."
-                        : "Move the fitted asset into the support surface by this distance to avoid visible gaps."));
+                    if (isWall)
+                    {
+                        int selectedDepth = EditorGUILayout.Popup(
+                            new GUIContent(
+                                "Depth",
+                                "Average Depth uses the mean supported wall depth. Deepest embeds the asset at the most recessed supported probe to avoid visible gaps. Outermost uses the most protruding probe to minimize wall penetration."),
+                            _surfaceHeightMode.enumValueIndex,
+                            WallDepthModeLabels);
+                        _surfaceHeightMode.enumValueIndex = selectedDepth;
+                    }
+                    else
+                    {
+                        EditorGUILayout.PropertyField(_surfaceHeightMode, new GUIContent(
+                            "Height",
+                            "Choose the Average, Lowest, or Highest supported probe height as the placement height."));
+                    }
+
+                    EditorGUILayout.PropertyField(_maxSurfaceHeightDifference, new GUIContent(
+                        isWall ? "Max Depth Difference" : "Max Height Difference",
+                        isWall
+                            ? "Reject the placement when supported wall probes vary more than this distance along the wall normal."
+                            : "Reject the placement when supported footprint probes span a larger vertical range."));
+                    EditorGUILayout.PropertyField(_minSurfaceSupport, new GUIContent(
+                        "Min Support",
+                        isWall
+                            ? "Minimum fraction of the wall-facing footprint that must find a compatible wall surface."
+                            : "Minimum fraction of footprint probes that must find a compatible surface."));
+                }
             }
+
+            EditorGUILayout.PropertyField(_surfaceSinkOffset, new GUIContent(
+                "Sink Offset",
+                isWall
+                    ? "Move the asset into the wall by this distance to compensate for pivots, mounts, or tiny visible gaps."
+                    : "Move the asset into the support surface by this distance to compensate for pivots or tiny visible gaps."));
         }
 
         private void DrawBoundsSection()
