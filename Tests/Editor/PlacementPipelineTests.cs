@@ -1216,6 +1216,299 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void SceneRelationAnchorForwardYawOffsetDoesNotRotateSceneObject()
+        {
+            GameObject anchorObject = CreateGameObject("Offset Anchor");
+            Quaternion originalRotation = Quaternion.Euler(0f, 30f, 0f);
+            anchorObject.transform.rotation = originalRotation;
+            AssetRelationAnchor anchor = anchorObject.AddComponent<AssetRelationAnchor>();
+
+            anchor.SetForwardYawOffset(90f);
+
+            Assert.That(
+                Quaternion.Angle(anchorObject.transform.rotation, originalRotation),
+                Is.LessThan(0.0001f));
+            Assert.That(
+                Vector3.Dot(anchor.Forward, originalRotation * Vector3.right),
+                Is.EqualTo(1f).Within(0.0001f));
+        }
+
+        [Test]
+        public void AssetRelativePlacementMatchesGeneratedAssetTag()
+        {
+            SemanticTag workstation = CreateAssetTag("Workstation");
+            AssetDefinition desk = CreateAsset("Tagged Desk", PlacementType.Floor, Vector3.one);
+            desk.AddTag(workstation);
+            AssetDefinition chair = CreateAsset("Tagged Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureTag(
+                workstation,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                3f,
+                AssetRelativeFacing.Any);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(desk, FloorCandidate(Vector3.zero), "Tagged Desk Instance");
+            PlacementCandidate candidate = FloorCandidate(new Vector3(2f, 0f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, chair),
+                context,
+                chair,
+                out RejectionReason reason,
+                out _);
+
+            Assert.That(valid, Is.True);
+            Assert.That(reason, Is.EqualTo(RejectionReason.None));
+        }
+
+        [Test]
+        public void AssetRelativePlacementCanRequireTheSameSupportSurface()
+        {
+            GameObject firstSurface = CreateGameObject("First Desktop");
+            BoxCollider firstCollider = firstSurface.AddComponent<BoxCollider>();
+            firstSurface.AddComponent<PlacementSurfaceDescriptor>();
+            GameObject secondSurface = CreateGameObject("Second Desktop");
+            BoxCollider secondCollider = secondSurface.AddComponent<BoxCollider>();
+            secondSurface.AddComponent<PlacementSurfaceDescriptor>();
+            AssetDefinition monitor = CreateAsset("Support Monitor", PlacementType.Floor, Vector3.one);
+            AssetDefinition keyboard = CreateAsset("Support Keyboard", PlacementType.Floor, Vector3.one);
+            keyboard.AssetRelativePlacement.ConfigureAsset(
+                monitor,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                3f,
+                AssetRelativeFacing.Any,
+                sameSupportSurface: true);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(
+                monitor,
+                new PlacementCandidate(
+                    new Vector3(0f, 0.5f, 0f),
+                    Quaternion.identity,
+                    firstCollider,
+                    Vector3.up,
+                    placementType: PlacementType.Floor),
+                "Monitor On First Desktop");
+            PlacementCandidate sameSurfaceCandidate = new(
+                new Vector3(2f, 0.5f, 0f),
+                Quaternion.identity,
+                firstCollider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            PlacementCandidate otherSurfaceCandidate = new(
+                new Vector3(2f, 0.5f, 0f),
+                Quaternion.identity,
+                secondCollider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool sameSurfaceValid = PlacementValidator.TryValidateCandidate(
+                sameSurfaceCandidate,
+                CandidateFactory.GetBounds(sameSurfaceCandidate, keyboard),
+                context,
+                keyboard,
+                out RejectionReason sameSurfaceReason,
+                out _);
+            bool otherSurfaceValid = PlacementValidator.TryValidateCandidate(
+                otherSurfaceCandidate,
+                CandidateFactory.GetBounds(otherSurfaceCandidate, keyboard),
+                context,
+                keyboard,
+                out RejectionReason otherSurfaceReason,
+                out string relatedName);
+
+            Assert.That(sameSurfaceValid, Is.True);
+            Assert.That(sameSurfaceReason, Is.EqualTo(RejectionReason.None));
+            Assert.That(otherSurfaceValid, Is.False);
+            Assert.That(otherSurfaceReason, Is.EqualTo(RejectionReason.DifferentAssetRelationSupportSurface));
+            Assert.That(relatedName, Is.EqualTo("Monitor On First Desktop"));
+        }
+
+        [Test]
+        public void AssetRelativePlacementUsesGeneratedMetadataFromPreviousRun()
+        {
+            AssetDefinition desk = CreateAsset("Previous Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Previous Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Right,
+                0f,
+                3f,
+                AssetRelativeFacing.Any);
+            GameObject existing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _objects.Add(existing);
+            existing.name = "Existing Generated Desk";
+            existing.transform.SetParent(_generatedRoot.transform);
+            existing.transform.position = new Vector3(0f, 0.5f, 0f);
+            existing.AddComponent<Genix.Layouts.GeneratedObjectMetadata>()
+                .Initialize(PlacementType.Floor, sourceAsset: desk);
+            SceneObjectIndex generated = SceneObjectIndex.CollectGenerated(_generatedRoot.transform);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                generatedObjects: generated);
+            PlacementCandidate candidate = FloorCandidate(new Vector3(2f, 0f, 0f));
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, chair),
+                context,
+                chair,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.True);
+            Assert.That(reason, Is.EqualTo(RejectionReason.None));
+            Assert.That(relatedName, Is.EqualTo("Existing Generated Desk"));
+        }
+
+        [Test]
+        public void AssetRelativePlacementPreservesSupportIdentityAcrossRuns()
+        {
+            GameObject firstSurface = CreateGameObject("Persistent First Desktop");
+            BoxCollider firstCollider = firstSurface.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor firstSupport = firstSurface.AddComponent<PlacementSurfaceDescriptor>();
+            GameObject secondSurface = CreateGameObject("Persistent Second Desktop");
+            BoxCollider secondCollider = secondSurface.AddComponent<BoxCollider>();
+            secondSurface.AddComponent<PlacementSurfaceDescriptor>();
+            AssetDefinition monitor = CreateAsset("Persistent Support Monitor", PlacementType.Floor, Vector3.one);
+            AssetDefinition keyboard = CreateAsset("Persistent Support Keyboard", PlacementType.Floor, Vector3.one);
+            keyboard.AssetRelativePlacement.ConfigureAsset(
+                monitor,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                3f,
+                AssetRelativeFacing.Any,
+                sameSupportSurface: true);
+            GameObject existing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _objects.Add(existing);
+            existing.name = "Existing Monitor On First Desktop";
+            existing.transform.SetParent(_generatedRoot.transform);
+            existing.transform.position = new Vector3(0f, 0.5f, 0f);
+            existing.AddComponent<Genix.Layouts.GeneratedObjectMetadata>()
+                .Initialize(PlacementType.Floor, firstSupport, monitor);
+            SceneObjectIndex generated = SceneObjectIndex.CollectGenerated(_generatedRoot.transform);
+            GenerationContext context = CreateContext(
+                SamplingAlgorithm.Random,
+                generatedObjects: generated);
+            PlacementCandidate sameSurfaceCandidate = new(
+                new Vector3(2f, 0.5f, 0f),
+                Quaternion.identity,
+                firstCollider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+            PlacementCandidate otherSurfaceCandidate = new(
+                new Vector3(2f, 0.5f, 0f),
+                Quaternion.identity,
+                secondCollider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool sameSurfaceValid = PlacementValidator.TryValidateCandidate(
+                sameSurfaceCandidate,
+                CandidateFactory.GetBounds(sameSurfaceCandidate, keyboard),
+                context,
+                keyboard,
+                out _,
+                out _);
+            bool otherSurfaceValid = PlacementValidator.TryValidateCandidate(
+                otherSurfaceCandidate,
+                CandidateFactory.GetBounds(otherSurfaceCandidate, keyboard),
+                context,
+                keyboard,
+                out RejectionReason otherSurfaceReason,
+                out _);
+
+            Assert.That(sameSurfaceValid, Is.True);
+            Assert.That(otherSurfaceValid, Is.False);
+            Assert.That(otherSurfaceReason, Is.EqualTo(RejectionReason.DifferentAssetRelationSupportSurface));
+        }
+
+        [Test]
+        public void AssetRelativePlacementDistinguishesMissingAndOutOfRangeAnchors()
+        {
+            AssetDefinition desk = CreateAsset("Distance Desk", PlacementType.Floor, Vector3.one);
+            AssetDefinition chair = CreateAsset("Distance Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                0f,
+                1f,
+                AssetRelativeFacing.Any);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = FloorCandidate(new Vector3(4f, 0f, 0f));
+
+            bool validWithoutAnchor = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, chair),
+                context,
+                chair,
+                out RejectionReason missingReason,
+                out _);
+            context.Plan.Add(desk, FloorCandidate(Vector3.zero), "Distant Desk");
+            bool validOutsideRange = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, chair),
+                context,
+                chair,
+                out RejectionReason distanceReason,
+                out _);
+
+            Assert.That(validWithoutAnchor, Is.False);
+            Assert.That(missingReason, Is.EqualTo(RejectionReason.MissingAssetRelationAnchor));
+            Assert.That(validOutsideRange, Is.False);
+            Assert.That(distanceReason, Is.EqualTo(RejectionReason.OutsideAssetRelationRange));
+        }
+
+        [Test]
+        public void AssetRelativePlacementUsesExplicitSceneAnchorIdentityAndBounds()
+        {
+            SemanticTag workstation = CreateAssetTag("Scene Workstation");
+            GameObject supportObject = CreateGameObject("Scene Desktop");
+            BoxCollider supportCollider = supportObject.AddComponent<BoxCollider>();
+            PlacementSurfaceDescriptor support = supportObject.AddComponent<PlacementSurfaceDescriptor>();
+            GameObject anchorObject = CreateGameObject("Fixed Workstation");
+            anchorObject.transform.position = new Vector3(0f, 0.5f, 0f);
+            AssetRelationAnchor anchor = anchorObject.AddComponent<AssetRelationAnchor>();
+            anchor.SetAssetTags(new[] { workstation });
+            anchor.SetSupportSurface(support);
+            anchor.SetCustomBounds(true, Vector3.zero, new Vector3(2f, 1f, 2f));
+            AssetDefinition chair = CreateAsset("Scene Chair", PlacementType.Floor, Vector3.one);
+            chair.AssetRelativePlacement.ConfigureTag(
+                workstation,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Right,
+                0f,
+                2f,
+                AssetRelativeFacing.Toward,
+                sameSupportSurface: true);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            PlacementCandidate candidate = new(
+                new Vector3(2f, 0.5f, 0f),
+                Quaternion.identity,
+                supportCollider,
+                Vector3.up,
+                placementType: PlacementType.Floor);
+
+            bool valid = PlacementValidator.TryValidateCandidate(
+                candidate,
+                CandidateFactory.GetBounds(candidate, chair),
+                context,
+                chair,
+                out RejectionReason reason,
+                out string relatedName);
+
+            Assert.That(valid, Is.True);
+            Assert.That(reason, Is.EqualTo(RejectionReason.None));
+            Assert.That(relatedName, Is.EqualTo("Fixed Workstation"));
+        }
+
+        [Test]
         public void SupportRulesAcceptAnyConfiguredTagWithinCategory()
         {
             TagCategory supportKind = CreateSurfaceCategory("Support Kind");
