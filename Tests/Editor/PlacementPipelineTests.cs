@@ -2550,6 +2550,48 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void PoolTagLimitIsSharedAcrossDifferentMatchingAssets()
+        {
+            SemanticTag screenTag = CreateAssetTag("Screen Quota");
+            AssetDefinition monitorA = CreateAsset("Monitor A", PlacementType.Floor, Vector3.one);
+            AssetDefinition monitorB = CreateAsset("Monitor B", PlacementType.Floor, Vector3.one);
+            monitorA.AddTag(screenTag);
+            monitorB.AddTag(screenTag);
+            AssetPoolTagLimit limit = new();
+            limit.Configure(screenTag, 1);
+            _pool.SetTagPlacementLimits(new[] { limit });
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random);
+            context.Plan.Add(monitorA, FloorCandidate(Vector3.zero), "First Screen");
+
+            Assert.That(_pool.HasReachedPlacementLimit(monitorB, context.Plan), Is.True);
+        }
+
+        [Test]
+        public void PoolTagLimitCountsExistingGeneratedMetadataAcrossRuns()
+        {
+            SemanticTag screenTag = CreateAssetTag("Persistent Screen Quota");
+            AssetDefinition monitor = CreateAsset("Persistent Existing Monitor", PlacementType.Floor, Vector3.one);
+            AssetDefinition laptop = CreateAsset("Persistent Candidate Laptop", PlacementType.Floor, Vector3.one);
+            monitor.AddTag(screenTag);
+            laptop.AddTag(screenTag);
+            AssetPoolTagLimit limit = new();
+            limit.Configure(screenTag, 1);
+            _pool.SetTagPlacementLimits(new[] { limit });
+            GameObject existing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _objects.Add(existing);
+            existing.transform.SetParent(_generatedRoot.transform);
+            existing.AddComponent<Genix.Layouts.GeneratedObjectMetadata>()
+                .Initialize(PlacementType.Floor, null, monitor);
+            SceneObjectIndex generated = SceneObjectIndex.CollectGenerated(_generatedRoot.transform);
+            GenerationContext context = CreateContext(SamplingAlgorithm.Random, generatedObjects: generated);
+
+            Assert.That(generated.GetAssetTagCount(screenTag), Is.EqualTo(1));
+            Assert.That(
+                _pool.HasReachedPlacementLimit(laptop, context),
+                Is.True);
+        }
+
+        [Test]
         public void MatchSupportForwardUsesDescriptorTransformDirection()
         {
             AssetDefinition asset = CreateAsset("Support Facing", PlacementType.Floor, Vector3.one);
