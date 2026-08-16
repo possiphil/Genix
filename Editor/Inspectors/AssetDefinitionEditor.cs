@@ -21,6 +21,9 @@ namespace Genix.Editor.Inspectors
         private static readonly GUIContent PrefabLabel = new(
             "Prefab",
             "Prefab instantiated for accepted placements. Assigning it refreshes the placement bounds.");
+        private static readonly GUIContent PrefabRotationOffsetLabel = new(
+            "Rotation Offset",
+            "Correct imported prefab axes without modifying or wrapping the prefab. Genix applies this local Euler rotation after surface alignment and uses it consistently for bounds, clearance, preview, and generation. For wall assets, adjust it until the visible front follows Genix +Z; Random Roll remains available for placement variation.");
         private static readonly GUIContent PlacementTypeLabel = new(
             "Placement Type",
             "Surface or volume target this asset can use: Floor, Wall, Ceiling, or Inside Space.");
@@ -29,10 +32,10 @@ namespace Genix.Editor.Inspectors
             "None keeps the sampled orientation. Face Target uses a relative-placement anchor. Match Support Forward automatically uses the support object's local Z direction, or local X when Z is perpendicular to the surface.");
         private static readonly GUIContent BoundsSizeLabel = new(
             "Size",
-            "World-space size used for containment, spacing, overlap, and surface-fit validation.");
+            "Source-prefab local bounds before Rotation Offset. Genix derives corrected placement dimensions for containment, spacing, overlap, and surface fit.");
         private static readonly GUIContent BoundsCenterLabel = new(
             "Center Offset",
-            "Offset from the prefab transform origin to the center of its placement bounds.");
+            "Source-prefab local offset to the bounds center. Prefab scale and Rotation Offset are applied automatically during placement.");
 
         private SerializedProperty _prefab;
         private SerializedProperty _semanticTags;
@@ -161,6 +164,8 @@ namespace Genix.Editor.Inspectors
 
             if (EditorGUI.EndChangeCheck())
                 UpdateBoundsFromPrefab();
+
+            EditorGUILayout.PropertyField(_prefabRotationOffset, PrefabRotationOffsetLabel);
         }
 
         private void DrawPlacementSection()
