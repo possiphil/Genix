@@ -80,6 +80,130 @@ namespace Genix.Editor.Evaluation
 
         internal static IReadOnlyList<int> FinalSeeds => SummativeSeeds;
 
+        public static GenerationEvaluationSuite CreateOrRefresh(out string summary)
+        {
+            EnsureFolders();
+            SceneSetup[] originalSetup = EditorSceneManager.GetSceneManagerSetup();
+            string originalPath = SceneManager.GetActiveScene().path;
+            List<SceneConfiguration> configurations = new();
+            int readyCount = 0;
+            int pendingCount = 0;
+
+            try
+            {
+                foreach (string scenePath in FindEvaluationScenePaths())
+                {
+                    configurations.Add(new SceneConfiguration
+                    {
+                        Path = scenePath,
+                        Kind = Classify(scenePath),
+                        Ready = IsReady(scenePath),
+                        Targets = FindTargets(scenePath)
+                    });
+                }
+            }
+            finally
+            {
+                RestoreScenes(originalSetup, originalPath);
+            }
+
+            GenerationPreset evaluationPreset = AssetDatabase.LoadAssetAtPath<GenerationPreset>(EvaluationPresetPath);
+            GenerationPreset officePreset = AssetDatabase.LoadAssetAtPath<GenerationPreset>(OfficePresetPath);
+            GenerationPreset industryPreset = AssetDatabase.LoadAssetAtPath<GenerationPreset>(IndustryPresetPath);
+            GenerationPreset outdoorPreset = AssetDatabase.LoadAssetAtPath<GenerationPreset>(OutdoorPresetPath);
+            if (!evaluationPreset || !officePreset || !industryPreset || !outdoorPreset)
+            {
+                throw new InvalidOperationException(
+                    "EvaluationPreset and the Office, Industry, and Outdoor evaluation presets must exist " +
+                    "before creating the thesis suite.");
+            }
+
+            IReadOnlyDictionary<string, GenerationPreset> profiles = CreateEvaluationProfiles(evaluationPreset);
+
+            GenerationEvaluationSuite suite = AssetDatabase.LoadAssetAtPath<GenerationEvaluationSuite>(SuitePath);
+            if (!suite)
+            {
+                suite = ScriptableObject.CreateInstance<GenerationEvaluationSuite>();
+                suite.name = "Thesis Quality Evaluation";
+                AssetDatabase.CreateAsset(suite, SuitePath);
+            }
+
+            Undo.RecordObject(suite, "Refreshed Thesis Evaluation Suite");
+            suite.ClearScenarios();
+            suite.ConfigureCampaign(FinalRunsPerScenario, FinalSettleFrames, SummativeSeeds);
+
+            foreach (SceneConfiguration configuration in configurations)
+            {
+                SceneAsset sceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(configuration.Path);
+                GenerationPreset fallbackPreset = SelectScenePreset(
+                    configuration.Path,
+                    evaluationPreset,
+                    officePreset,
+                    industryPreset,
+                    outdoorPreset);
+
+                if (!configuration.Ready || configuration.Targets.Count == 0)
+                {
+                    suite.AddScenario(
+                        $"{ObjectNames.NicifyVariableName(sceneAsset.name)} (Not Ready)",
+                        configuration.Kind,
+                        sceneAsset,
+                        fallbackPreset,
+                        ready: false,
+                        saveLayouts: false);
+                    pendingCount++;
+                    continue;
+                }
+
+                foreach (BenchmarkAreaTarget target in configuration.Targets)
+                {
+                    string name = configuration.Targets.Count == 1
+                        ? ObjectNames.NicifyVariableName(sceneAsset.name)
+                        : $"{ObjectNames.NicifyVariableName(sceneAsset.name)} - {target.DisplayName}";
+                    GenerationPreset preset = SelectPreset(target.DisplayName, fallbackPreset, profiles);
+                    bool impossible = IsTarget(target.DisplayName, "ImpossibleRequest");
+                    bool relative = IsTarget(target.DisplayName, "RelativePlacement");
+                    bool spacing = IsTarget(target.DisplayName, "Spacing");
+                    float minimumCompletion = impossible
+                        ? 0.05f
+                        : configuration.Kind == EvaluationScenarioKind.RealWorld ? 0.9f : 1f;
+                    float maximumCompletion = impossible ? 0.25f : 1f;
+                    EvaluationCheckSet checks = EvaluationCheckSet.AllStructural;
+                    if (relative)
+                        checks |= EvaluationCheckSet.RelativePlacement;
+                    if (spacing)
+                        checks |= EvaluationCheckSet.SamplingSpacing;
+                    suite.AddScenario(
+                        name,
+                        configuration.Kind,
+                        sceneAsset,
+                        preset,
+                        target.Id,
+                        ready: true,
+                        checks: checks,
+                        minimumCompletionRatio: minimumCompletion,
+                        maximumCompletionRatio: maximumCompletion,
+                        saveLayouts: configuration.Kind != EvaluationScenarioKind.Performance);
+                    readyCount++;
+                }
+            }
+
+            IReadOnlyList<string> validationErrors = ValidateCanonicalConfiguration(suite);
+            if (validationErrors.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    "The final thesis evaluation suite is incomplete:\n- " +
+                    string.Join("\n- ", validationErrors));
+            }
+
+            EditorUtility.SetDirty(suite);
+            AssetDatabase.SaveAssets();
+
+            summary = $"Configured the final {readyCount}-scenario thesis suite with no pending placeholders: " +
+                      $"{FinalExpectedRunCount} deterministic runs and {FinalExpectedLayoutCount} saved layouts.";
+            return suite;
+        }
+
         internal static IReadOnlyList<string> ValidateCanonicalConfiguration(GenerationEvaluationSuite suite)
         {
             List<string> errors = new();
