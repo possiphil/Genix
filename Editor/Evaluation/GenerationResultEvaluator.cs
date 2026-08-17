@@ -195,6 +195,58 @@ namespace Genix.Editor.Evaluation
                 details.Add(detail);
         }
 
+        private static bool TryValidatePathPlacement(
+            GenerationContext context,
+            GeneratedEntry entry,
+            out string error)
+        {
+            error = string.Empty;
+            PathPlacementRule rule = entry.Asset ? entry.Asset.PathPlacement : null;
+            if (rule?.IsConfigured != true)
+                return true;
+
+            if (!PathPlacementSource.TryValidate(
+                    context,
+                    entry.Asset,
+                    entry.Bounds.Center,
+                    out RejectionReason rejection,
+                    out string pathName))
+            {
+                error = $"path constraint {rejection} at {pathName}";
+                return false;
+            }
+
+            if (!rule.UsesFacing || !PathPlacementSource.TryFindNearest(
+                    context,
+                    rule,
+                    entry.Bounds.Center,
+                    out PathPlacementFrame frame))
+            {
+                return true;
+            }
+
+            Vector3 actual = Vector3.ProjectOnPlane(
+                entry.PlacementRotation * Vector3.forward,
+                Vector3.up).normalized;
+            Vector3 expected = rule.Facing switch
+            {
+                PathPlacementFacing.AlongPath => frame.Forward,
+                PathPlacementFacing.AgainstPath => -frame.Forward,
+                PathPlacementFacing.TowardPath => frame.Center - entry.Bounds.Center,
+                PathPlacementFacing.AwayFromPath => entry.Bounds.Center - frame.Center,
+                _ => actual
+            };
+            expected = Vector3.ProjectOnPlane(expected, Vector3.up).normalized;
+            float angle = actual.sqrMagnitude <= 0.001f || expected.sqrMagnitude <= 0.001f
+                ? 180f
+                : Vector3.Angle(actual, expected);
+            if (angle <= rule.FacingVariationDegrees + FacingTolerance)
+                return true;
+
+            error = $"path facing differs by {angle:F1} degrees (allowed {rule.FacingVariationDegrees:F1})";
+            return false;
+        }
+
         private static GenerationEvaluationCheckRecord EvaluateExclusions(
             PlacementArea area,
             IReadOnlyList<GeneratedEntry> entries)
