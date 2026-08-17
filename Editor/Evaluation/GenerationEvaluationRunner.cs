@@ -605,6 +605,82 @@ namespace Genix.Editor.Evaluation
             };
         }
 
+        private static void Finish()
+        {
+            try
+            {
+                FinalizeCampaignMetadata();
+
+                if (_campaign != null && _campaign.runs.Count > 0)
+                {
+                    _lastReport = GenerationEvaluationReportService.Save(_campaign);
+                    _lastOutputDirectory = GenerationEvaluationExporter.Export(_campaign);
+                    _status = _campaign.campaignCompleted
+                        ? $"Completed {Records.Count:N0} runs."
+                        : _cancelRequested
+                            ? $"Cancelled after {Records.Count:N0} runs. Partial report saved."
+                            : $"Incomplete after {Records.Count:N0}/{_campaign.expectedRunCount:N0} runs. Partial report saved.";
+                }
+                else if (string.IsNullOrEmpty(_lastError))
+                {
+                    _status = "No evaluation runs were completed.";
+                }
+
+                RestoreOriginalScenes();
+            }
+            catch (Exception exception)
+            {
+                _lastError = exception.ToString();
+                _status = "Evaluation cleanup or result export failed.";
+            }
+            finally
+            {
+                GenerationProfilerService.SetProfilingEnabled(_profilingWasEnabled);
+                SessionState.SetBool(InterruptedSessionKey, false);
+                _state = RunnerState.Idle;
+                _suite = null;
+                _campaign = null;
+                _areaSource = null;
+                _areaResolver = null;
+                _originalSceneSetup = Array.Empty<SceneSetup>();
+
+                if (_assembliesLocked)
+                {
+                    _assembliesLocked = false;
+                    EditorApplication.UnlockReloadAssemblies();
+                }
+            }
+
+            Changed?.Invoke();
+        }
+
+        private static void FinalizeCampaignMetadata()
+        {
+            if (_campaign == null)
+                return;
+
+            _campaign.campaignCancelled = _cancelRequested;
+            _campaign.campaignCompleted = IsCampaignComplete(
+                _campaign.runs.Count,
+                _campaign.expectedRunCount,
+                _cancelRequested,
+                _lastError);
+            _lastExpectedRunCount = _campaign.expectedRunCount;
+            _lastCampaignCompleted = _campaign.campaignCompleted;
+            _lastCampaignCancelled = _campaign.campaignCancelled;
+            _lastRunScope = _campaign.runScope;
+        }
+
+        internal static bool IsCampaignComplete(
+            int completedRuns,
+            int expectedRuns,
+            bool cancelled,
+            string error) =>
+            !cancelled &&
+            string.IsNullOrWhiteSpace(error) &&
+            expectedRuns > 0 &&
+            completedRuns == expectedRuns;
+
         private static void RestoreOriginalScenes()
         {
             if (_originalSceneSetup.Length > 0 && _originalSceneSetup.Any(setup => !string.IsNullOrWhiteSpace(setup.path)))
