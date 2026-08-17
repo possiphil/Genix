@@ -225,6 +225,75 @@ namespace Genix.Editor.Evaluation
             return errors;
         }
 
+        private static void LoadCurrentScene()
+        {
+            if (_workIndex >= WorkItems.Count)
+            {
+                _state = RunnerState.RestoreScene;
+                return;
+            }
+
+            GenerationEvaluationScenario scenario = WorkItems[_workIndex].Scenario;
+            string scenePath = AssetDatabase.GetAssetPath(scenario.Scene);
+            if (string.Equals(scenePath, _loadedScenePath, StringComparison.Ordinal))
+            {
+                _settleFramesRemaining = 0;
+                _areaSource = null;
+                _areaResolver = null;
+                _state = RunnerState.SettleScene;
+                return;
+            }
+
+            EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+            _loadedScenePath = scenePath;
+            _settleFramesRemaining = _suite.SettleFrames;
+            _areaSource = null;
+            _areaResolver = null;
+            _scenePrepared = false;
+            _status = $"Loading {scenario.DisplayName}";
+            _state = RunnerState.SettleScene;
+        }
+
+        private static void SettleCurrentScene()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+                return;
+            if (_settleFramesRemaining-- > 0)
+                return;
+
+            GenerationEvaluationScenario scenario = WorkItems[_workIndex].Scenario;
+            Scene scene = SceneManager.GetActiveScene();
+            _areaResolver = BenchmarkAreaResolverRegistry.CreateResolvers()
+                .FirstOrDefault(resolver => resolver.ProviderId == scenario.AreaProviderId);
+
+            if (!_scenePrepared && _areaResolver is IBenchmarkAreaPreparer preparer)
+            {
+                _status = $"Preparing authoritative spatial data for {scenario.DisplayName}";
+                if (!preparer.Prepare(scene, out string preparationError))
+                    throw new InvalidOperationException(preparationError);
+
+                _scenePrepared = true;
+            }
+
+            IReadOnlyList<BenchmarkAreaTarget> targets = _areaResolver?.FindTargets(scene) ?? Array.Empty<BenchmarkAreaTarget>();
+            if (targets.Count == 0)
+                throw new InvalidOperationException($"Scene '{scene.name}' has no targets for provider '{scenario.AreaProviderId}'.");
+
+            _resolvedTargetId = string.IsNullOrWhiteSpace(scenario.TargetId) && targets.Count == 1
+                ? targets[0].Id
+                : scenario.TargetId;
+            _areaSource = _areaResolver.Resolve(scene, _resolvedTargetId);
+
+            if (_areaSource == null)
+            {
+                string available = string.Join(", ", targets.Select(target => $"{target.DisplayName} [{target.Id}]"));
+                throw new InvalidOperationException(
+                    $"Target '{scenario.TargetId}' could not be resolved in scene '{scene.name}'. Available: {available}.");
+            }
+
+            _state = RunnerState.Run;
+        }
+
         private static void BuildWorkItems(GenerationEvaluationSuite suite, int selectedScenario)
         {
             WorkItems.Clear();
@@ -270,6 +339,21 @@ namespace Genix.Editor.Evaluation
                 campaignCompleted = false,
                 campaignCancelled = false
             };
+        }
+
+        private static void RestoreOriginalScenes()
+        {
+            if (_originalSceneSetup.Length > 0 && _originalSceneSetup.Any(setup => !string.IsNullOrWhiteSpace(setup.path)))
+            {
+                EditorSceneManager.RestoreSceneManagerSetup(_originalSceneSetup);
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_originalScenePath) &&
+                !string.Equals(SceneManager.GetActiveScene().path, _originalScenePath, StringComparison.Ordinal))
+            {
+                EditorSceneManager.OpenScene(_originalScenePath, OpenSceneMode.Single);
+            }
         }
     }
 }
