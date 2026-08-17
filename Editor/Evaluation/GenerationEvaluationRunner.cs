@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Areas;
+using Genix.Core;
 using Genix.Editor.TargetAreas;
 using Genix.Placement;
 using UnityEditor;
@@ -89,6 +90,71 @@ namespace Genix.Editor.Evaluation
             _cancelRequested = true;
             _status = "Stopping after the current synchronous run";
             Changed?.Invoke();
+        }
+
+        public static List<string> Validate(GenerationEvaluationSuite suite, int selectedScenario = -1)
+        {
+            List<string> errors = new();
+            if (!suite)
+            {
+                errors.Add("Select or create an Evaluation Suite.");
+                return errors;
+            }
+
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+                errors.Add("Wait until Unity has finished compiling and importing assets.");
+
+            IReadOnlyList<IBenchmarkAreaResolver> resolvers = BenchmarkAreaResolverRegistry.CreateResolvers();
+            int scenarioCount = 0;
+
+            for (int index = 0; index < suite.Scenarios.Count; index++)
+            {
+                GenerationEvaluationScenario scenario = suite.Scenarios[index];
+                if (scenario == null || !scenario.Enabled || !scenario.Ready || selectedScenario >= 0 && index != selectedScenario)
+                    continue;
+
+                scenarioCount++;
+                string label = $"Scenario {index + 1} ({scenario.DisplayName})";
+                if (!scenario.Scene)
+                    errors.Add($"{label}: Scene is missing.");
+                if (!scenario.GenerationPreset)
+                    errors.Add($"{label}: Generation Preset is missing.");
+                else
+                {
+                    GenerationPresetSettings settings = scenario.GenerationPreset.Settings;
+                    if (!settings.AssetPool)
+                        errors.Add($"{label}: Preset Asset Pool is missing.");
+                    if (!settings.StylePreset)
+                        errors.Add($"{label}: Preset Style is missing.");
+                    if (settings.PlacementTargets == PlacementTarget.None)
+                        errors.Add($"{label}: Preset has no Placement Target.");
+                    if (settings.RelativePlacementSource == RelativePlacementSource.SelectedObjects)
+                        errors.Add($"{label}: Selected Objects cannot be restored across automatic scene switches.");
+                }
+
+                if (!resolvers.Any(resolver => resolver.ProviderId == scenario.AreaProviderId))
+                    errors.Add($"{label}: Target provider '{scenario.AreaProviderId}' is not installed.");
+            }
+
+            if (scenarioCount == 0)
+                errors.Add(selectedScenario >= 0
+                    ? "The selected scenario is disabled, unfinished, or missing."
+                    : "Enable and mark at least one evaluation scenario as ready.");
+
+            if (suite.Seeds == null || suite.Seeds.Count < suite.RunsPerScenario)
+                errors.Add($"The suite needs at least {suite.RunsPerScenario} deterministic seeds.");
+            else if (suite.Seeds.Take(suite.RunsPerScenario).Distinct().Count() != suite.RunsPerScenario)
+                errors.Add($"The first {suite.RunsPerScenario} deterministic seeds must be unique.");
+
+            if (string.Equals(
+                    AssetDatabase.GetAssetPath(suite),
+                    ThesisEvaluationSuiteFactory.SuitePath,
+                    StringComparison.Ordinal))
+            {
+                errors.AddRange(ThesisEvaluationSuiteFactory.ValidateCanonicalConfiguration(suite));
+            }
+
+            return errors;
         }
 
         private static GenerationEvaluationCampaignResult CreateCampaign(
