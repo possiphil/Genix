@@ -68,7 +68,7 @@ namespace Genix.SpaceFoundation.Editor
         public IReadOnlyList<BenchmarkAreaTarget> FindTargets(Scene scene) =>
             FindSpaces(scene)
                 .Select(space => new BenchmarkAreaTarget(
-                    space.anchor.GetUniqueId(),
+                    GetStableTargetId(space),
                     AreaName.ToDesignerName(space.name)))
                 .OrderBy(target => target.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
@@ -80,8 +80,19 @@ namespace Genix.SpaceFoundation.Editor
             SfsSpace selected = string.IsNullOrWhiteSpace(targetId) && spaces.Length == 1
                 ? spaces[0]
                 : spaces.FirstOrDefault(space =>
-                    string.Equals(space.anchor.GetUniqueId(), targetId, StringComparison.Ordinal));
+                    string.Equals(GetStableTargetId(space), targetId, StringComparison.Ordinal));
             return selected ? new SfsAreaSource(selected) : null;
+        }
+
+        private static string GetStableTargetId(SfsSpace space)
+        {
+            if (!space || !space.anchor)
+                return string.Empty;
+
+            GlobalObjectId id = GlobalObjectId.GetGlobalObjectIdSlow(space.anchor);
+            return id.identifierType != 0 && id.targetObjectId != 0
+                ? id.ToString()
+                : space.anchor.GetUniqueId();
         }
 
         private static SfsSpace[] FindSpaces(Scene scene)
