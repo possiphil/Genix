@@ -72,6 +72,17 @@ namespace Genix.Editor.Evaluation
         private static bool _lastCampaignCancelled;
         private static string _lastRunScope = "Unknown";
 
+        static GenerationEvaluationRunner()
+        {
+            EditorApplication.update += Update;
+
+            if (SessionState.GetBool(InterruptedSessionKey, false))
+            {
+                SessionState.SetBool(InterruptedSessionKey, false);
+                _status = "The previous evaluation was interrupted by a domain reload or editor restart.";
+            }
+        }
+
         public static event Action Changed;
         public static bool IsRunning => _state != RunnerState.Idle;
         public static int CompletedRuns => Records.Count;
@@ -230,6 +241,45 @@ namespace Genix.Editor.Evaluation
             }
 
             return errors;
+        }
+
+        private static void Update()
+        {
+            if (_state == RunnerState.Idle)
+                return;
+
+            try
+            {
+                if (_cancelRequested && _state != RunnerState.RestoreScene)
+                {
+                    _status = "Evaluation cancelled";
+                    _state = RunnerState.RestoreScene;
+                }
+
+                switch (_state)
+                {
+                    case RunnerState.LoadScene:
+                        LoadCurrentScene();
+                        break;
+                    case RunnerState.SettleScene:
+                        SettleCurrentScene();
+                        break;
+                    case RunnerState.Run:
+                        RunCurrentItem();
+                        break;
+                    case RunnerState.RestoreScene:
+                        Finish();
+                        break;
+                }
+            }
+            catch (Exception exception)
+            {
+                _lastError = exception.ToString();
+                _status = "Evaluation stopped because of an unexpected error.";
+                _state = RunnerState.RestoreScene;
+            }
+
+            Changed?.Invoke();
         }
 
         private static void LoadCurrentScene()
