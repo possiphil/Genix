@@ -1,0 +1,277 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Genix.Core;
+using Genix.Editor.Infrastructure;
+using Genix.Editor.TargetAreas;
+using Genix.Styles;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Genix.Editor.Evaluation
+{
+    /// <summary>Creates the canonical, code-reviewed thesis evaluation configuration from authored scenes.</summary>
+    internal static class ThesisEvaluationSuiteFactory
+    {
+        private sealed class SceneConfiguration
+        {
+            public string Path { get; set; }
+            public EvaluationScenarioKind Kind { get; set; }
+            public bool Ready { get; set; }
+            public IReadOnlyList<BenchmarkAreaTarget> Targets { get; set; }
+        }
+
+        public const string SuitePath = "Assets/Genix/Evaluations/Suites/ThesisQualityEvaluation.asset";
+        private const string EvaluationPresetPath = "Assets/Genix/Generation Presets/EvaluationPreset.asset";
+        private const string OfficePresetPath = "Assets/Genix/Generation Presets/OfficeEval.asset";
+        private const string IndustryPresetPath = "Assets/Genix/Generation Presets/IndustryEval.asset";
+        private const string OutdoorPresetPath = "Assets/Genix/Generation Presets/OutdoorEval.asset";
+        private const string ConstraintPresetPath = "Assets/Genix/Generation Presets/Evaluation Constraint Reference.asset";
+        private const string SemanticPresetPath = "Assets/Genix/Generation Presets/Evaluation Semantic Ablation.asset";
+        private const string RelativePresetPath = "Assets/Genix/Generation Presets/Evaluation Relative Placement.asset";
+        private const string SpacingPresetPath = "Assets/Genix/Generation Presets/Evaluation Spacing.asset";
+        private const string ImpossiblePresetPath = "Assets/Genix/Generation Presets/Evaluation Impossible Request.asset";
+        private const string SpacingStylePath = "Assets/Genix/Presets/Evaluation Spacing.asset";
+        private const string EvaluationScenesToken = "/Evaluation/Scenes/";
+        internal const int FinalRunsPerScenario = 20;
+        internal const int FinalSettleFrames = 2;
+        internal const int FinalScenarioCount = 25;
+        internal const int FinalExpectedRunCount = FinalRunsPerScenario * FinalScenarioCount;
+        internal const int FinalExpectedLayoutCount = FinalRunsPerScenario * 17;
+
+        private static readonly int[] SummativeSeeds =
+        {
+            -1851488837, 594494322, -1423066958, -1689967793, -625522695,
+            2068292989, 1927287721, 1647605635, 1950899649, -2114452199,
+            -1439182028, 1518213276, -1260957334, -2118255369, -96239834,
+            559500117, 239994572, 476828007, -1364768060, -1207775653
+        };
+
+        private static readonly HashSet<string> ExpectedScenarioNames = new(StringComparer.Ordinal)
+        {
+            "Constraint And Relationship Lab - Control",
+            "Constraint And Relationship Lab - FixedObstacles",
+            "Constraint And Relationship Lab - ImpossibleRequest",
+            "Constraint And Relationship Lab - RelativePlacement",
+            "Constraint And Relationship Lab - Spacing",
+            "Empty Baseline",
+            "Semantic Context Ablation - IndustryRoom",
+            "Semantic Context Ablation - NeutralRoom",
+            "Semantic Context Ablation - OfficeRoom",
+            "Spatial Representation And Target Lab - ConcaveLRoom",
+            "Spatial Representation And Target Lab - ConvexRoom",
+            "Spatial Representation And Target Lab - StackedRooms Bottom",
+            "Spatial Representation And Target Lab - StackedRooms Top",
+            "Spatial Representation And Target Lab - TerrainPatch",
+            "Voxel Resolution_25",
+            "Voxel Resolution_50",
+            "Voxel Resolution_100",
+            "Voxel Resolution_200",
+            "Complex Terrain Surface Fit",
+            "Dense Obstacles",
+            "High Density",
+            "Multi Level Mixed Targets",
+            "Industry",
+            "Office",
+            "Outdoor Environment"
+        };
+
+        internal static IReadOnlyList<int> FinalSeeds => SummativeSeeds;
+
+        private static IReadOnlyDictionary<string, GenerationPreset> CreateEvaluationProfiles(
+            GenerationPreset referencePreset)
+        {
+            GenerationPresetSettings reference = referencePreset.Settings;
+            StyleSettings spacingSettings = reference.StylePreset.Settings;
+            spacingSettings.description = "Evaluation profile isolating a 2.0-unit Poisson minimum distance.";
+            spacingSettings.poisson.minDistance = 2f;
+            StylePreset spacingStyle = GetOrCreateStyle(SpacingStylePath, "Evaluation Spacing", spacingSettings);
+
+            return new Dictionary<string, GenerationPreset>(StringComparer.Ordinal)
+            {
+                ["constraint"] = GetOrCreatePreset(
+                    ConstraintPresetPath,
+                    "Evaluation Constraint Reference",
+                    Copy(reference, reference.StylePreset, 20, PlacementTarget.Floor)),
+                ["semantic"] = GetOrCreatePreset(
+                    SemanticPresetPath,
+                    "Evaluation Semantic Ablation",
+                    Copy(reference, reference.StylePreset, 20, PlacementTarget.Floor)),
+                ["relative"] = GetOrCreatePreset(
+                    RelativePresetPath,
+                    "Evaluation Relative Placement",
+                    Copy(
+                        reference,
+                        reference.StylePreset,
+                        12,
+                        PlacementTarget.Floor,
+                        RelativePlacementSource.SceneObjects,
+                        3f,
+                        1 << 9)),
+                ["spacing"] = GetOrCreatePreset(
+                    SpacingPresetPath,
+                    "Evaluation Spacing",
+                    Copy(reference, spacingStyle, 12, PlacementTarget.Floor)),
+                ["impossible"] = GetOrCreatePreset(
+                    ImpossiblePresetPath,
+                    "Evaluation Impossible Request",
+                    Copy(reference, reference.StylePreset, 100, PlacementTarget.Floor))
+            };
+        }
+
+        private static GenerationPreset SelectPreset(
+            string targetName,
+            GenerationPreset fallback,
+            IReadOnlyDictionary<string, GenerationPreset> profiles)
+        {
+            if (IsTarget(targetName, "ImpossibleRequest"))
+                return profiles["impossible"];
+            if (IsTarget(targetName, "RelativePlacement"))
+                return profiles["relative"];
+            if (IsTarget(targetName, "Spacing"))
+                return profiles["spacing"];
+            if (IsTarget(targetName, "Control") || IsTarget(targetName, "FixedObstacles"))
+                return profiles["constraint"];
+            if (IsTarget(targetName, "IndustryRoom") || IsTarget(targetName, "NeutralRoom") ||
+                IsTarget(targetName, "OfficeRoom"))
+            {
+                return profiles["semantic"];
+            }
+
+            return fallback;
+        }
+
+        private static GenerationPreset SelectScenePreset(
+            string path,
+            GenerationPreset evaluationPreset,
+            GenerationPreset officePreset,
+            GenerationPreset industryPreset,
+            GenerationPreset outdoorPreset)
+        {
+            if (path.EndsWith("/Office.unity", StringComparison.OrdinalIgnoreCase))
+                return officePreset;
+            if (path.EndsWith("/Industry.unity", StringComparison.OrdinalIgnoreCase))
+                return industryPreset;
+            if (path.EndsWith("/OutdoorEnvironment.unity", StringComparison.OrdinalIgnoreCase))
+                return outdoorPreset;
+            return evaluationPreset;
+        }
+
+        private static bool IsTarget(string displayName, string expected) =>
+            string.Equals(displayName?.Replace(" ", string.Empty), expected, StringComparison.OrdinalIgnoreCase);
+
+        private static GenerationPresetSettings Copy(
+            GenerationPresetSettings source,
+            StylePreset style,
+            int objectCount,
+            PlacementTarget targets,
+            RelativePlacementSource relativeSource = RelativePlacementSource.None,
+            float relativeRadius = 2f,
+            LayerMask relativeLayers = default) => new(
+            source.AssetPool,
+            style,
+            objectCount,
+            targets,
+            TargetDistributionMode.Random,
+            source.TargetDistributionWeights,
+            source.AreaDecompositionMode,
+            source.SurfaceDiscoveryMode,
+            source.FloorSurfaceLayers,
+            source.WallSurfaceLayers,
+            source.CeilingSurfaceLayers,
+            source.FloorSurfaceAngleDegrees,
+            source.CeilingSurfaceAngleDegrees,
+            relativeSource,
+            relativeRadius,
+            relativeLayers,
+            true,
+            12345,
+            true,
+            source.SupportDistribution);
+
+        private static GenerationPreset GetOrCreatePreset(
+            string path,
+            string name,
+            GenerationPresetSettings settings)
+        {
+            GenerationPreset preset = AssetDatabase.LoadAssetAtPath<GenerationPreset>(path);
+            if (!preset)
+            {
+                preset = ScriptableObject.CreateInstance<GenerationPreset>();
+                preset.name = name;
+                AssetDatabase.CreateAsset(preset, path);
+            }
+
+            preset.Apply(settings);
+            EditorUtility.SetDirty(preset);
+            return preset;
+        }
+
+        private static StylePreset GetOrCreateStyle(string path, string name, StyleSettings settings)
+        {
+            StylePreset style = AssetDatabase.LoadAssetAtPath<StylePreset>(path);
+            if (!style)
+            {
+                style = ScriptableObject.CreateInstance<StylePreset>();
+                style.name = name;
+                style.Initialize(settings);
+                AssetDatabase.CreateAsset(style, path);
+            }
+            else
+            {
+                style.Apply(settings);
+                style.SetCurrentSettingsAsDefaults();
+            }
+
+            EditorUtility.SetDirty(style);
+            return style;
+        }
+
+        private static IReadOnlyList<string> FindEvaluationScenePaths() => AssetDatabase
+            .FindAssets("t:SceneAsset")
+            .Select(AssetDatabase.GUIDToAssetPath)
+            .Where(path => path.IndexOf(EvaluationScenesToken, StringComparison.Ordinal) >= 0)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        private static IReadOnlyList<BenchmarkAreaTarget> FindTargets(string scenePath)
+        {
+            Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+            IBenchmarkAreaResolver resolver = BenchmarkAreaResolverRegistry.CreateResolvers()
+                .FirstOrDefault(item => item.ProviderId == "space-foundation");
+            return resolver?.FindTargets(scene) ?? Array.Empty<BenchmarkAreaTarget>();
+        }
+
+        private static EvaluationScenarioKind Classify(string path)
+        {
+            if (path.IndexOf("/Isolated/", StringComparison.Ordinal) >= 0)
+                return EvaluationScenarioKind.Isolated;
+            if (path.IndexOf("/Performance/", StringComparison.Ordinal) >= 0)
+                return EvaluationScenarioKind.Performance;
+            return EvaluationScenarioKind.RealWorld;
+        }
+
+        private static bool IsReady(string path) =>
+            path.IndexOf("/Isolated/", StringComparison.Ordinal) >= 0 ||
+            path.IndexOf("/Performance/", StringComparison.Ordinal) >= 0 ||
+            path.EndsWith("/RealWorld/Office.unity", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith("/RealWorld/Industry.unity", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith("/RealWorld/OutdoorEnvironment.unity", StringComparison.OrdinalIgnoreCase);
+
+        private static void EnsureFolders()
+        {
+            AssetFileService.EnsureFolder(ProjectContentPaths.EvaluationSuites);
+            AssetFileService.EnsureFolder(ProjectContentPaths.EvaluationReports);
+        }
+
+        private static void RestoreScenes(SceneSetup[] setup, string fallbackPath)
+        {
+            if (setup.Length > 0 && setup.Any(item => !string.IsNullOrWhiteSpace(item.path)))
+                EditorSceneManager.RestoreSceneManagerSetup(setup);
+            else if (!string.IsNullOrWhiteSpace(fallbackPath))
+                EditorSceneManager.OpenScene(fallbackPath, OpenSceneMode.Single);
+        }
+    }
+}
