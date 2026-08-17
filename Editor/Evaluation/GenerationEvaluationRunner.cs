@@ -157,6 +157,29 @@ namespace Genix.Editor.Evaluation
             return errors;
         }
 
+        private static void BuildWorkItems(GenerationEvaluationSuite suite, int selectedScenario)
+        {
+            WorkItems.Clear();
+            for (int scenarioIndex = 0; scenarioIndex < suite.Scenarios.Count; scenarioIndex++)
+            {
+                GenerationEvaluationScenario scenario = suite.Scenarios[scenarioIndex];
+                if (scenario == null || !scenario.Enabled || !scenario.Ready ||
+                    selectedScenario >= 0 && scenarioIndex != selectedScenario)
+                    continue;
+
+                for (int run = 0; run < suite.RunsPerScenario; run++)
+                {
+                    WorkItems.Add(new GenerationEvaluationWorkItem
+                    {
+                        ScenarioIndex = scenarioIndex,
+                        RunIndex = run,
+                        Seed = suite.Seeds[run],
+                        Scenario = scenario
+                    });
+                }
+            }
+        }
+
         private static GenerationEvaluationCampaignResult CreateCampaign(
             GenerationEvaluationSuite suite,
             int selectedScenario,
