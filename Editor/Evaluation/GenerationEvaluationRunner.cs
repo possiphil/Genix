@@ -301,6 +301,83 @@ namespace Genix.Editor.Evaluation
             _state = RunnerState.Run;
         }
 
+        private static void RunCurrentItem()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+            {
+                _status = "Waiting for Unity compilation or asset import";
+                return;
+            }
+
+            GenerationEvaluationWorkItem item = WorkItems[_workIndex];
+            if (!string.Equals(AssetDatabase.GetAssetPath(item.Scenario.Scene), _loadedScenePath, StringComparison.Ordinal))
+            {
+                _state = RunnerState.LoadScene;
+                return;
+            }
+
+            GenerationRequest request = CreateRequest(item);
+            bool succeeded = GenerationWorkflow.GenerateForEvaluation(request, out GenerationDiagnostics diagnostics);
+            GenerationEvaluationRunRecord record = CreateRecord(item, request, diagnostics, succeeded);
+            record.checks = GenerationResultEvaluator.Evaluate(item.Scenario, request, diagnostics);
+
+            if (item.Scenario.SaveLayouts && record.placedCount > 0)
+                CaptureLayout(item, request, record);
+
+            Records.Add(record);
+            _campaign.runs.Add(record);
+            _workIndex++;
+            _status = $"{Records.Count:N0}/{WorkItems.Count:N0} runs, {item.Scenario.DisplayName}, seed {item.Seed}";
+
+            if (_workIndex >= WorkItems.Count)
+            {
+                SceneGenerationService.Clear(_areaSource);
+                _state = RunnerState.RestoreScene;
+            }
+            else if (WorkItems[_workIndex].ScenarioIndex != item.ScenarioIndex)
+            {
+                SceneGenerationService.Clear(_areaSource);
+                _state = RunnerState.LoadScene;
+            }
+        }
+
+        private static GenerationRequest CreateRequest(GenerationEvaluationWorkItem item)
+        {
+            GenerationPresetSettings settings = item.Scenario.GenerationPreset.Settings;
+            LayerMask combinedLayers = settings.FloorSurfaceLayers | settings.WallSurfaceLayers | settings.CeilingSurfaceLayers;
+            AreaBuildSettings areaSettings = new(
+                settings.AreaDecompositionMode,
+                combinedLayers,
+                settings.FloorSurfaceLayers,
+                settings.WallSurfaceLayers,
+                settings.CeilingSurfaceLayers,
+                floorNormalYThreshold: Mathf.Cos(settings.FloorSurfaceAngleDegrees * Mathf.Deg2Rad),
+                ceilingNormalYThreshold: -Mathf.Cos(settings.CeilingSurfaceAngleDegrees * Mathf.Deg2Rad),
+                surfaceDiscoveryMode: settings.SurfaceDiscoveryMode);
+            RelativePlacementSettings relative = new(
+                settings.RelativePlacementSource,
+                settings.RelativeRadius,
+                settings.RelativeSceneLayers,
+                Array.Empty<Transform>());
+
+            return new GenerationRequest(
+                _areaSource,
+                settings.AssetPool,
+                settings.ObjectCount,
+                settings.PlacementTargets,
+                settings.TargetDistributionMode,
+                settings.TargetDistributionWeights,
+                settings.StylePreset.Settings,
+                areaSettings,
+                relative,
+                settings.StylePreset.name,
+                true,
+                item.Seed,
+                settings.BestEffort,
+                false,
+                settings.SupportDistribution);
+        }
+
         private static GenerationEvaluationRunRecord CreateRecord(
             GenerationEvaluationWorkItem item,
             GenerationRequest request,
