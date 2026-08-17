@@ -2,10 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Areas;
+using Genix.Assets;
 using Genix.Core;
+using Genix.Editor.Genix.Editor.Assets;
+using Genix.Editor.Generation;
 using Genix.Editor.Profiling;
 using Genix.Editor.TargetAreas;
+using Genix.Layouts;
 using Genix.Placement;
+using Genix.Semantics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -292,6 +297,83 @@ namespace Genix.Editor.Evaluation
             }
 
             _state = RunnerState.Run;
+        }
+
+        internal static List<string> CollectEligibleAssetNames(
+            GenerationRequest request,
+            AssetCatalog catalog = null)
+        {
+            if (!request.AssetPool ||
+                !GenerationAssetFilter.TryResolve(
+                    request,
+                    catalog ? catalog : AssetCatalogService.GetOrCreate(),
+                    out List<AssetDefinition> assets,
+                    out _))
+                return new List<string>();
+
+            return assets
+                .Select(asset => asset.AssetName)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private static List<string> CollectExpectedSupportNames(GenerationRequest request)
+        {
+            IEnumerable<string> configured = request.SupportDistribution?.Rules
+                .Where(rule => rule?.IsConfigured == true && rule.SupportTag)
+                .Select(rule => rule.SupportTag.DisplayName) ?? Enumerable.Empty<string>();
+            Scene activeScene = SceneManager.GetActiveScene();
+            IEnumerable<string> authored = UnityEngine.Object
+                .FindObjectsByType<PlacementSurfaceDescriptor>(FindObjectsInactive.Include)
+                .Where(descriptor => descriptor && descriptor.gameObject.scene == activeScene)
+                .SelectMany(descriptor => descriptor.SurfaceTags)
+                .Where(tag => tag && tag.Category && tag.Category.SupportsSurfaces)
+                .Select(tag => tag.DisplayName);
+
+            return configured.Concat(authored)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private static List<GenerationEvaluationCountRecord> CollectSupportCounts(IAreaSource areaSource)
+        {
+            if (!GeneratedHierarchy.TryGet(areaSource, out Transform parent))
+                return new List<GenerationEvaluationCountRecord>();
+
+            List<string> labels = new();
+            foreach (Transform child in parent)
+            {
+                GeneratedObjectMetadata metadata = child.GetComponent<GeneratedObjectMetadata>();
+                if (!metadata)
+                    continue;
+
+                string[] semanticLabels = metadata.SupportSurface
+                    ? metadata.SupportSurface.SurfaceTags
+                        .Where(tag => tag && tag.Category && tag.Category.SupportsSurfaces)
+                        .Select(tag => tag.DisplayName)
+                        .Where(name => !string.IsNullOrWhiteSpace(name))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToArray()
+                    : Array.Empty<string>();
+                if (semanticLabels.Length > 0)
+                    labels.AddRange(semanticLabels);
+                else
+                    labels.Add(metadata.PlacementTarget.ToString());
+            }
+
+            return labels
+                .GroupBy(label => label, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(group => new GenerationEvaluationCountRecord
+                {
+                    name = group.Key,
+                    count = group.Count()
+                })
+                .ToList();
         }
 
         private static void BuildWorkItems(GenerationEvaluationSuite suite, int selectedScenario)
