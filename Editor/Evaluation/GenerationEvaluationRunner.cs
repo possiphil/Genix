@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Areas;
 using Genix.Core;
+using Genix.Editor.Profiling;
 using Genix.Editor.TargetAreas;
 using Genix.Placement;
 using UnityEditor;
@@ -81,6 +82,73 @@ namespace Genix.Editor.Evaluation
         public static double EstimatedRemainingSeconds => Records.Count == 0
             ? 0d
             : Math.Max(0d, ElapsedSeconds / Records.Count * (WorkItems.Count - Records.Count));
+
+        public static bool Start(GenerationEvaluationSuite suite, int selectedScenario = -1)
+        {
+            if (IsRunning)
+                return false;
+
+            List<string> errors = Validate(suite, selectedScenario);
+            if (errors.Count > 0)
+            {
+                _lastError = string.Join("\n", errors);
+                _status = "Validation failed";
+                Changed?.Invoke();
+                return false;
+            }
+
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            {
+                _status = "Evaluation cancelled before scene loading.";
+                Changed?.Invoke();
+                return false;
+            }
+
+            AssetDatabase.SaveAssets();
+            _profilingWasEnabled = GenerationProfilerService.ProfilingEnabled;
+
+            try
+            {
+                _suite = suite;
+                _originalScenePath = SceneManager.GetActiveScene().path;
+                _originalSceneSetup = EditorSceneManager.GetSceneManagerSetup();
+                BuildWorkItems(suite, selectedScenario);
+                Records.Clear();
+                _campaign = CreateCampaign(suite, selectedScenario, WorkItems.Count);
+                _lastExpectedRunCount = WorkItems.Count;
+                _lastCampaignCompleted = false;
+                _lastCampaignCancelled = false;
+                _lastRunScope = _campaign.runScope;
+                GenerationProfilerService.SetProfilingEnabled(false);
+                EditorApplication.LockReloadAssemblies();
+                _assembliesLocked = true;
+            }
+            catch (Exception exception)
+            {
+                GenerationProfilerService.SetProfilingEnabled(_profilingWasEnabled);
+                _lastError = exception.ToString();
+                _status = "Evaluation could not start.";
+                Changed?.Invoke();
+                return false;
+            }
+
+            _workIndex = 0;
+            _loadedScenePath = string.Empty;
+            _resolvedTargetId = string.Empty;
+            _areaSource = null;
+            _areaResolver = null;
+            _scenePrepared = false;
+            _cancelRequested = false;
+            _lastError = string.Empty;
+            _lastOutputDirectory = string.Empty;
+            _lastReport = null;
+            _startedAt = EditorApplication.timeSinceStartup;
+            _state = RunnerState.LoadScene;
+            _status = $"Starting {WorkItems.Count:N0} evaluation runs";
+            SessionState.SetBool(InterruptedSessionKey, true);
+            Changed?.Invoke();
+            return true;
+        }
 
         public static void RequestStop()
         {
