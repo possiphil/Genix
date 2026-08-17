@@ -4,6 +4,7 @@ using System.Linq;
 using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
+using Genix.Diagnostics;
 using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Generation;
 using Genix.Editor.Profiling;
@@ -299,6 +300,54 @@ namespace Genix.Editor.Evaluation
             _state = RunnerState.Run;
         }
 
+        private static GenerationEvaluationRunRecord CreateRecord(
+            GenerationEvaluationWorkItem item,
+            GenerationRequest request,
+            GenerationDiagnostics diagnostics,
+            bool succeeded)
+        {
+            GenerationEvaluationRunRecord record = new()
+            {
+                scenario = item.Scenario.DisplayName,
+                scenarioKind = item.Scenario.Kind.ToString(),
+                scene = _loadedScenePath,
+                areaProviderId = item.Scenario.AreaProviderId,
+                targetId = _resolvedTargetId,
+                preset = item.Scenario.GenerationPreset.name,
+                seed = item.Seed,
+                requestedCount = request.ObjectCount,
+                placedCount = diagnostics?.PlacedObjectCount ?? CountGeneratedObjects(request.AreaSource),
+                generationSucceeded = succeeded,
+                testedCandidates = diagnostics?.TestedCandidateCount ?? 0,
+                rejectedCandidates = diagnostics?.RejectedCandidateCount ?? 0,
+                topRejection = diagnostics?.TopRejectionReason ?? string.Empty,
+                stopReason = diagnostics?.StopReason ?? string.Empty,
+                minimumPlacementDistance = CalculateMinimumPlacementDistance(diagnostics),
+                eligibleAssetNames = CollectEligibleAssetNames(request),
+                expectedSupportNames = CollectExpectedSupportNames(request),
+                supportCounts = CollectSupportCounts(request.AreaSource)
+            };
+
+            if (diagnostics != null)
+            {
+                record.assetCounts = diagnostics.Placements
+                    .GroupBy(placement => placement.AssetId)
+                    .OrderBy(group => group.Key, StringComparer.Ordinal)
+                    .Select(group => new GenerationEvaluationCountRecord { name = group.Key, count = group.Count() })
+                    .ToList();
+                record.rejectionCounts = diagnostics.CandidateRejectionCounts
+                    .OrderBy(entry => entry.Key.ToString(), StringComparer.Ordinal)
+                    .Select(entry => new GenerationEvaluationCountRecord
+                    {
+                        name = entry.Key.ToString(),
+                        count = entry.Value
+                    })
+                    .ToList();
+            }
+
+            return record;
+        }
+
         internal static List<string> CollectEligibleAssetNames(
             GenerationRequest request,
             AssetCatalog catalog = null)
@@ -375,6 +424,26 @@ namespace Genix.Editor.Evaluation
                 })
                 .ToList();
         }
+
+        private static float CalculateMinimumPlacementDistance(GenerationDiagnostics diagnostics)
+        {
+            if (diagnostics == null || diagnostics.Placements.Count < 2)
+                return 0f;
+
+            float minimumSquared = float.PositiveInfinity;
+            for (int i = 0; i < diagnostics.Placements.Count - 1; i++)
+            for (int j = i + 1; j < diagnostics.Placements.Count; j++)
+            {
+                float distanceSquared = (diagnostics.Placements[i].Position - diagnostics.Placements[j].Position).sqrMagnitude;
+                if (distanceSquared < minimumSquared)
+                    minimumSquared = distanceSquared;
+            }
+
+            return float.IsPositiveInfinity(minimumSquared) ? 0f : Mathf.Sqrt(minimumSquared);
+        }
+
+        private static int CountGeneratedObjects(IAreaSource areaSource) =>
+            GeneratedHierarchy.TryGet(areaSource, out Transform parent) ? parent.childCount : 0;
 
         private static void BuildWorkItems(GenerationEvaluationSuite suite, int selectedScenario)
         {
