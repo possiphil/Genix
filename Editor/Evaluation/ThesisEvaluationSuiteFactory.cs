@@ -80,6 +80,134 @@ namespace Genix.Editor.Evaluation
 
         internal static IReadOnlyList<int> FinalSeeds => SummativeSeeds;
 
+        internal static IReadOnlyList<string> ValidateCanonicalConfiguration(GenerationEvaluationSuite suite)
+        {
+            List<string> errors = new();
+            if (!suite)
+            {
+                errors.Add("The canonical thesis suite asset is missing.");
+                return errors;
+            }
+
+            if (suite.RunsPerScenario != FinalRunsPerScenario)
+                errors.Add($"Runs Per Scenario must be {FinalRunsPerScenario}.");
+            if (suite.SettleFrames != FinalSettleFrames)
+                errors.Add($"Scene Settle Frames must be {FinalSettleFrames}.");
+            if (suite.Seeds.Count != SummativeSeeds.Length || !suite.Seeds.SequenceEqual(SummativeSeeds))
+                errors.Add("The deterministic seed list does not match the frozen summative seed block 21-40.");
+            if (suite.Scenarios.Count != FinalScenarioCount)
+                errors.Add($"Expected {FinalScenarioCount} scenarios, but found {suite.Scenarios.Count}.");
+
+            HashSet<string> actualNames = suite.Scenarios
+                .Where(scenario => scenario != null)
+                .Select(scenario => scenario.DisplayName)
+                .ToHashSet(StringComparer.Ordinal);
+            if (!actualNames.SetEquals(ExpectedScenarioNames))
+            {
+                string missing = string.Join(", ", ExpectedScenarioNames.Except(actualNames).OrderBy(name => name));
+                string unexpected = string.Join(", ", actualNames.Except(ExpectedScenarioNames).OrderBy(name => name));
+                errors.Add($"Scenario set differs from the frozen protocol. Missing [{missing}]; unexpected [{unexpected}].");
+            }
+
+            ValidateKindCount(suite, EvaluationScenarioKind.Isolated, 14, errors);
+            ValidateKindCount(suite, EvaluationScenarioKind.Performance, 8, errors);
+            ValidateKindCount(suite, EvaluationScenarioKind.RealWorld, 3, errors);
+
+            foreach (GenerationEvaluationScenario scenario in suite.Scenarios.Where(item => item != null))
+            {
+                string label = scenario.DisplayName;
+                if (!scenario.Enabled)
+                    errors.Add($"{label}: scenario must be enabled for the final Run All campaign.");
+                if (!scenario.Ready)
+                    errors.Add($"{label}: scenario is not marked ready.");
+                if (!scenario.Scene)
+                    errors.Add($"{label}: scene reference is missing.");
+                else if (Classify(AssetDatabase.GetAssetPath(scenario.Scene)) != scenario.Kind)
+                    errors.Add($"{label}: scenario kind does not match its scene folder.");
+                if (string.IsNullOrWhiteSpace(scenario.TargetId))
+                    errors.Add($"{label}: stable target ID is missing.");
+
+                string expectedPresetPath = ExpectedPresetPath(scenario);
+                string actualPresetPath = scenario.GenerationPreset
+                    ? AssetDatabase.GetAssetPath(scenario.GenerationPreset)
+                    : string.Empty;
+                if (!string.Equals(actualPresetPath, expectedPresetPath, StringComparison.Ordinal))
+                    errors.Add($"{label}: expected preset '{expectedPresetPath}', found '{actualPresetPath}'.");
+
+                EvaluationCheckSet expectedChecks = label.EndsWith(" - RelativePlacement", StringComparison.Ordinal)
+                    ? EvaluationCheckSet.AllStructural | EvaluationCheckSet.RelativePlacement
+                    : label.EndsWith(" - Spacing", StringComparison.Ordinal)
+                        ? EvaluationCheckSet.AllStructural | EvaluationCheckSet.SamplingSpacing
+                        : EvaluationCheckSet.AllStructural;
+                if (scenario.Checks != expectedChecks)
+                    errors.Add($"{label}: automatic checks differ from the frozen protocol.");
+
+                float expectedMinimum = label.EndsWith(" - ImpossibleRequest", StringComparison.Ordinal)
+                    ? 0.05f
+                    : scenario.Kind == EvaluationScenarioKind.RealWorld ? 0.9f : 1f;
+                float expectedMaximum = label.EndsWith(" - ImpossibleRequest", StringComparison.Ordinal) ? 0.25f : 1f;
+                if (!Mathf.Approximately(scenario.MinimumCompletionRatio, expectedMinimum) ||
+                    !Mathf.Approximately(scenario.MaximumCompletionRatio, expectedMaximum))
+                {
+                    errors.Add($"{label}: completion interval must be {expectedMinimum:0.##}-{expectedMaximum:0.##}.");
+                }
+
+                bool shouldSaveLayouts = scenario.Kind != EvaluationScenarioKind.Performance;
+                if (scenario.SaveLayouts != shouldSaveLayouts)
+                    errors.Add($"{label}: Save Layouts must be {shouldSaveLayouts}.");
+            }
+
+            int expectedRuns = suite.Scenarios.Count(scenario => scenario is { Enabled: true, Ready: true }) *
+                               suite.RunsPerScenario;
+            if (expectedRuns != FinalExpectedRunCount)
+                errors.Add($"Run All must contain exactly {FinalExpectedRunCount} runs, but currently contains {expectedRuns}.");
+
+            int expectedLayouts = suite.Scenarios.Count(scenario =>
+                                      scenario is { Enabled: true, Ready: true, SaveLayouts: true }) *
+                                  suite.RunsPerScenario;
+            if (expectedLayouts != FinalExpectedLayoutCount)
+                errors.Add($"The final campaign must retain {FinalExpectedLayoutCount} layouts, but currently retains {expectedLayouts}.");
+
+            return errors;
+        }
+
+        private static void ValidateKindCount(
+            GenerationEvaluationSuite suite,
+            EvaluationScenarioKind kind,
+            int expected,
+            ICollection<string> errors)
+        {
+            int actual = suite.Scenarios.Count(scenario => scenario?.Kind == kind);
+            if (actual != expected)
+                errors.Add($"Expected {expected} {kind} scenarios, but found {actual}.");
+        }
+
+        private static string ExpectedPresetPath(GenerationEvaluationScenario scenario)
+        {
+            string name = scenario.DisplayName;
+            if (name == "Office")
+                return OfficePresetPath;
+            if (name == "Industry")
+                return IndustryPresetPath;
+            if (name == "Outdoor Environment")
+                return OutdoorPresetPath;
+            if (name.EndsWith(" - ImpossibleRequest", StringComparison.Ordinal))
+                return ImpossiblePresetPath;
+            if (name.EndsWith(" - RelativePlacement", StringComparison.Ordinal))
+                return RelativePresetPath;
+            if (name.EndsWith(" - Spacing", StringComparison.Ordinal))
+                return SpacingPresetPath;
+            if (name.EndsWith(" - Control", StringComparison.Ordinal) ||
+                name.EndsWith(" - FixedObstacles", StringComparison.Ordinal))
+            {
+                return ConstraintPresetPath;
+            }
+
+            if (name.StartsWith("Semantic Context Ablation - ", StringComparison.Ordinal))
+                return SemanticPresetPath;
+            return EvaluationPresetPath;
+        }
+
         private static IReadOnlyDictionary<string, GenerationPreset> CreateEvaluationProfiles(
             GenerationPreset referencePreset)
         {
