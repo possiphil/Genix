@@ -32,6 +32,68 @@ namespace Genix.Editor.Evaluation
             public Quaternion PlacementRotation { get; set; }
         }
 
+        public static List<GenerationEvaluationCheckRecord> Evaluate(
+            GenerationEvaluationScenario scenario,
+            GenerationRequest request,
+            GenerationDiagnostics diagnostics)
+        {
+            List<GenerationEvaluationCheckRecord> records = new();
+            List<GeneratedEntry> entries = CollectEntries(request.AreaSource);
+            EvaluationCheckSet enabled = scenario.Checks;
+
+            AddIfEnabled(records, enabled, EvaluationCheckSet.Completion,
+                EvaluateCompletion(scenario, request, diagnostics, entries.Count));
+            AddIfEnabled(records, enabled, EvaluationCheckSet.Metadata,
+                EvaluateMetadata(entries));
+
+            if (!TryCreateContext(
+                    request,
+                    entries,
+                    out GenerationContext context,
+                    out List<AssetDefinition> resolvedAssets,
+                    out string contextError))
+            {
+                AddUnavailable(records, enabled, EvaluationCheckSet.SpatialSourceIntegrity,
+                    "Spatial Source Integrity", contextError);
+                AddUnavailable(records, enabled, EvaluationCheckSet.TargetContainment, "Target Containment", contextError);
+                AddUnavailable(records, enabled, EvaluationCheckSet.AssetRelations, "Asset Relations", contextError);
+                AddUnavailable(records, enabled, EvaluationCheckSet.ExclusionRegions, "Exclusion Regions", contextError);
+            }
+            else
+            {
+                AddIfEnabled(records, enabled, EvaluationCheckSet.SpatialSourceIntegrity,
+                    EvaluateSpatialSource(request.AreaSource));
+                AddIfEnabled(records, enabled, EvaluationCheckSet.TargetContainment,
+                    EvaluateContainment(context.Area, entries));
+                AddIfEnabled(records, enabled, EvaluationCheckSet.AssetRelations,
+                    EvaluateRelations(context, resolvedAssets, entries));
+                AddIfEnabled(records, enabled, EvaluationCheckSet.ExclusionRegions,
+                    EvaluateExclusions(context.Area, entries));
+            }
+
+            AddIfEnabled(records, enabled, EvaluationCheckSet.NonOverlap,
+                EvaluateGeneratedOverlap(entries));
+            AddIfEnabled(records, enabled, EvaluationCheckSet.SupportSemantics,
+                EvaluateSupportSemantics(entries));
+            AddIfEnabled(records, enabled, EvaluationCheckSet.PlacementLimits,
+                EvaluateLimits(request.AssetPool, entries));
+            AddIfEnabled(records, enabled, EvaluationCheckSet.SamplingSpacing,
+                EvaluateSamplingSpacing(request, diagnostics));
+
+            if (context != null)
+            {
+                AddIfEnabled(records, enabled, EvaluationCheckSet.RelativePlacement,
+                    EvaluateRelativePlacement(context, entries));
+            }
+            else
+            {
+                AddUnavailable(records, enabled, EvaluationCheckSet.RelativePlacement,
+                    "Relative Placement", contextError);
+            }
+
+            return records;
+        }
+
         private static GenerationEvaluationCheckRecord EvaluateSamplingSpacing(
             GenerationRequest request,
             GenerationDiagnostics diagnostics)
@@ -605,6 +667,41 @@ namespace Genix.Editor.Evaluation
             return firstHasClearance && firstClearance.Intersects(secondBounds) ||
                    secondHasClearance && secondClearance.Intersects(firstBounds) ||
                    firstHasClearance && secondHasClearance && firstClearance.Intersects(secondClearance);
+        }
+
+        private static List<GeneratedEntry> CollectEntries(IAreaSource areaSource)
+        {
+            List<GeneratedEntry> entries = new();
+            if (!GeneratedHierarchy.TryGet(areaSource, out Transform parent))
+                return entries;
+
+            foreach (Transform child in parent)
+            {
+                GeneratedObjectMetadata metadata = child ? child.GetComponent<GeneratedObjectMetadata>() : null;
+                AssetDefinition asset = metadata ? metadata.AssetDefinition : null;
+                Quaternion placementRotation = asset
+                    ? asset.RemovePrefabRotationOffset(child.rotation)
+                    : child.rotation;
+                OrientedBounds bounds = asset
+                    ? new OrientedBounds(
+                        child.position + placementRotation * asset.BoundsCenterOffset,
+                        asset.BoundsSize,
+                        placementRotation)
+                    : new OrientedBounds(child.position, Vector3.one * 0.01f, placementRotation);
+                OrientedBounds containmentBounds = asset
+                    ? RemoveSurfaceSink(bounds, placementRotation, metadata.PlacementTarget, asset.SurfaceSinkOffset)
+                    : bounds;
+                entries.Add(new GeneratedEntry
+                {
+                    Root = child,
+                    Metadata = metadata,
+                    Bounds = bounds,
+                    ContainmentBounds = containmentBounds,
+                    PlacementRotation = placementRotation
+                });
+            }
+
+            return entries;
         }
 
         private static OrientedBounds RemoveSurfaceSink(
