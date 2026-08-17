@@ -11,6 +11,23 @@ namespace Genix.Editor.Evaluation
     /// <summary>Exports raw evaluation observations and aggregate rates outside Unity's Assets folder.</summary>
     internal static class GenerationEvaluationExporter
     {
+        public static string Export(GenerationEvaluationCampaignResult campaign)
+        {
+            string projectRoot = Directory.GetParent(Application.dataPath)?.FullName ?? Environment.CurrentDirectory;
+            string timestamp = DateTime.UtcNow.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+            string directory = Path.Combine(projectRoot, "EvaluationResults", $"{timestamp}_{Sanitize(campaign.suiteName)}");
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "manifest.json"), JsonUtility.ToJson(campaign, true));
+            File.WriteAllText(Path.Combine(directory, "runs.csv"), CreateRunsCsv(campaign.runs));
+            File.WriteAllText(Path.Combine(directory, "checks.csv"), CreateChecksCsv(campaign.runs));
+            File.WriteAllText(Path.Combine(directory, "assets.csv"), CreateCountCsv(campaign.runs, run => run.assetCounts, "asset"));
+            File.WriteAllText(Path.Combine(directory, "supports.csv"), CreateCountCsv(campaign.runs, run => run.supportCounts, "support"));
+            File.WriteAllText(Path.Combine(directory, "rejections.csv"), CreateCountCsv(campaign.runs, run => run.rejectionCounts, "rejection"));
+            File.WriteAllText(Path.Combine(directory, "coverage.csv"), CreateCoverageCsv(campaign.runs));
+            File.WriteAllText(Path.Combine(directory, "summary.csv"), CreateSummaryCsv(campaign.runs));
+            CopySuiteAsset(campaign.suiteAssetPath, directory);
+            return directory;
+        }
 
         internal static string CreateRunsCsv(IEnumerable<GenerationEvaluationRunRecord> runs)
         {
@@ -26,6 +43,54 @@ namespace Genix.Editor.Evaluation
                     run.visualRating, run.visualNotes);
             }
             return csv.ToString();
+        }
+
+        private static string CreateCountCsv(
+            IEnumerable<GenerationEvaluationRunRecord> runs,
+            Func<GenerationEvaluationRunRecord, IEnumerable<GenerationEvaluationCountRecord>> selector,
+            string countName)
+        {
+            StringBuilder csv = new();
+            csv.AppendLine($"scenario,seed,{countName},count");
+            foreach (GenerationEvaluationRunRecord run in runs)
+            foreach (GenerationEvaluationCountRecord count in selector(run) ?? Array.Empty<GenerationEvaluationCountRecord>())
+                Append(csv, run.scenario, run.seed, count.name, count.count);
+            return csv.ToString();
+        }
+
+        private static string CreateChecksCsv(IEnumerable<GenerationEvaluationRunRecord> runs)
+        {
+            StringBuilder csv = new();
+            csv.AppendLine("scenario,seed,check,status,violations,message");
+            foreach (GenerationEvaluationRunRecord run in runs)
+            foreach (GenerationEvaluationCheckRecord check in run.checks)
+                Append(csv, run.scenario, run.seed, check.name, check.status, check.violations, check.message);
+            return csv.ToString();
+        }
+
+        private static string CreateCoverageCsv(IEnumerable<GenerationEvaluationRunRecord> runs)
+        {
+            StringBuilder csv = new();
+            csv.AppendLine("scenario,kind,subject,name,runs_present,total_runs,run_coverage,total_count");
+            foreach (IGrouping<(string Scenario, string Kind), GenerationEvaluationRunRecord> group in
+                     runs.GroupBy(run => (run.scenario, run.scenarioKind)))
+            {
+                AppendCoverage(csv, group.Key, "asset", GenerationEvaluationCoverage.BuildAssetCoverage(group));
+                AppendCoverage(csv, group.Key, "support", GenerationEvaluationCoverage.BuildSupportCoverage(group));
+            }
+
+            return csv.ToString();
+        }
+
+        private static void AppendCoverage(
+            StringBuilder csv,
+            (string Scenario, string Kind) group,
+            string subject,
+            IEnumerable<GenerationEvaluationCoverageRecord> coverage)
+        {
+            foreach (GenerationEvaluationCoverageRecord item in coverage)
+                Append(csv, group.Scenario, group.Kind, subject, item.name, item.runsPresent, item.totalRuns,
+                    Number(item.RunCoverage), item.totalCount);
         }
 
         internal static string CreateSummaryCsv(IEnumerable<GenerationEvaluationRunRecord> runs)
