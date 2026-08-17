@@ -562,7 +562,7 @@ namespace Genix.Editor.Benchmarking
                 processorCount = SystemInfo.processorCount,
                 systemMemoryMb = SystemInfo.systemMemorySize,
                 graphicsDevice = SystemInfo.graphicsDeviceName,
-                projectRevisionHash = string.IsNullOrWhiteSpace(suitePath)
+                suiteDependencyHash = string.IsNullOrWhiteSpace(suitePath)
                     ? string.Empty
                     : AssetDatabase.GetAssetDependencyHash(suitePath).ToString()
             };
