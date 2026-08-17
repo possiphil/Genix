@@ -7,6 +7,7 @@ using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Generation;
+using Genix.Editor.Layouts;
 using Genix.Editor.Profiling;
 using Genix.Editor.TargetAreas;
 using Genix.Layouts;
@@ -444,6 +445,41 @@ namespace Genix.Editor.Evaluation
 
         private static int CountGeneratedObjects(IAreaSource areaSource) =>
             GeneratedHierarchy.TryGet(areaSource, out Transform parent) ? parent.childCount : 0;
+
+        private static void CaptureLayout(
+            GenerationEvaluationWorkItem item,
+            GenerationRequest request,
+            GenerationEvaluationRunRecord record)
+        {
+            string name = $"Eval {item.Scenario.DisplayName} Run {item.RunIndex + 1:00} Seed {item.Seed}";
+            string notes = $"Locked evaluation observation. Suite: {_suite.name}; scenario: {item.Scenario.DisplayName}; " +
+                           $"run: {item.RunIndex + 1}/{_suite.RunsPerScenario}; seed: {item.Seed}.";
+            if (!LayoutCaptureService.Save(
+                    request.AreaSource,
+                    request.PlacementTargets,
+                    request.TargetDistributionMode,
+                    request.TargetDistributionWeights,
+                    request.AssetPool,
+                    request.StyleName,
+                    out SavedLayout layout,
+                    out string error,
+                    name,
+                    notes,
+                    lockLayout: true))
+            {
+                record.checks.Add(new GenerationEvaluationCheckRecord
+                {
+                    name = "Layout Capture",
+                    status = EvaluationCheckStatus.Failed,
+                    violations = 1,
+                    message = error
+                });
+                return;
+            }
+
+            record.layoutAssetPath = AssetDatabase.GetAssetPath(layout);
+            record.layoutGuid = AssetDatabase.AssetPathToGUID(record.layoutAssetPath);
+        }
 
         private static void BuildWorkItems(GenerationEvaluationSuite suite, int selectedScenario)
         {
