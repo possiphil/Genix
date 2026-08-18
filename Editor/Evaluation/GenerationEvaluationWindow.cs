@@ -52,6 +52,77 @@ namespace Genix.Editor.Evaluation
 
         private void OnDisable() => GenerationEvaluationRunner.Changed -= HandleRunnerChanged;
 
+        private void OnGUI()
+        {
+            DrawToolbar();
+            EditorGUILayout.Space(4f);
+
+            if (!_suite)
+                return;
+
+            EnsureSerializedSuite();
+            DrawRunPanel();
+            EditorGUILayout.Space(5f);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                DrawScenarioList();
+                DrawScenarioDetails();
+            }
+
+            DrawReport();
+            _serializedSuite.ApplyModifiedProperties();
+        }
+
+        private void DrawToolbar()
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                EditorGUI.BeginChangeCheck();
+                GenerationEvaluationSuite selected = (GenerationEvaluationSuite)EditorGUILayout.ObjectField(
+                    _suite,
+                    typeof(GenerationEvaluationSuite),
+                    false,
+                    GUILayout.MinWidth(210f));
+                if (EditorGUI.EndChangeCheck())
+                    SetSuite(selected);
+
+                using (new EditorGUI.DisabledScope(GenerationEvaluationRunner.IsRunning))
+                {
+                    if (GUILayout.Button(
+                            new GUIContent("Create / Refresh Thesis Suite", "Rebuilds the canonical 20-seed configuration from authored evaluation scenes and stable target IDs."),
+                            EditorStyles.toolbarButton,
+                            GUILayout.Width(178f)))
+                    {
+                        RefreshThesisSuite();
+                    }
+                }
+
+                GUILayout.FlexibleSpace();
+
+                EditorGUI.BeginChangeCheck();
+                GenerationEvaluationReport report = (GenerationEvaluationReport)EditorGUILayout.ObjectField(
+                    _report,
+                    typeof(GenerationEvaluationReport),
+                    false,
+                    GUILayout.Width(190f));
+                if (EditorGUI.EndChangeCheck())
+                    SetReport(report);
+
+                using (new EditorGUI.DisabledScope(!_report))
+                {
+                    if (GUILayout.Button(new GUIContent("Export", "Writes JSON plus run, check, and aggregate CSV files including current visual ratings."), EditorStyles.toolbarButton, GUILayout.Width(54f)))
+                        ExportReport();
+                }
+
+                using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(GenerationEvaluationRunner.LastOutputDirectory)))
+                {
+                    if (GUILayout.Button("Files", EditorStyles.toolbarButton, GUILayout.Width(45f)))
+                        EditorUtility.RevealInFinder(GenerationEvaluationRunner.LastOutputDirectory);
+                }
+            }
+        }
+
         private void DrawRunPanel()
         {
             int ready = _suite.Scenarios.Count(item => item is { Enabled: true, Ready: true });
