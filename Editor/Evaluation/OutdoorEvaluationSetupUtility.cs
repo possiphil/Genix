@@ -84,6 +84,559 @@ namespace Genix.Editor.Evaluation
             "Boulder"
         };
 
+        [InitializeOnLoadMethod]
+        private static void QueueRequestedSetup()
+        {
+            if (!File.Exists(RequestAssetPath))
+                return;
+
+            EditorApplication.delayCall += RunRequestedSetup;
+        }
+
+        [MenuItem("Tools/Genix/Evaluation/Prepare Outdoor Evaluation")]
+        private static void RunFromMenu()
+        {
+            try
+            {
+                string summary = Prepare();
+                Debug.Log(summary);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+        }
+
+        internal static string Prepare()
+        {
+            EnsureFolder("Assets/Genix/Assets/Pools");
+            EnsureFolder("Assets/Genix/Generation Presets");
+            EnsureFolder("Assets/Genix/Evaluations/Generated");
+
+            TagCategory environmentCategory = LoadCategory("Environment Type");
+            TagCategory supportCategory = LoadCategory("Support Type");
+            TagCategory roleCategory = LoadCategory("Role");
+            TagCategory functionCategory = LoadCategory("Function");
+            TagCategory themeCategory = LoadCategory("Theme");
+            TagCategory sizeCategory = LoadCategory("Size");
+
+            SemanticTag outdoor = GetOrCreateTag("Environment Type", "Outdoor", environmentCategory);
+            SemanticTag terrainSupport = LoadTag("Support Type", "Terrain");
+            SemanticTag pathSupport = GetOrCreateTag("Support Type", "Path", supportCategory);
+            SemanticTag waterSupport = GetOrCreateTag("Support Type", "Water", supportCategory);
+            SemanticTag parkingSpot = GetOrCreateTag("Function", "Parking Spot", functionCategory);
+            SemanticTag camping = GetOrCreateTag("Function", "Camping", functionCategory);
+            SemanticTag vehicle = GetOrCreateTag("Role", "Vehicle", roleCategory);
+
+            SemanticTag natural = LoadTag("Theme", "Natural");
+            SemanticTag vegetation = LoadTag("Role", "Vegetation");
+            SemanticTag decoration = LoadTag("Role", "Decoration");
+            SemanticTag furniture = LoadTag("Role", "Furniture");
+            SemanticTag structure = LoadTag("Role", "Structure");
+            SemanticTag gameplay = LoadTag("Role", "Gameplay");
+            SemanticTag signage = LoadTag("Role", "Signage");
+            SemanticTag pathFunction = LoadTag("Function", "Path");
+            SemanticTag restArea = LoadTag("Function", "Rest Area");
+
+            Dictionary<string, SemanticTag> sizeTags = new(StringComparer.Ordinal)
+            {
+                ["Tiny"] = LoadTag("Size", "Tiny"),
+                ["Small"] = LoadTag("Size", "Small"),
+                ["Medium"] = LoadTag("Size", "Medium"),
+                ["Large"] = LoadTag("Size", "Large"),
+                ["Huge"] = LoadTag("Size", "Huge")
+            };
+
+            Dictionary<string, AssetDefinition> definitions = LoadDefinitions(
+                TemperateTreeNames
+                    .Concat(PalmTreeNames)
+                    .Concat(BushNames)
+                    .Concat(GroundRockNames)
+                    .Concat(new[]
+                    {
+                        "Cliff Rock",
+                        "Bench",
+                        "Bollard",
+                        "Campfire",
+                        "Fallen Log",
+                        "Lilypad",
+                        "Peugeot",
+                        "Trail Sign"
+                    }));
+
+            foreach (string name in TemperateTreeNames.Concat(PalmTreeNames))
+            {
+                ConfigureDefinition(
+                    definitions[name],
+                    new[] { outdoor, natural, vegetation, ResolveSizeTag(definitions[name], sizeTags) },
+                    terrainSupport,
+                    PlacementType.Floor,
+                    OrientationMode.None,
+                    SurfaceFitMode.Adaptive,
+                    SurfaceAlignmentMode.KeepUpright,
+                    maxHeightDifference: 1.1f,
+                    minimumSupport: 0.65f,
+                    randomYaw: true,
+                    heightMode: SurfaceHeightMode.Lowest,
+                    sinkOffset: 0.08f);
+            }
+
+            foreach (string name in BushNames)
+            {
+                ConfigureDefinition(
+                    definitions[name],
+                    new[] { outdoor, natural, vegetation, ResolveSizeTag(definitions[name], sizeTags) },
+                    terrainSupport,
+                    PlacementType.Floor,
+                    OrientationMode.None,
+                    SurfaceFitMode.Adaptive,
+                    SurfaceAlignmentMode.KeepUpright,
+                    maxHeightDifference: 0.55f,
+                    minimumSupport: 0.6f,
+                    randomYaw: true,
+                    heightMode: SurfaceHeightMode.Lowest,
+                    sinkOffset: name.StartsWith("Large", StringComparison.Ordinal) ? 0.1f :
+                        name.StartsWith("Medium", StringComparison.Ordinal) ? 0.08f : 0.06f);
+            }
+
+            foreach (string name in GroundRockNames)
+            {
+                ConfigureDefinition(
+                    definitions[name],
+                    new[] { outdoor, natural, decoration, ResolveSizeTag(definitions[name], sizeTags) },
+                    terrainSupport,
+                    PlacementType.Floor,
+                    OrientationMode.None,
+                    SurfaceFitMode.Adaptive,
+                    SurfaceAlignmentMode.AlignToSurface,
+                    maxHeightDifference: 0.8f,
+                    minimumSupport: 0.55f,
+                    randomYaw: true,
+                    heightMode: SurfaceHeightMode.Lowest,
+                    sinkOffset: name.StartsWith("Large", StringComparison.Ordinal) ? 0.08f :
+                        name.StartsWith("Medium", StringComparison.Ordinal) ? 0.06f : 0.04f);
+            }
+
+            AssetDefinition cliffRock = definitions["Cliff Rock"];
+            ConfigureDefinition(
+                cliffRock,
+                new[] { outdoor, natural, decoration, ResolveSizeTag(cliffRock, sizeTags) },
+                terrainSupport,
+                PlacementType.Wall,
+                OrientationMode.None,
+                SurfaceFitMode.Adaptive,
+                SurfaceAlignmentMode.AlignToSurface,
+                maxHeightDifference: 0.5f,
+                minimumSupport: 0.75f,
+                randomYaw: false,
+                randomRoll: false,
+                heightMode: SurfaceHeightMode.Lowest,
+                sinkOffset: 0.24f);
+            cliffRock.SetPlacementLimit(true, WallCount);
+
+            AssetDefinition bench = definitions["Bench"];
+            ConfigureDefinition(
+                bench,
+                new[] { outdoor, natural, furniture, pathFunction, restArea, ResolveSizeTag(bench, sizeTags) },
+                terrainSupport,
+                PlacementType.Floor,
+                OrientationMode.None,
+                SurfaceFitMode.Adaptive,
+                SurfaceAlignmentMode.KeepUpright,
+                maxHeightDifference: 0.35f,
+                minimumSupport: 0.8f,
+                randomYaw: false,
+                heightMode: SurfaceHeightMode.Lowest,
+                sinkOffset: 0.03f);
+            bench.SetPlacementLimit(true, 2);
+            bench.AssetRelativePlacement.ConfigureTag(
+                restArea,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                0.1f,
+                AssetRelativeFacing.Any);
+            bench.AssetRelativePlacement.SetRequireInsideAnchorBounds(true);
+            bench.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.AtMost, 2);
+            bench.PathPlacement.Configure(
+                pathFunction,
+                1.25f,
+                5f,
+                PathPlacementSide.Any,
+                PathPlacementFacing.TowardPath,
+                10f);
+
+            AssetDefinition bollard = definitions["Bollard"];
+            ConfigureDefinition(
+                bollard,
+                new[] { outdoor, natural, structure, pathFunction, ResolveSizeTag(bollard, sizeTags) },
+                terrainSupport,
+                PlacementType.Floor,
+                OrientationMode.None,
+                SurfaceFitMode.Adaptive,
+                SurfaceAlignmentMode.KeepUpright,
+                maxHeightDifference: 0.25f,
+                minimumSupport: 0.8f,
+                randomYaw: false);
+            bollard.SetPlacementLimit(true, MaximumBollardCount);
+            bollard.AssetRelativePlacement.ConfigureTag(
+                pathFunction,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                0.75f,
+                AssetRelativeFacing.Any);
+            bollard.AssetRelativePlacement.ConfigurePathStations(
+                PathPlacementSide.BothSides,
+                BollardSpacing,
+                BollardPathOffset,
+                2.5f,
+                MaximumBollardStationCount);
+            bollard.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+
+            AssetDefinition campfire = definitions["Campfire"];
+            ConfigureDefinition(
+                campfire,
+                new[] { outdoor, natural, gameplay, camping, restArea, ResolveSizeTag(campfire, sizeTags) },
+                terrainSupport,
+                PlacementType.Floor,
+                OrientationMode.None,
+                SurfaceFitMode.Adaptive,
+                SurfaceAlignmentMode.KeepUpright,
+                maxHeightDifference: 0.45f,
+                minimumSupport: 0.75f,
+                randomYaw: true,
+                heightMode: SurfaceHeightMode.Lowest,
+                sinkOffset: 0.02f);
+            campfire.SetPlacementLimit(true, 1);
+            campfire.AssetRelativePlacement.ConfigureTag(
+                restArea,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                0.1f,
+                AssetRelativeFacing.Any);
+            campfire.AssetRelativePlacement.SetRequireInsideAnchorBounds(true);
+            campfire.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+
+            AssetDefinition fallenLog = definitions["Fallen Log"];
+            ConfigureDefinition(
+                fallenLog,
+                new[] { outdoor, natural, vegetation, restArea, ResolveSizeTag(fallenLog, sizeTags) },
+                terrainSupport,
+                PlacementType.Floor,
+                OrientationMode.None,
+                SurfaceFitMode.Adaptive,
+                SurfaceAlignmentMode.AlignToSurface,
+                maxHeightDifference: 0.65f,
+                minimumSupport: 0.55f,
+                randomYaw: true,
+                heightMode: SurfaceHeightMode.Lowest,
+                sinkOffset: 0.05f);
+            fallenLog.SetPrefabRotationOffset(new Vector3(0f, 0f, 90f));
+            fallenLog.SetPlacementLimit(true, 2);
+            fallenLog.AssetRelativePlacement.ConfigureAsset(
+                campfire,
+                AssetRelativeAnchorSource.GeneratedObjects,
+                AssetRelativeSide.Any,
+                1.25f,
+                6f,
+                AssetRelativeFacing.Any);
+            fallenLog.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 2);
+
+            AssetDefinition lilypad = definitions["Lilypad"];
+            ConfigureDefinition(
+                lilypad,
+                new[] { outdoor, natural, vegetation, ResolveSizeTag(lilypad, sizeTags) },
+                waterSupport,
+                PlacementType.Floor,
+                OrientationMode.None,
+                SurfaceFitMode.Strict,
+                SurfaceAlignmentMode.KeepUpright,
+                maxHeightDifference: 0.05f,
+                minimumSupport: 0.9f,
+                randomYaw: true);
+            lilypad.SetPlacementLimit(true, 8);
+
+            AssetDefinition peugeot = definitions["Peugeot"];
+            ConfigureDefinition(
+                peugeot,
+                new[] { outdoor, natural, vehicle, ResolveSizeTag(peugeot, sizeTags) },
+                terrainSupport,
+                PlacementType.Floor,
+                OrientationMode.MatchSupportForward,
+                SurfaceFitMode.Adaptive,
+                SurfaceAlignmentMode.KeepUpright,
+                maxHeightDifference: 0.3f,
+                minimumSupport: 0.8f,
+                randomYaw: false,
+                sinkOffset: 0.04f);
+            peugeot.SetPlacementLimit(true, 1);
+            peugeot.AssetRelativePlacement.ConfigureTag(
+                parkingSpot,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                0.1f,
+                AssetRelativeFacing.MatchForward);
+            peugeot.AssetRelativePlacement.SetRequireInsideAnchorBounds(true);
+            peugeot.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+
+            AssetDefinition trailSign = definitions["Trail Sign"];
+            ConfigureDefinition(
+                trailSign,
+                new[] { outdoor, natural, signage, pathFunction, ResolveSizeTag(trailSign, sizeTags) },
+                terrainSupport,
+                PlacementType.Floor,
+                OrientationMode.None,
+                SurfaceFitMode.Adaptive,
+                SurfaceAlignmentMode.KeepUpright,
+                maxHeightDifference: 0.25f,
+                minimumSupport: 0.8f,
+                randomYaw: false);
+            trailSign.SetPlacementLimit(true, 3);
+            trailSign.PathPlacement.Configure(
+                pathFunction,
+                1.5f,
+                3f,
+                PathPlacementSide.Right,
+                PathPlacementFacing.AlongPath,
+                10f,
+                3f);
+            AssetSpacingRule trailSignSpacing = new();
+            trailSignSpacing.ConfigureAsset(trailSign, 5f);
+            trailSign.SetSpacingRules(new[] { trailSignSpacing });
+
+            foreach (AssetDefinition definition in definitions.Values)
+                EditorUtility.SetDirty(definition);
+
+            IReadOnlyList<AssetDefinition> evaluationAssets = TemperateTreeNames
+                .Concat(BushNames)
+                .Concat(GroundRockNames)
+                .Concat(new[]
+                {
+                    "Cliff Rock",
+                    "Bench",
+                    "Bollard",
+                    "Campfire",
+                    "Fallen Log",
+                    "Lilypad",
+                    "Peugeot",
+                    "Trail Sign"
+                })
+                .Select(name => definitions[name])
+                .ToArray();
+
+            AssetPool pool = GetOrCreatePool(
+                evaluationAssets,
+                signage,
+                furniture,
+                vehicle,
+                camping);
+            GenerationPreset preset = GetOrCreatePreset(pool, waterSupport);
+
+            SceneSetup[] originalSetup = EditorSceneManager.GetSceneManagerSetup();
+            Scene outdoorScene = SceneManager.GetSceneByPath(ScenePath);
+            bool restoreScenes = !outdoorScene.IsValid() || !outdoorScene.isLoaded;
+
+            if (restoreScenes)
+            {
+                if (!SaveLoadedScenes())
+                    throw new InvalidOperationException("Save or close untitled scenes before preparing Outdoor evaluation.");
+
+                outdoorScene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            }
+
+            try
+            {
+                int bollardCount = ConfigureScene(
+                    outdoorScene,
+                    outdoor,
+                    natural,
+                    environmentCategory,
+                    themeCategory,
+                    terrainSupport,
+                    pathSupport,
+                    waterSupport,
+                    pathFunction,
+                    restArea,
+                    parkingSpot);
+                EditorSceneManager.MarkSceneDirty(outdoorScene);
+                EditorSceneManager.SaveScene(outdoorScene);
+
+                AssetDatabase.SaveAssets();
+                ThesisEvaluationSuiteFactory.CreateOrRefresh(out string suiteSummary);
+                AssetDatabase.SaveAssets();
+
+                return $"Prepared Outdoor evaluation revision {SetupRevision}: 27 active asset definitions, " +
+                       "three physical support classes and two semantic placement regions, " +
+                       $"two reusable path sources with {bollardCount} constrained paired bollard placements, " +
+                       $"{RequestedObjectCount} requested placements, and {suiteSummary}";
+            }
+            finally
+            {
+                if (restoreScenes && originalSetup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(originalSetup);
+            }
+        }
+
+        internal static string PrepareRequested()
+        {
+            string summary = Prepare();
+            AssetDatabase.DeleteAsset(RequestAssetPath);
+            AssetDatabase.DeleteAsset(TriggerAssetPath);
+            return summary;
+        }
+
+        private static int ConfigureScene(
+            Scene scene,
+            SemanticTag outdoor,
+            SemanticTag natural,
+            TagCategory environmentCategory,
+            TagCategory themeCategory,
+            SemanticTag terrainSupport,
+            SemanticTag pathSupport,
+            SemanticTag waterSupport,
+            SemanticTag pathFunction,
+            SemanticTag restArea,
+            SemanticTag parkingSpot)
+        {
+            GameObject terrainObject = FindSceneObject(scene, "Terrain");
+            GameObject pathObject = FindSceneObject(scene, "Path");
+            GameObject waterObject = FindSceneObject(scene, "Water");
+            GameObject boundaryLeft = FindSceneObject(scene, "Boundary Left");
+            if (!terrainObject || !pathObject || !waterObject || !boundaryLeft)
+            {
+                throw new InvalidOperationException(
+                    "OutdoorEnvironment must contain Terrain, Path, Water, and Boundary Left objects.");
+            }
+
+            Terrain terrain = terrainObject.GetComponent<Terrain>();
+            BoxCollider boundary = boundaryLeft.GetComponent<BoxCollider>();
+            Collider waterCollider = waterObject.GetComponent<Collider>();
+            if (!terrain || !boundary || !waterCollider)
+            {
+                throw new InvalidOperationException(
+                    "Outdoor Terrain, Water collider, or Boundary Left collider is missing.");
+            }
+
+            int placementLayer = LayerMask.NameToLayer("Placement Surface");
+            if (placementLayer < 0)
+                placementLayer = 8;
+
+            SetLayerRecursively(terrainObject, placementLayer);
+            SetLayerRecursively(pathObject, placementLayer);
+            SetLayerRecursively(waterObject, placementLayer);
+            ConfigureSurface(terrainObject, terrainSupport);
+            RemoveSurfaceDescriptor(pathObject);
+            RemoveExclusionRegions(pathObject);
+            RemoveSurfaceDescriptor(waterObject);
+
+            Transform[] pathSegments = GetPathSegments(pathObject);
+            if (pathSegments.Length == 0)
+                throw new InvalidOperationException("Outdoor Path contains no spline segments.");
+
+            foreach (Transform segment in pathSegments)
+            {
+                ConfigureSurface(segment.gameObject, pathSupport);
+                PlacementExclusionRegion exclusion =
+                    segment.GetComponent<PlacementExclusionRegion>() ??
+                    segment.gameObject.AddComponent<PlacementExclusionRegion>();
+                exclusion.ConfigureChildColliders(PlacementTarget.Floor);
+                exclusion.SetExemptAssetTags(new[] { pathFunction });
+                EditorUtility.SetDirty(exclusion);
+            }
+
+            Transform sceneRoot = pathObject.transform.root;
+            Transform previousSemanticRoot = sceneRoot.Find(SemanticRootName);
+            if (previousSemanticRoot)
+                UnityEngine.Object.DestroyImmediate(previousSemanticRoot.gameObject);
+
+            GameObject semanticRootObject = new(SemanticRootName);
+            SceneManager.MoveGameObjectToScene(semanticRootObject, scene);
+            semanticRootObject.transform.SetParent(sceneRoot, false);
+            Transform semanticRoot = semanticRootObject.transform;
+
+            ConfigureBridgeExclusion(pathObject, pathSegments, semanticRoot);
+
+            IReadOnlyList<(Transform Segment, PathFrame Frame)> pathFrames = pathSegments
+                .Select(segment => (segment, CreatePathFrame(CollectPathPoints(segment.gameObject), boundary, terrain)))
+                .OrderByDescending(entry => entry.Item2.MaximumProgress)
+                .ToArray();
+            IReadOnlyList<PathFrame> frames = pathFrames
+                .Select(entry => entry.Frame)
+                .OrderByDescending(frame => frame.MaximumProgress)
+                .ToArray();
+            foreach ((Transform segment, PathFrame segmentFrame) in pathFrames)
+            {
+                PathPlacementSource source = segment.GetComponent<PathPlacementSource>() ??
+                                             segment.gameObject.AddComponent<PathPlacementSource>();
+                source.SetPathTags(new[] { pathFunction });
+                source.SetWorldPoints(CreatePathStations(new[] { segmentFrame }, 0.5f, 0f)
+                    .Select(station => station.Position));
+                EditorUtility.SetDirty(source);
+            }
+
+            PathFrame frame = frames[0];
+            float side = ChooseTrailSide(frame, terrain, waterCollider);
+
+            float parkingProgress = Mathf.Clamp(frame.MaximumProgress * 0.12f, 4f, 6f);
+            CreatePathRegionAnchor(
+                semanticRoot,
+                "Parking Region",
+                frame,
+                terrain,
+                parkingProgress,
+                side,
+                lateralDistance: 6.5f,
+                size: new Vector2(5.5f, 9f),
+                parkingSpot,
+                facePath: false);
+
+            const float restAreaFraction = 0.58f;
+            float restAreaSide = ResolveUsableSide(
+                frame,
+                terrain,
+                waterCollider,
+                restAreaFraction,
+                -side);
+            float restProgress = Mathf.Clamp(
+                frame.MaximumProgress * restAreaFraction,
+                4f,
+                frame.MaximumProgress - 1f);
+            CreatePathRegionAnchor(
+                semanticRoot,
+                "Rest Area Region",
+                frame,
+                terrain,
+                restProgress,
+                restAreaSide,
+                lateralDistance: 7f,
+                size: new Vector2(12f, 8f),
+                restArea,
+                facePath: true);
+            CreateWaterPlacementRegion(
+                semanticRoot,
+                terrain,
+                waterCollider,
+                waterSupport,
+                placementLayer);
+
+            Transform locationAnchor = scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                .FirstOrDefault(item => item.name == "Environment" && item.parent && item.parent.name == "Anchors");
+            if (locationAnchor)
+            {
+                SemanticTagSet tagSet = locationAnchor.GetComponent<SemanticTagSet>() ??
+                                        locationAnchor.gameObject.AddComponent<SemanticTagSet>();
+                tagSet.SetTagsForCategory(environmentCategory, new[] { outdoor });
+                tagSet.SetTagsForCategory(themeCategory, new[] { natural });
+                EditorUtility.SetDirty(tagSet);
+            }
+
+            return MaximumBollardCount;
+        }
+
         private static AssetPool GetOrCreatePool(
             IReadOnlyList<AssetDefinition> assets,
             SemanticTag signage,
@@ -779,6 +1332,22 @@ namespace Genix.Editor.Evaluation
 
             EnsureFolder(parent);
             AssetDatabase.CreateFolder(parent, name);
+        }
+
+        private static void RunRequestedSetup()
+        {
+            if (!File.Exists(RequestAssetPath))
+                return;
+
+            try
+            {
+                string summary = PrepareRequested();
+                Debug.Log(summary);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError($"Outdoor evaluation setup failed: {exception}");
+            }
         }
 
         private readonly struct PathFrame
