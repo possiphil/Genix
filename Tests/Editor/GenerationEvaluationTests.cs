@@ -190,6 +190,67 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void AutomaticVerdictDistinguishesPassIncompleteAndFailure()
+        {
+            GenerationEvaluationRunRecord run = new()
+            {
+                generationSucceeded = true,
+                checks = new List<GenerationEvaluationCheckRecord>
+                {
+                    new() { status = EvaluationCheckStatus.Passed },
+                    new() { status = EvaluationCheckStatus.NotApplicable }
+                }
+            };
+
+            Assert.That(run.AutomaticVerdict, Is.EqualTo(EvaluationAutomaticVerdict.Incomplete));
+            Assert.That(run.AutomaticChecksPassed, Is.False);
+            run.checks.RemoveAt(1);
+            Assert.That(run.AutomaticVerdict, Is.EqualTo(EvaluationAutomaticVerdict.Passed));
+            Assert.That(run.AutomaticChecksPassed, Is.True);
+            run.checks.Add(new GenerationEvaluationCheckRecord { status = EvaluationCheckStatus.Failed });
+            Assert.That(run.AutomaticVerdict, Is.EqualTo(EvaluationAutomaticVerdict.Failed));
+            Assert.That(run.AutomaticChecksPassed, Is.False);
+            run.checks.RemoveAt(run.checks.Count - 1);
+            run.generationSucceeded = false;
+            Assert.That(run.AutomaticVerdict, Is.EqualTo(EvaluationAutomaticVerdict.Failed));
+            Assert.That(run.AutomaticChecksPassed, Is.False);
+            run.generationSucceeded = true;
+            run.checks.Clear();
+            Assert.That(run.AutomaticVerdict, Is.EqualTo(EvaluationAutomaticVerdict.Incomplete));
+        }
+
+        [Test]
+        public void MissingContextEmitsUnavailableSpatialSourceIntegrityRecord()
+        {
+            using GenerationTestScene scene = new();
+            GenerationEvaluationScenario scenario = GenerationEvaluationScenario.Create(
+                "Missing context",
+                EvaluationScenarioKind.Isolated,
+                null,
+                null,
+                enabledChecks: EvaluationCheckSet.SpatialSourceIntegrity);
+
+            List<GenerationEvaluationCheckRecord> checks = GenerationResultEvaluator.Evaluate(
+                scenario,
+                scene.CreateRequest(),
+                null);
+
+            Assert.That(checks, Has.Count.EqualTo(1));
+            Assert.That(checks[0].name, Is.EqualTo("Spatial Source Integrity"));
+            Assert.That(checks[0].status, Is.EqualTo(EvaluationCheckStatus.NotApplicable));
+        }
+
+        [Test]
+        public void CampaignCompletionRejectsPartialCancelledAndErroredRuns()
+        {
+            Assert.That(GenerationEvaluationRunner.IsCampaignComplete(20, 20, false, string.Empty), Is.True);
+            Assert.That(GenerationEvaluationRunner.IsCampaignComplete(19, 20, false, string.Empty), Is.False);
+            Assert.That(GenerationEvaluationRunner.IsCampaignComplete(20, 20, true, string.Empty), Is.False);
+            Assert.That(GenerationEvaluationRunner.IsCampaignComplete(20, 20, false, "runner error"), Is.False);
+            Assert.That(GenerationEvaluationRunner.IsCampaignComplete(0, 0, false, string.Empty), Is.False);
+        }
+
+        [Test]
         public void VisualReviewEvidenceRequiresRetainedLayoutAndNonPassNote()
         {
             GenerationEvaluationRunRecord run = new()
@@ -286,6 +347,35 @@ namespace Genix.Tests
             Assert.That(row["visual_pass"], Is.EqualTo("1"));
             Assert.That(row["visual_acceptable"], Is.EqualTo("1"));
             Assert.That(row["visual_fail"], Is.EqualTo("0"));
+        }
+
+        [Test]
+        public void ScenarioRetainsExpectedBestEffortCompletionInterval()
+        {
+            GenerationEvaluationScenario scenario = GenerationEvaluationScenario.Create(
+                "Capacity limited",
+                EvaluationScenarioKind.Isolated,
+                null,
+                null,
+                completionRatio: 0.05f,
+                maximumCompletion: 0.25f);
+
+            Assert.That(scenario.MinimumCompletionRatio, Is.EqualTo(0.05f).Within(0.0001f));
+            Assert.That(scenario.MaximumCompletionRatio, Is.EqualTo(0.25f).Within(0.0001f));
+        }
+
+        [Test]
+        public void ScenarioClampsMaximumCompletionToMinimum()
+        {
+            GenerationEvaluationScenario scenario = GenerationEvaluationScenario.Create(
+                "Invalid interval",
+                EvaluationScenarioKind.Isolated,
+                null,
+                null,
+                completionRatio: 0.7f,
+                maximumCompletion: 0.2f);
+
+            Assert.That(scenario.MaximumCompletionRatio, Is.EqualTo(0.7f).Within(0.0001f));
         }
     }
 }
