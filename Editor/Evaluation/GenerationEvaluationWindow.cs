@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Genix.Areas;
+using Genix.Editor.Layouts;
+using Genix.Editor.TargetAreas;
 using Genix.Editor.Utilities;
+using Genix.Layouts;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -180,6 +184,159 @@ namespace Genix.Editor.Evaluation
             }
         }
 
+        private void DrawReport()
+        {
+            IReadOnlyList<GenerationEvaluationRunRecord> runs = _report
+                ? _report.Runs
+                : GenerationEvaluationRunner.RunRecords;
+            if (runs.Count == 0)
+                return;
+
+            EditorGUILayout.Space(5f);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("Evaluation Report", EditorStyles.boldLabel);
+                GUILayout.FlexibleSpace();
+                DrawKindFilter();
+            }
+
+            IReadOnlyList<(GenerationEvaluationRunRecord Run, int Index)> filtered = runs
+                .Select((run, index) => (run, index))
+                .Where(item => !_kindFilter.HasValue || item.run.scenarioKind == _kindFilter.Value.ToString())
+                .ToArray();
+            int automaticFailures = runs.Count(run => run.AutomaticVerdict == EvaluationAutomaticVerdict.Failed);
+            int automaticIncomplete = runs.Count(run => run.AutomaticVerdict == EvaluationAutomaticVerdict.Incomplete);
+            int reviewable = runs.Count(run => run.HasLayoutReference);
+            int reviewed = runs.Count(run => run.VisualReviewCompleted);
+            EditorGUILayout.LabelField(
+                $"Runs {runs.Count:N0} | Automatic failures {automaticFailures:N0} | Incomplete evidence {automaticIncomplete:N0} | Saved layouts reviewed {reviewed:N0}/{reviewable:N0}",
+                EditorStyles.miniLabel);
+            if (_report)
+            {
+                EditorGUILayout.LabelField(
+                    $"Campaign scope {_report.RunScope} | Completed runs {runs.Count:N0}/{_report.ExpectedRunCount:N0} | Cancelled {_report.CampaignCancelled}",
+                    EditorStyles.miniLabel);
+                if (!_report.CampaignCompleted || runs.Count != _report.ExpectedRunCount)
+                {
+                    EditorGUILayout.HelpBox(
+                        "This report does not contain a complete campaign for its recorded invocation scope. Retain it as partial evidence and rerun before using it as a final campaign.",
+                        MessageType.Warning);
+                }
+            }
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                DrawRunList(filtered);
+                DrawRunDetails(runs);
+            }
+        }
+
+        private void DrawKindFilter()
+        {
+            string[] labels = { "All", "Isolated", "Integrated", "Performance" };
+            int selected = _kindFilter.HasValue ? (int)_kindFilter.Value + 1 : 0;
+            int changed = EditorGUILayout.Popup(selected, labels, GUILayout.Width(110f));
+            _kindFilter = changed == 0 ? null : (EvaluationScenarioKind?)(changed - 1);
+        }
+
+        private void DrawRunList(IReadOnlyList<(GenerationEvaluationRunRecord Run, int Index)> filtered)
+        {
+            _runScroll = EditorGUILayout.BeginScrollView(_runScroll, EditorStyles.helpBox, GUILayout.Width(330f), GUILayout.Height(220f));
+            foreach ((GenerationEvaluationRunRecord run, int index) in filtered)
+            {
+                string automatic = run.AutomaticVerdict switch
+                {
+                    EvaluationAutomaticVerdict.Passed => "PASS",
+                    EvaluationAutomaticVerdict.Incomplete => "INCOMPLETE",
+                    _ => "FAIL"
+                };
+                string review = !run.HasLayoutReference
+                    ? "NO LAYOUT"
+                    : run.visualRating == EvaluationVisualRating.NotReviewed
+                        ? "-"
+                        : run.visualRating.ToString();
+                GUIStyle style = index == _selectedRun ? EditorStyles.miniButtonMid : EditorStyles.miniButton;
+                if (GUILayout.Button($"{automatic} | {review} | {run.scenario} | {run.seed}", style, GUILayout.Height(23f)))
+                    _selectedRun = index;
+            }
+            EditorGUILayout.EndScrollView();
+        }
+
+        private void DrawRunDetails(IReadOnlyList<GenerationEvaluationRunRecord> runs)
+        {
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.ExpandWidth(true), GUILayout.Height(300f)))
+            {
+                _selectedRun = Mathf.Clamp(_selectedRun, 0, runs.Count - 1);
+                GenerationEvaluationRunRecord run = runs[_selectedRun];
+                bool hasLayoutReference = run.HasLayoutReference;
+                bool missingLayoutAsset = run.HasMissingLayoutAsset;
+                EditorGUILayout.LabelField(run.scenario, EditorStyles.boldLabel);
+                EditorGUILayout.LabelField($"Seed {run.seed} | Placed {run.placedCount}/{run.requestedCount} | {run.scene}", EditorStyles.miniLabel);
+
+                _reportDetailsScroll = EditorGUILayout.BeginScrollView(
+                    _reportDetailsScroll,
+                    GUILayout.ExpandWidth(true),
+                    GUILayout.ExpandHeight(true));
+                DrawScenarioCoverage(runs, run.scenario);
+                EditorGUILayout.Space(2f);
+                DrawAssetCounts(run.assetCounts);
+                EditorGUILayout.Space(2f);
+                foreach (GenerationEvaluationCheckRecord check in run.checks)
+                    EditorGUILayout.LabelField(
+                        new GUIContent($"{check.status}: {check.name} ({check.violations})", check.message),
+                        EditorStyles.miniLabel);
+                EditorGUILayout.EndScrollView();
+
+                if (_report && !hasLayoutReference)
+                {
+                    EditorGUILayout.HelpBox(
+                        run.visualRating == EvaluationVisualRating.NotReviewed
+                            ? "This run has no persisted layout and is excluded from visual review."
+                            : "This run has no persisted layout. Its stored visual rating is not valid review evidence.",
+                        run.visualRating == EvaluationVisualRating.NotReviewed ? MessageType.Info : MessageType.Warning);
+                }
+                else if (_report && missingLayoutAsset)
+                {
+                    EditorGUILayout.HelpBox(
+                        $"The referenced layout asset '{run.layoutAssetPath}' is missing. Restore it before assigning or relying on a visual rating.",
+                        MessageType.Error);
+                }
+                else if (_report)
+                {
+                    EditorGUI.BeginChangeCheck();
+                    run.visualRating = (EvaluationVisualRating)EditorGUILayout.EnumPopup(
+                        new GUIContent("Visual Rating", "Pass = no evaluation-relevant visible defect under the frozen rubric; Acceptable = one or more minor visible defects, no major defect, and a valid tested configuration; Fail = at least one major visible defect that invalidates the tested condition."),
+                        run.visualRating);
+                    run.visualNotes = EditorGUILayout.TextField(
+                        new GUIContent("Review Notes", "For Acceptable or Fail, name the rubric category, affected object(s), and observable defect."),
+                        run.visualNotes ?? string.Empty);
+                    if (run.visualRating is EvaluationVisualRating.Acceptable or EvaluationVisualRating.Fail &&
+                        string.IsNullOrWhiteSpace(run.visualNotes))
+                    {
+                        EditorGUILayout.HelpBox(
+                            "An observable review note is required for Acceptable and Fail ratings.",
+                            MessageType.Warning);
+                    }
+                    if (EditorGUI.EndChangeCheck())
+                    {
+                        EditorUtility.SetDirty(_report);
+                        AssetDatabase.SaveAssetIfDirty(_report);
+                    }
+                }
+
+                using (new EditorGUI.DisabledScope(!hasLayoutReference || missingLayoutAsset))
+                {
+                    bool sceneIsActive = IsRunSceneActive(run);
+                    string label = sceneIsActive ? "Apply Layout" : "Open Scene and Apply Layout";
+                    string tooltip = sceneIsActive
+                        ? "Applies this saved observation to the already active source scene without reloading it."
+                        : "Loads the run's source scene and applies this saved observation without saving the scene.";
+                    if (GUILayout.Button(new GUIContent(label, tooltip), GUILayout.Height(25f)))
+                        OpenRun(run);
+                }
+            }
+        }
+
         private void DrawScenarioCoverage(IReadOnlyList<GenerationEvaluationRunRecord> runs, string scenario)
         {
             GenerationEvaluationRunRecord[] scenarioRuns = runs
@@ -306,6 +463,65 @@ namespace Genix.Editor.Evaluation
             {
                 _validationMessage = exception.Message;
             }
+        }
+
+        private void OpenRun(GenerationEvaluationRunRecord run)
+        {
+            SavedLayout layout = run.LoadLayout();
+            if (!layout)
+            {
+                _validationMessage = $"The referenced layout asset '{run.layoutAssetPath}' is missing.";
+                return;
+            }
+
+            Scene scene = SceneManager.GetActiveScene();
+            if (!IsRunSceneActive(run))
+            {
+                if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                    return;
+
+                scene = EditorSceneManager.OpenScene(run.scene, OpenSceneMode.Single);
+            }
+
+            IBenchmarkAreaResolver resolver = BenchmarkAreaResolverRegistry.CreateResolvers()
+                .FirstOrDefault(item => item.ProviderId == run.areaProviderId);
+            IAreaSource areaSource = resolver?.Resolve(scene, run.targetId);
+            string error = string.Empty;
+            if (areaSource == null || !LayoutApplyService.Apply(layout, areaSource, out error))
+            {
+                _validationMessage = string.IsNullOrWhiteSpace(error)
+                    ? $"Could not resolve target '{run.targetId}' in '{run.scene}'."
+                    : error;
+                return;
+            }
+
+            Selection.activeObject = areaSource.ParentTransform;
+            SceneView.lastActiveSceneView?.FrameSelected();
+        }
+
+        private static bool IsRunSceneActive(GenerationEvaluationRunRecord run)
+        {
+            if (run == null || string.IsNullOrWhiteSpace(run.scene))
+                return false;
+
+            Scene activeScene = SceneManager.GetActiveScene();
+            return activeScene.IsValid() &&
+                   string.Equals(activeScene.path, run.scene, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void ExportReport()
+        {
+            AssetDatabase.SaveAssetIfDirty(_report);
+            string directory = GenerationEvaluationExporter.Export(_report.ToCampaign());
+            int invalid = _report.Runs.Count(run => run.HasInvalidVisualReviewEvidence);
+            int reviewable = _report.Runs.Count(run => run.HasLayoutReference);
+            int valid = _report.Runs.Count(run => run.VisualReviewEvidenceValid);
+            _validationMessage = invalid > 0
+                ? $"Export retained {invalid:N0} run(s) with invalid visual-review evidence. See runs.csv and summary.csv before using the export as final evidence."
+                : valid < reviewable
+                    ? $"Export retained {reviewable - valid:N0} saved layout(s) without complete valid visual-review evidence."
+                    : string.Empty;
+            EditorUtility.RevealInFinder(directory);
         }
 
         private void HandleRunnerChanged()
