@@ -6,7 +6,9 @@ using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Editor.Genix.Editor.Assets;
+using Genix.Geometry;
 using Genix.Orientation;
+using Genix.Placement;
 using Genix.Semantics;
 using Genix.Styles;
 using UnityEditor;
@@ -215,6 +217,199 @@ namespace Genix.Editor.Evaluation
             definition.PathPlacement.Disable();
             definition.RemoveMissingTags();
             EditorUtility.SetDirty(definition);
+        }
+
+        private static void ConfigureSurface(GameObject gameObject, SemanticTag supportTag)
+        {
+            PlacementSurfaceDescriptor descriptor = gameObject.GetComponent<PlacementSurfaceDescriptor>() ??
+                                                    gameObject.AddComponent<PlacementSurfaceDescriptor>();
+            descriptor.SetSurfaceTags(new[] { supportTag });
+            descriptor.SetAllowedAssetTags(Array.Empty<SemanticTag>());
+            descriptor.SetForbiddenAssetTags(Array.Empty<SemanticTag>());
+            descriptor.SetCapacity(false, 0);
+            descriptor.SetAssetCapacityRules(Array.Empty<PlacementSurfaceCapacityRule>());
+            EditorUtility.SetDirty(descriptor);
+        }
+
+        private static void RemoveSurfaceDescriptor(GameObject gameObject)
+        {
+            foreach (PlacementSurfaceDescriptor descriptor in
+                     gameObject.GetComponents<PlacementSurfaceDescriptor>())
+            {
+                UnityEngine.Object.DestroyImmediate(descriptor);
+            }
+        }
+
+        private static void RemoveExclusionRegions(GameObject gameObject)
+        {
+            foreach (PlacementExclusionRegion region in gameObject.GetComponents<PlacementExclusionRegion>())
+                UnityEngine.Object.DestroyImmediate(region);
+        }
+
+        private static void CreateWaterPlacementRegion(
+            Transform parent,
+            Terrain terrain,
+            Collider water,
+            SemanticTag supportTag,
+            int layer)
+        {
+            Bounds waterBounds = water.bounds;
+            Bounds terrainBounds = new(
+                terrain.transform.position + terrain.terrainData.size * 0.5f,
+                terrain.terrainData.size);
+            const float edgeInset = 0.35f;
+            float minimumX = waterBounds.min.x + edgeInset;
+            float maximumX = waterBounds.max.x - edgeInset;
+            float minimumZ = waterBounds.min.z + edgeInset;
+            float maximumZ = waterBounds.max.z - edgeInset;
+            float surfaceY = waterBounds.max.y;
+            Vector3 origin = new(waterBounds.center.x, surfaceY + 0.03f, waterBounds.center.z);
+
+            List<Vector3> vertices = new();
+            List<int> triangles = new();
+            for (int z = 0; z < WaterGridResolution; z++)
+            {
+                float z0 = Mathf.Lerp(minimumZ, maximumZ, z / (float)WaterGridResolution);
+                float z1 = Mathf.Lerp(minimumZ, maximumZ, (z + 1f) / WaterGridResolution);
+                for (int x = 0; x < WaterGridResolution; x++)
+                {
+                    float x0 = Mathf.Lerp(minimumX, maximumX, x / (float)WaterGridResolution);
+                    float x1 = Mathf.Lerp(minimumX, maximumX, (x + 1f) / WaterGridResolution);
+                    if (!IsExposedWaterCell(terrain, terrainBounds, surfaceY, x0, x1, z0, z1))
+                        continue;
+
+                    int first = vertices.Count;
+                    vertices.Add(new Vector3(x0 - origin.x, 0f, z0 - origin.z));
+                    vertices.Add(new Vector3(x1 - origin.x, 0f, z0 - origin.z));
+                    vertices.Add(new Vector3(x0 - origin.x, 0f, z1 - origin.z));
+                    vertices.Add(new Vector3(x1 - origin.x, 0f, z1 - origin.z));
+                    triangles.Add(first);
+                    triangles.Add(first + 2);
+                    triangles.Add(first + 1);
+                    triangles.Add(first + 1);
+                    triangles.Add(first + 2);
+                    triangles.Add(first + 3);
+                }
+            }
+
+            if (triangles.Count == 0)
+                throw new InvalidOperationException("Outdoor Water exposes no stable continuous placement region.");
+
+            Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(WaterPlacementMeshPath);
+            if (!mesh)
+            {
+                mesh = new Mesh { name = "Outdoor Water Placement Region" };
+                AssetDatabase.CreateAsset(mesh, WaterPlacementMeshPath);
+            }
+
+            mesh.Clear();
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            EditorUtility.SetDirty(mesh);
+
+            GameObject region = new("Water Placement Region");
+            region.layer = layer;
+            region.transform.SetParent(parent, true);
+            region.transform.SetPositionAndRotation(origin, Quaternion.identity);
+            MeshCollider regionCollider = region.AddComponent<MeshCollider>();
+            regionCollider.sharedMesh = mesh;
+            regionCollider.convex = false;
+            ConfigureSurface(region, supportTag);
+        }
+
+        private static bool IsExposedWaterCell(
+            Terrain terrain,
+            Bounds terrainBounds,
+            float surfaceY,
+            float x0,
+            float x1,
+            float z0,
+            float z1)
+        {
+            return IsExposedWaterPoint(terrain, terrainBounds, surfaceY, x0, z0) &&
+                   IsExposedWaterPoint(terrain, terrainBounds, surfaceY, x1, z0) &&
+                   IsExposedWaterPoint(terrain, terrainBounds, surfaceY, x0, z1) &&
+                   IsExposedWaterPoint(terrain, terrainBounds, surfaceY, x1, z1);
+        }
+
+        private static bool IsExposedWaterPoint(
+            Terrain terrain,
+            Bounds terrainBounds,
+            float surfaceY,
+            float x,
+            float z)
+        {
+            if (x < terrainBounds.min.x || x > terrainBounds.max.x ||
+                z < terrainBounds.min.z || z > terrainBounds.max.z)
+            {
+                return false;
+            }
+
+            Vector3 point = new(x, surfaceY, z);
+            float terrainY = terrain.SampleHeight(point) + terrain.transform.position.y;
+            return surfaceY - terrainY >= MinimumWaterDepth;
+        }
+
+        private static void ConfigureBridgeExclusion(
+            GameObject path,
+            IReadOnlyCollection<Transform> pathSegments,
+            Transform semanticRoot)
+        {
+            HashSet<Transform> segments = new(pathSegments);
+            Transform[] bridgeRoots = path.transform
+                .Cast<Transform>()
+                .Where(child => !segments.Contains(child))
+                .ToArray();
+
+            Bounds combined = default;
+            bool hasBounds = false;
+            foreach (Transform bridgeRoot in bridgeRoots)
+            {
+                RemoveSurfaceDescriptor(bridgeRoot.gameObject);
+                if (!BoundsUtility.TryGetRendererBounds(bridgeRoot, out Bounds bounds, true, false))
+                    continue;
+
+                if (!hasBounds)
+                {
+                    combined = bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    combined.Encapsulate(bounds);
+                }
+            }
+
+            if (!hasBounds)
+                return;
+
+            GameObject exclusionObject = new("Bridge Exclusion Region");
+            exclusionObject.transform.SetParent(semanticRoot, true);
+            exclusionObject.transform.SetPositionAndRotation(combined.center, Quaternion.identity);
+            PlacementExclusionRegion exclusion = exclusionObject.AddComponent<PlacementExclusionRegion>();
+            exclusion.ConfigureBox(
+                Vector3.zero,
+                combined.size + new Vector3(0.4f, 0.4f, 0.4f),
+                PlacementTarget.Floor | PlacementTarget.Wall);
+            exclusion.SetExemptAssetTags(Array.Empty<SemanticTag>());
+            EditorUtility.SetDirty(exclusion);
+        }
+
+        private static Vector3 GetTerrainPoint(Terrain terrain, Vector3 position)
+        {
+            position.y = terrain.SampleHeight(position) + terrain.transform.position.y;
+            return position;
+        }
+
+        private static float GetTerrainSteepness(Terrain terrain, Vector3 position)
+        {
+            Vector3 local = position - terrain.transform.position;
+            Vector3 size = terrain.terrainData.size;
+            return terrain.terrainData.GetSteepness(
+                Mathf.Clamp01(local.x / Mathf.Max(0.01f, size.x)),
+                Mathf.Clamp01(local.z / Mathf.Max(0.01f, size.z)));
         }
 
         private static Dictionary<string, AssetDefinition> LoadDefinitions(IEnumerable<string> names)
