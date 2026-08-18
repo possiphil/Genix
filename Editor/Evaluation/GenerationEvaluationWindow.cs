@@ -180,6 +180,105 @@ namespace Genix.Editor.Evaluation
             }
         }
 
+        private void DrawScenarioCoverage(IReadOnlyList<GenerationEvaluationRunRecord> runs, string scenario)
+        {
+            GenerationEvaluationRunRecord[] scenarioRuns = runs
+                .Where(run => string.Equals(run.scenario, scenario, StringComparison.Ordinal))
+                .ToArray();
+            _showScenarioCoverage = EditorGUILayout.Foldout(
+                _showScenarioCoverage,
+                $"Scenario Coverage ({scenarioRuns.Length:N0} runs)",
+                true);
+            if (!_showScenarioCoverage)
+                return;
+
+            DrawCoverageGroup(
+                "Assets",
+                GenerationEvaluationCoverage.BuildAssetCoverage(scenarioRuns),
+                "Occurrence across this scenario's seeds. Eligible assets with zero occurrences remain visible; this is evidence, not an automatic failure.");
+            DrawCoverageGroup(
+                "Supports",
+                GenerationEvaluationCoverage.BuildSupportCoverage(scenarioRuns),
+                "Semantic support kinds used across this scenario's seeds. Counts are tag occurrences and do not change the automatic verdict.");
+        }
+
+        private static void DrawCoverageGroup(
+            string label,
+            IReadOnlyList<GenerationEvaluationCoverageRecord> coverage,
+            string tooltip)
+        {
+            EditorGUILayout.LabelField(new GUIContent(label, tooltip), EditorStyles.miniBoldLabel);
+            if (coverage.Count == 0)
+            {
+                EditorGUILayout.LabelField("No coverage data recorded.", EditorStyles.miniLabel);
+                return;
+            }
+
+            foreach (GenerationEvaluationCoverageRecord item in coverage)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.LabelField(
+                        new GUIContent(item.name, $"{item.totalCount:N0} occurrences across {item.runsPresent:N0} of {item.totalRuns:N0} runs."),
+                        EditorStyles.miniLabel);
+                    EditorGUILayout.LabelField(
+                        $"{item.runsPresent:N0}/{item.totalRuns:N0} | {item.totalCount:N0}",
+                        EditorStyles.miniLabel,
+                        GUILayout.Width(92f));
+                }
+            }
+        }
+
+        private void DrawAssetCounts(IReadOnlyCollection<GenerationEvaluationCountRecord> counts)
+        {
+            int total = counts?.Sum(count => count.count) ?? 0;
+            int types = counts?.Count ?? 0;
+            _showPlacedAssets = EditorGUILayout.Foldout(
+                _showPlacedAssets,
+                $"Placed Assets ({total:N0} objects, {types:N0} types)",
+                true);
+            if (!_showPlacedAssets)
+                return;
+
+            if (counts == null || counts.Count == 0)
+            {
+                EditorGUILayout.LabelField("No placed assets were recorded.", EditorStyles.miniLabel);
+                return;
+            }
+
+            GenerationEvaluationCountRecord[] ordered = counts
+                .OrderBy(count => count.name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            const int columns = 2;
+            for (int index = 0; index < ordered.Length; index += columns)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    for (int column = 0; column < columns; column++)
+                    {
+                        int itemIndex = index + column;
+                        if (itemIndex >= ordered.Length)
+                        {
+                            GUILayout.FlexibleSpace();
+                            continue;
+                        }
+
+                        GenerationEvaluationCountRecord count = ordered[itemIndex];
+                        using (new EditorGUILayout.HorizontalScope(GUILayout.MinWidth(150f)))
+                        {
+                            EditorGUILayout.LabelField(
+                                new GUIContent(count.name, $"{count.name}: {count.count:N0} placed"),
+                                EditorStyles.miniLabel);
+                            EditorGUILayout.LabelField(
+                                count.count.ToString("N0"),
+                                EditorStyles.miniLabel,
+                                GUILayout.Width(34f));
+                        }
+                    }
+                }
+            }
+        }
+
         private void StartEvaluation(bool selectedOnly)
         {
             _serializedSuite.ApplyModifiedProperties();
