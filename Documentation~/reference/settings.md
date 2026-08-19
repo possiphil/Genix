@@ -104,6 +104,8 @@ prefab orientation and all existing placement behavior.
 
 - **Static** pools contain an explicit curated asset list. Use them when membership must remain stable.
 - **Dynamic** pools resolve current catalog assets through placement, orientation, and semantic-tag filters. Use them for reusable content rules.
+- **Shared Tag Counts** constrain the combined count of every pool asset carrying an asset tag. `Minimum 1 / Maximum 1` requires exactly one valid variant, such as either a standing or wall-mounted coat rack. Existing generated output participates across runs; an unmet minimum is reported when no matching variant can be placed.
+- **Per-Anchor Groups** combine several dependent assets under one tag-based count for every matching anchor. For example, a `Display` group can require one to two total monitor or laptop variants per `Desk`, while each member keeps its own distance, side, and facing rule. Minimums are planned locally, maximums are enforced during normal candidate validation, and existing generated output participates across runs.
 - Concrete target-area tags require an asset to match at least one tag in each tagged category. **Any** on an asset accepts every target tag in that category; **Any** on the area removes the concrete requirement for that category.
 
 ## Relative placement
