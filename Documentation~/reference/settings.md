@@ -6,7 +6,7 @@ Generation presets are reusable assets stored under `Assets/Genix/Generation Pre
 They capture the settings that define a generation request:
 
 - Asset Pool, Generation Style, and Object Count
-- Placement Targets, target distribution, and weighted shares
+- Placement Targets, target distribution, weighted shares, and optional support-surface distribution
 - Surface discovery, boundary decomposition, surface layers, and classification angles
 - Relative-placement source, radius, and scene layers
 - Use Seed, Seed, and Best Effort
@@ -39,6 +39,25 @@ Floor and Ceiling Angle define the maximum slope from upward and downward horizo
 - **Inside Space** samples valid volume cells without requiring a support surface.
 
 When multiple targets are selected, **Random** uses any available target, **Balanced** aims for equal counts, and **Weighted** uses relative target weights. A zero weight disables that target for the weighted run.
+
+### Support distribution
+
+**Support Distribution** optionally controls how many accepted objects land on semantic support
+types such as Desktop, Shelf, Path, or Rock. Add rules only for the support tags that need explicit
+control. Every surface that matches no listed rule belongs to **Default / Other Surfaces**, so an
+office setup can list only Desktop and Shelf without maintaining zero-weight entries for unrelated
+environment tags.
+
+- **Exact Count** reserves a concrete number of accepted placements for the selected support tag.
+- **Weight** assigns a relative share of the object count remaining after exact rules.
+- **Default / Other Surfaces Weight** assigns the corresponding share to all unlisted surfaces.
+
+Exact rules are allocated first. Weighted rules and the default group then divide the remainder by
+their relative weights; the displayed percentages update from the current weight sum. A weight of
+zero excludes that group from the weighted remainder, while other groups can still receive their
+exact counts. If one surface descriptor carries several explicitly configured tags, the first
+matching rule in the list is used. Diagnostics report requested and achieved counts for every rule
+and the default group.
 
 ## Sampling styles
 
