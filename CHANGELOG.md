@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Boundary decomposition is shown only when it can affect floor or ceiling boundary regions.
 - Asset pruning is conservative and only skips all remaining assets for asset-independent spacing failures.
 - Fixed-seed intent is named consistently as `UseFixedSeed` in the runtime API.
+- Asset-relative attempts wait for their anchors and prioritize newly unlocked dependencies once.
+- Path-relative facing interpolates adjacent polyline tangents instead of changing abruptly at vertices.
 
 ### Fixed
 
