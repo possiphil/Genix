@@ -69,7 +69,7 @@ and the default group.
 | Cluster | Candidates grouped around centers. | Cluster count, radius, optional center spacing. |
 | Bridson Poisson Disk | Even organic spacing with a minimum distance. | Minimum distance, attempts. |
 
-Candidate multiplier and minimum candidate count trade additional search coverage for generation time. Poisson attempts control how thoroughly the sampler fills difficult regions; they do not replace the minimum-distance validation.
+Candidate multiplier and minimum candidate count trade additional search coverage for generation time. The hard candidate budget is `max(Object Count x Candidate Multiplier, Minimum Candidates)` and is shown as **Maximum Candidates** in the generator. Candidates are created lazily, so successful runs stop before reaching that maximum. If an impossible request consumes the complete budget, diagnostics identify budget exhaustion explicitly instead of allowing a provider-specific oversampling path to continue beyond it. Poisson attempts control how thoroughly the sampler fills difficult regions; they do not replace the minimum-distance validation. Minimum distance is measured horizontally for floor and ceiling placement, and in full 3D for wall and inside-space placement.
 
 ## Asset placement
 
