@@ -206,6 +206,15 @@ work. Station projection, support compatibility, and exclusion checks are resolv
 and cached for the generation run. Cardinality still controls whether every station is mandatory,
 optional, or bounded.
 
+### Exclusion regions
+
+Exclusion regions reserve space independently from Unity gameplay physics. **Box** and **Sphere**
+define collider-free primitive volumes. **Child Colliders** reuses the enabled colliders below the
+region object as exact authored exclusion geometry, which is useful for curved paths and bridges.
+**Affected Targets** limits which placement types are rejected. **Exempt Asset Tags** permits
+explicit path furniture or markers to overlap that geometry while ordinary rocks and vegetation
+remain excluded.
+
 ## Workflow controls
 
 - **Best Effort** keeps a valid partial plan when the requested count cannot be reached.
