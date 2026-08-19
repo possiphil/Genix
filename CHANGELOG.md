@@ -37,6 +37,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Candidate seed cache keys now include target distribution mode and weights.
 - Detailed diagnostics no longer consume generated object names for rejected attempts.
 - SFS source-collider filtering no longer treats colliders from unrelated spaces as part of the selected target.
+- Asset-relative wall facing no longer disables otherwise valid random-roll attempts.
+- Scene Setup can create, filter, and configure fixed Asset Relation Anchors, including multi-object creation and automatic support-surface assignment.
+- Asset-relative placement accepts multiple local sides, such as Left or Right of the same anchor.
+- Support-forward orientation now honors a parent relation anchor's corrected semantic Front direction.
+- Case-only asset renames no longer receive an unnecessary numeric suffix.
+- Inside-space Poisson spacing now uses three-dimensional distance instead of incorrectly blocking vertically separated objects by their horizontal projection.
+- Lazy candidate generation now enforces Candidate Multiplier as a hard provider-independent budget and reports when an impossible request exhausts it.
 
 ### Removed
 
