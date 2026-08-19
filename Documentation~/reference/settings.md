@@ -184,6 +184,28 @@ placements. Newly available dependent assets receive one initial priority attemp
 as monitor, keyboard, and mouse do not require separate manual runs. Missing scene anchors and
 circular chains such as A requiring B while B requires A stop with an explicit diagnostic.
 
+### Path placement
+
+`PathPlacementSource` exposes an ordered centerline with asset-compatible semantic tags. A path is
+not a narrow placement region: normal surface projection still chooses the physical terrain or
+floor, while **Near Path** only constrains horizontal distance, optional authored side, and facing.
+This lets a broad Rest Area region contain benches while a separate path rule keeps them close to
+and facing the trail. Left and Right follow the authored point order. Facing can remain unchanged,
+follow or oppose the path direction, or point toward or away from its nearest centerline point.
+**Endpoint Margin** excludes a configurable length at both path ends, which keeps assets away from
+entrances, exits, junctions, and geometry transitions. A value of zero leaves the complete path
+available. Facing directions are interpolated across adjacent polyline segments so curved paths do
+not introduce abrupt orientation changes at individual authored points.
+
+**Regular Path Stations** is available on tag-based Asset-Relative Placement rules that accept
+scene anchors. Genix derives virtual anchors at the configured spacing and lateral offset; it does
+not create one scene object or semantic region per placement. **Both Sides** creates an atomic pair
+for each usable station, so an exact per-anchor count produces symmetric roadside furniture.
+Endpoint Margin omits stations near path ends, while Maximum Stations bounds both object count and
+work. Station projection, support compatibility, and exclusion checks are resolved once per asset
+and cached for the generation run. Cardinality still controls whether every station is mandatory,
+optional, or bounded.
+
 ## Workflow controls
 
 - **Best Effort** keeps a valid partial plan when the requested count cannot be reached.
