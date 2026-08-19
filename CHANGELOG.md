@@ -11,6 +11,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Unity package documentation under `Documentation~`.
 - Contextual tooltips for generation, sampling, surface, diagnostics, and asset settings.
 - XML documentation for central runtime contracts and architecture-oriented package guides.
+- Asset-specific relative placement by exact asset or semantic tag, including local-side, 3D-distance, same-support-surface, and facing constraints.
+- Explicit Asset Relation Anchor components for semantically identifying fixed scene objects.
+- Dependency-aware same-run scheduling for chained asset-relative placement.
+- Per-anchor cardinality (`Unlimited`, `At Most`, `At Least`, `Exactly`, and ranged `Between`) with transitive budget reservation and atomic required-composition planning.
+- Mandatory floor and ceiling compositions use bounded local support candidates and branch backtracking, preventing tight dependency chains from failing because the global sampler missed a small valid neighborhood.
+- Optional per-anchor limits for relationships such as one chair or waste bin per desk.
+- Semantic forward-yaw offsets for fixed relation anchors whose model axes do not define the desired Front side.
+- Deterministic maximum facing deviation for controlled variation around asset-relative directions.
+- Optional count and weight budgets for individually selected semantic support tags, with one implicit default group for every unlisted surface.
+- Shared asset-tag count ranges for requiring one or more variants from a larger pool while retaining a combined maximum across runs.
+- Near-path endpoint margins for excluding entrances, exits, junctions, and geometry transitions.
 
 ### Changed
 
