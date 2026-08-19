@@ -76,17 +76,29 @@ Candidate multiplier and minimum candidate count trade additional search coverag
 | Setting | Behavior |
 |---|---|
 | Placement Type | Restricts the asset to Floor, Wall, Ceiling, or Inside Space seeds. |
+| Rotation Offset | Corrects prefab-local import axes after Genix computes surface alignment. Use this instead of rotating the prefab root; wall-asset fronts should resolve to Genix local +Z. |
 | Strict Surface Fit | Requires the asset footprint to fit the discovered surface directly. |
 | Adaptive Surface Fit | Probes the footprint and derives a supported height and normal. |
 | Align To Surface | Tilts the asset with the fitted surface normal. |
 | Keep Upright | Uses surface height but preserves an upright orientation. |
-| Average/Lowest/Highest Height | Chooses how adaptive support heights produce the final placement height. |
+| Average/Lowest/Highest Height | Chooses how adaptive support heights produce the final floor or ceiling placement height. |
+| Average Depth/Deepest/Outermost | Chooses whether adaptive wall placement follows the mean, most recessed, or most protruding supported wall probe. Deepest is useful for embedded natural assets; Outermost minimizes penetration for mounted fixtures. |
 | Minimum Support | Required supported fraction of adaptive footprint probes. |
 | Maximum Height Difference | Maximum allowed height range among support probes. |
 | Sink Offset | Moves a fitted asset into the support surface by a small distance. |
 | Wall Placement Height | Adds clearance between a wall asset's rotated lower bound and the wall baseline. Zero places it flush. |
 | Wall Random Roll | Tries deterministic rotations around the wall normal without tilting the asset away from the wall. |
 | Face Target | Rotates the asset toward the nearest active relative-placement anchor. |
+| Asset-Relative Placement | Constrains this asset to a semantic anchor, local side, 3D distance interval, and optional facing policy. |
+| Near Path | Constrains this asset by horizontal distance and side relative to a semantic path, with optional along/across-path facing. |
+| Wall Relationship | Near Wall enforces a maximum horizontal bounds gap; Away From Wall reserves a minimum gap. Scene walls and steep terrain classified with the current Floor/Ceiling Angle thresholds participate. |
+
+Rotation Offset is an asset-specific correction, not random variation. Genix rotates the prefab
+bounds, center offset, and reserved clearance into the corrected placement frame once and caches
+the result. Preview, validation, relative-facing directions, and final instantiation therefore use
+the same geometry. Prefab root scale is applied to the generated center offset exactly once, so
+scaled source prefabs still rest on their detected support face. A zero offset preserves the
+prefab orientation and all existing placement behavior.
 
 ## Asset pools and semantics
 
