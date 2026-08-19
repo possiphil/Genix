@@ -120,6 +120,70 @@ Radius is the maximum three-dimensional world-space distance from the nearest po
 anchor's bounds. This prevents objects on different floors from qualifying only because their
 horizontal positions overlap. `Face Target` uses the same active anchor source for orientation.
 
+### Asset-relative placement
+
+Asset definitions can additionally require a relationship to one exact asset or an
+asset-compatible semantic tag. The rule can use objects accepted in the current run, existing
+Genix output carrying generated metadata, explicit scene anchors, or both. **Required Sides** is a
+multi-selection evaluated in the anchor's local horizontal frame: Front is local +Z, Back -Z,
+Left -X, and Right +X. Any disables the side restriction. Minimum and maximum distances are
+three-dimensional distances from the nearest point on the anchor bounds.
+
+**Require Same Support Surface** additionally requires both objects to reference the same
+`PlacementSurfaceDescriptor` instance. This keeps related objects such as a monitor, keyboard,
+and mouse on one desk even when another matching workstation is nearby. Candidates without a
+descriptor cannot satisfy the option. Fixed `Asset Relation Anchor` components therefore expose
+an explicit **Support Surface** reference; a descriptor on the anchor GameObject is detected
+automatically.
+
+**Require Inside Anchor Bounds** treats an anchor as a semantic placement region and requires the
+complete oriented asset bounds to fit inside it. Use broad bounds to constrain a vehicle to a
+parking area or furniture to a rest area while retaining normal terrain projection. Bounds may be
+tall when only horizontal containment matters; the physical support still determines height.
+
+**Facing** may remain unchanged, point toward or away from the matched anchor, or match its local
++Z direction. Asset-relative facing takes precedence over the global `Face Target` orientation.
+Wall assets remain flush with their wall; their side and distance rule still applies, but their
+asset-relative facing choice is ignored.
+**Max Facing Deviation** adds a deterministic yaw variation in either direction from that resolved
+facing. Zero is exact alignment; 45 permits angles from -45 to +45 degrees without losing the
+semantic target direction.
+
+**Per Anchor Count** defines the cardinality of this dependent asset for every matching anchor.
+**Unlimited** adds no count constraint. **At Most** keeps the relation optional while limiting its
+instances. **At Least** and **Exactly** make the configured count mandatory. **Between** requires
+the configured minimum while permitting optional instances up to its separate maximum. Required dependents are
+planned immediately after their anchor, including transitive chains, and each generated part counts
+toward **Object Count**. Genix reserves the complete mandatory closure before starting a new group;
+if a required placement cannot be completed geometrically, the new group is rolled back rather than
+leaving a partial composition. Existing generated output participates in the count across runs.
+**Exactly** and **Between** also enforce their configured maximum, while **At Least** permits
+additional optional instances. The policy is independent of the asset's global **Max Placements** limit.
+
+Pool-level **Per-Anchor Groups** complement this asset-specific count. Select the anchor source and
+one concrete anchor asset or anchor tag, then select a member asset tag and cardinality. Every
+member must still define a compatible Asset-Relative Placement rule so Genix can assign it to a
+concrete anchor. Use the asset-level count when one exact asset needs a quota; use a pool group when
+several interchangeable or related assets must share one quota.
+
+For a fixed scene object, select one or more scene roots and use **Scene Setup > Add Anchor**. The
+menu can assign their represented Asset Definition during creation, and a single descriptor below
+each selected root is adopted automatically as its Support Surface. Existing anchors appear under
+the **Relation Anchors** filter, where represented assets and tags can be edited directly. The
+equivalent hierarchy command is **GameObject > Genix > Add Asset Relation Anchor**. Renderer and
+collider bounds are derived automatically; custom bounds are available for logical anchors without
+geometry. The cyan arrow visualizes local Front.
+**Front Yaw Offset** rotates this semantic frame without rotating the visible scene object. Use it
+when a model's local +Z axis does not point toward the side that should be treated as Front.
+`Match Support Forward` uses this corrected semantic frame when the sampled support belongs to the
+anchor, keeping supported assets and their dependent relationship chains in one coordinate frame.
+
+Asset-relative dependencies are resolved during the same generation run. Genix first places an
+asset that has no unresolved relation, then makes it immediately available as an anchor for later
+placements. Newly available dependent assets receive one initial priority attempt, so chains such
+as monitor, keyboard, and mouse do not require separate manual runs. Missing scene anchors and
+circular chains such as A requiring B while B requires A stop with an explicit diagnostic.
+
 ## Workflow controls
 
 - **Best Effort** keeps a valid partial plan when the requested count cannot be reached.
