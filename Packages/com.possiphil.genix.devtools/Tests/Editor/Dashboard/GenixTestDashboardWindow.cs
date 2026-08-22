@@ -44,7 +44,7 @@ namespace Genix.Tests.Dashboard
         private GenixTestResultRecord _selected;
         private TestRunnerApi _runner;
 
-        [MenuItem("Tools/Genix/Test Dashboard")]
+        [MenuItem("Tools/Genix Developer/Tests", false, 40)]
         private static void Open() => GetWindow<GenixTestDashboardWindow>("Genix Tests");
 
         private void OnEnable()
