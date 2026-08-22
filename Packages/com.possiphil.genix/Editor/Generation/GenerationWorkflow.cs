@@ -7,7 +7,6 @@ using Genix.Diagnostics;
 using Genix.Editor.Diagnostics;
 using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Genix.Editor.Common;
-using Genix.Editor.Profiling;
 using Genix.Editor.Utilities;
 using Genix.Extensions;
 using Genix.Placement;
@@ -159,7 +158,7 @@ namespace Genix.Editor.Generation
 
         private static bool GenerateInternal(GenerationRequest request)
         {
-            bool shouldProfile = GenerationProfilerService.ProfilingEnabled;
+            bool shouldProfile = GenerationInstrumentation.IsEnabled;
             Stopwatch totalStopwatch = shouldProfile ? Stopwatch.StartNew() : null;
             AssetCatalog catalog = AssetCatalogService.GetOrCreate();
 
@@ -189,11 +188,8 @@ namespace Genix.Editor.Generation
                 return false;
             }
 
-            GenerationProfilerRecorder profileRecorder = shouldProfile
-                ? GenerationProfilerService.CreateRecorderIfEnabled()
-                : null;
             IGenerationProfiler profiler = InitializeProfiler(
-                profileRecorder,
+                GenerationInstrumentation.CreateProfiler(),
                 context,
                 request.StyleName,
                 dryRun: false,
@@ -206,32 +202,32 @@ namespace Genix.Editor.Generation
                     string message =
                         $"Relative placement could not start because '{request.RelativePlacement.Source.ToDisplayName()}' has no usable anchor objects. " +
                         "Choose another Relative To source, select scene objects, generate anchor objects first, or adjust the relative scene layers.";
-                    RecordProfileStopReason(profileRecorder, message);
+                    RecordProfileStopReason(profiler, message);
                     SceneGenerationService.RemoveEmptyParent(generatedParent, parentExisted);
                     Debug.LogWarning(message);
                     return false;
                 }
 
                 DiagnosticsRecorder recorder = CreateDiagnosticsRecorder(request, context, recordAcceptedCandidates: false);
-                ManagedRuntimeSnapshot runtimeBefore = profileRecorder != null
+                ManagedRuntimeSnapshot runtimeBefore = profiler.IsEnabled
                     ? CaptureManagedRuntimeSnapshot()
                     : default;
                 Stopwatch planningStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
                 GenerationOutcome outcome = GenerationEngine.BuildPlan(context, assets, recorder, profiler);
-                ManagedRuntimeSnapshot runtimeAfter = profileRecorder != null
+                ManagedRuntimeSnapshot runtimeAfter = profiler.IsEnabled
                     ? CaptureManagedRuntimeSnapshot()
                     : default;
                 float planningMilliseconds = StopAndReadMilliseconds(planningStopwatch);
                 RecordPlanningTime(profiler, planningMilliseconds);
-                RecordManagedRuntimeStats(profileRecorder, runtimeBefore, runtimeAfter);
-                RecordProfilePlacedCount(profileRecorder, outcome.PlacedCount);
+                RecordManagedRuntimeStats(profiler, runtimeBefore, runtimeAfter);
+                RecordProfilePlacedCount(profiler, outcome.PlacedCount);
 
                 if (!outcome.ShouldApply)
                 {
                     context.Plan.Clear();
                     recorder.Diagnostics.Placements.Clear();
                     recorder.RecordStopReason(outcome.Message);
-                    RecordProfileStopReason(profileRecorder, outcome.Message);
+                    RecordProfileStopReason(profiler, outcome.Message);
                     DiagnosticsStore.SetLast(recorder.Diagnostics);
                     SceneGenerationService.RemoveEmptyParent(generatedParent, parentExisted);
 
@@ -251,7 +247,7 @@ namespace Genix.Editor.Generation
                     profiler.AddPhaseTime(GenerationProfilePhase.Apply, applyMilliseconds);
                     recorder.Diagnostics.Placements.Clear();
                     recorder.RecordStopReason(applyError);
-                    RecordProfileStopReason(profileRecorder, applyError);
+                    RecordProfileStopReason(profiler, applyError);
                     DiagnosticsStore.SetLast(recorder.Diagnostics);
                     SceneGenerationService.RemoveEmptyParent(generatedParent, parentExisted);
                     Debug.LogWarning(applyError);
@@ -263,7 +259,7 @@ namespace Genix.Editor.Generation
                 if (!outcome.IsComplete)
                 {
                     recorder.RecordStopReason(outcome.Message);
-                    RecordProfileStopReason(profileRecorder, outcome.Message);
+                    RecordProfileStopReason(profiler, outcome.Message);
                     Debug.LogWarning(outcome.Message);
                 }
 
@@ -272,13 +268,13 @@ namespace Genix.Editor.Generation
             }
             finally
             {
-                FinishProfile(profileRecorder, profiler, totalStopwatch);
+                FinishProfile(profiler, totalStopwatch);
             }
         }
 
         private static bool PreviewInternal(GenerationRequest request)
         {
-            bool shouldProfile = GenerationProfilerService.ProfilingEnabled;
+            bool shouldProfile = GenerationInstrumentation.IsEnabled;
             Stopwatch totalStopwatch = shouldProfile ? Stopwatch.StartNew() : null;
             AssetCatalog catalog = AssetCatalogService.GetOrCreate();
 
@@ -309,11 +305,8 @@ namespace Genix.Editor.Generation
                 return false;
             }
 
-            GenerationProfilerRecorder profileRecorder = shouldProfile
-                ? GenerationProfilerService.CreateRecorderIfEnabled()
-                : null;
             IGenerationProfiler profiler = InitializeProfiler(
-                profileRecorder,
+                GenerationInstrumentation.CreateProfiler(),
                 context,
                 request.StyleName,
                 dryRun: true,
@@ -329,7 +322,7 @@ namespace Genix.Editor.Generation
                 {
                     string message =
                         $"Relative placement preview could not start because '{request.RelativePlacement.Source.ToDisplayName()}' has no usable anchor objects.";
-                    RecordProfileStopReason(profileRecorder, message);
+                    RecordProfileStopReason(profiler, message);
                     SceneGenerationService.RemoveEmptyParent(generatedParent, parentExisted);
                     Debug.LogWarning(message);
                     return false;
@@ -337,23 +330,23 @@ namespace Genix.Editor.Generation
 
                 DiagnosticsRecorder recorder = CreateDiagnosticsRecorder(request, context, recordAcceptedCandidates: true);
                 recorder.Diagnostics.DryRun = true;
-                ManagedRuntimeSnapshot runtimeBefore = profileRecorder != null
+                ManagedRuntimeSnapshot runtimeBefore = profiler.IsEnabled
                     ? CaptureManagedRuntimeSnapshot()
                     : default;
                 Stopwatch planningStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
                 GenerationOutcome outcome = GenerationEngine.BuildPlan(context, assets, recorder, profiler);
-                ManagedRuntimeSnapshot runtimeAfter = profileRecorder != null
+                ManagedRuntimeSnapshot runtimeAfter = profiler.IsEnabled
                     ? CaptureManagedRuntimeSnapshot()
                     : default;
                 float planningMilliseconds = StopAndReadMilliseconds(planningStopwatch);
                 RecordPlanningTime(profiler, planningMilliseconds);
-                RecordManagedRuntimeStats(profileRecorder, runtimeBefore, runtimeAfter);
-                RecordProfilePlacedCount(profileRecorder, outcome.PlacedCount);
+                RecordManagedRuntimeStats(profiler, runtimeBefore, runtimeAfter);
+                RecordProfilePlacedCount(profiler, outcome.PlacedCount);
 
                 if (!outcome.IsComplete)
                 {
                     recorder.RecordStopReason(outcome.Message);
-                    RecordProfileStopReason(profileRecorder, outcome.Message);
+                    RecordProfileStopReason(profiler, outcome.Message);
                 }
 
                 Stopwatch previewPlanStopwatch = profiler.IsEnabled ? Stopwatch.StartNew() : null;
@@ -391,20 +384,18 @@ namespace Genix.Editor.Generation
             }
             finally
             {
-                FinishProfile(profileRecorder, profiler, totalStopwatch);
+                FinishProfile(profiler, totalStopwatch);
             }
         }
 
         private static IGenerationProfiler InitializeProfiler(
-            GenerationProfilerRecorder recorder,
+            IGenerationProfiler profiler,
             GenerationContext context,
             string styleName,
             bool dryRun,
             float assetFilterMilliseconds)
         {
-            IGenerationProfiler profiler = recorder != null
-                ? recorder
-                : NullGenerationProfiler.Instance;
+            profiler ??= NullGenerationProfiler.Instance;
 
             if (!profiler.IsEnabled)
                 return profiler;
@@ -441,14 +432,14 @@ namespace Genix.Editor.Generation
         }
 
         private static void RecordManagedRuntimeStats(
-            GenerationProfilerRecorder recorder,
+            IGenerationProfiler profiler,
             ManagedRuntimeSnapshot before,
             ManagedRuntimeSnapshot after)
         {
-            if (recorder == null)
+            if (profiler is not { IsEnabled: true })
                 return;
 
-            recorder.Profile.RecordManagedRuntimeStats(
+            profiler.Profile.RecordManagedRuntimeStats(
                 after.GarbageCollectionsGen0 - before.GarbageCollectionsGen0,
                 after.GarbageCollectionsGen1 - before.GarbageCollectionsGen1,
                 after.GarbageCollectionsGen2 - before.GarbageCollectionsGen2,
@@ -456,28 +447,27 @@ namespace Genix.Editor.Generation
                 after.ManagedMemoryBytes);
         }
 
-        private static void RecordProfilePlacedCount(GenerationProfilerRecorder recorder, int count)
+        private static void RecordProfilePlacedCount(IGenerationProfiler profiler, int count)
         {
-            if (recorder != null)
-                recorder.Profile.PlacedObjectCount = Mathf.Max(0, count);
+            if (profiler is { IsEnabled: true })
+                profiler.Profile.PlacedObjectCount = Mathf.Max(0, count);
         }
 
-        private static void RecordProfileStopReason(GenerationProfilerRecorder recorder, string stopReason)
+        private static void RecordProfileStopReason(IGenerationProfiler profiler, string stopReason)
         {
-            if (recorder != null)
-                recorder.Profile.StopReason = stopReason ?? string.Empty;
+            if (profiler is { IsEnabled: true })
+                profiler.Profile.StopReason = stopReason ?? string.Empty;
         }
 
         private static void FinishProfile(
-            GenerationProfilerRecorder recorder,
             IGenerationProfiler profiler,
             Stopwatch totalStopwatch)
         {
-            if (recorder == null)
+            if (profiler is not { IsEnabled: true })
                 return;
 
             profiler.AddPhaseTime(GenerationProfilePhase.Total, StopAndReadMilliseconds(totalStopwatch));
-            GenerationProfilerService.Store(recorder);
+            GenerationInstrumentation.Store(profiler);
         }
 
         private static float StopAndReadMilliseconds(Stopwatch stopwatch)
