@@ -20,7 +20,7 @@ namespace Genix.Editor.Profiling
         private Vector2 _savedDetailsScroll;
 
         /// <summary>Opens or focuses the corresponding Genix editor window.</summary>
-        [MenuItem("Tools/Genix/Performance Profiler", false, 30)]
+        [MenuItem("Tools/Genix Developer/Profiler", false, 10)]
         public static void Open()
         {
             GenerationProfilerWindow window = GetWindow<GenerationProfilerWindow>("Genix Profiler");
