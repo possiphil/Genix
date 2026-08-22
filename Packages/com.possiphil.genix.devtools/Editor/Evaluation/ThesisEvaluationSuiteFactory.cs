@@ -514,8 +514,8 @@ namespace Genix.Editor.Evaluation
 
         private static void EnsureFolders()
         {
-            AssetFileService.EnsureFolder(ProjectContentPaths.EvaluationSuites);
-            AssetFileService.EnsureFolder(ProjectContentPaths.EvaluationReports);
+            AssetFileService.EnsureFolder(DevToolsContentPaths.EvaluationSuites);
+            AssetFileService.EnsureFolder(DevToolsContentPaths.EvaluationReports);
         }
 
         private static void RestoreScenes(SceneSetup[] setup, string fallbackPath)

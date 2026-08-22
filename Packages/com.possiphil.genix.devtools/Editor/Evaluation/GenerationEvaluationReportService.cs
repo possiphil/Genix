@@ -9,12 +9,12 @@ namespace Genix.Editor.Evaluation
     {
         public static GenerationEvaluationReport Save(GenerationEvaluationCampaignResult campaign)
         {
-            AssetFileService.EnsureFolder(ProjectContentPaths.EvaluationReports);
+            AssetFileService.EnsureFolder(DevToolsContentPaths.EvaluationReports);
             GenerationEvaluationReport report = UnityEngine.ScriptableObject.CreateInstance<GenerationEvaluationReport>();
             report.Initialize(campaign);
             report.name = $"{campaign.suiteName} {DateTime.Now:yyyyMMdd-HHmmss}";
             string path = AssetDatabase.GenerateUniqueAssetPath(
-                $"{ProjectContentPaths.EvaluationReports}/{report.name}.asset");
+                $"{DevToolsContentPaths.EvaluationReports}/{report.name}.asset");
             AssetDatabase.CreateAsset(report, path);
             EditorUtility.SetDirty(report);
             AssetDatabase.SaveAssets();
