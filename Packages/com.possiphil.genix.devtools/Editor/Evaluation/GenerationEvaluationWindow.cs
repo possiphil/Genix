@@ -36,7 +36,7 @@ namespace Genix.Editor.Evaluation
         private EvaluationScenarioKind? _kindFilter;
         private string _validationMessage = string.Empty;
 
-        [MenuItem("Tools/Genix/Evaluation", false, 32)]
+        [MenuItem("Tools/Genix Developer/Evaluation", false, 30)]
         public static void Open()
         {
             GenerationEvaluationWindow window = GenixWindowDocking.Open<GenerationEvaluationWindow>("Genix Evaluation");
