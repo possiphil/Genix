@@ -22,7 +22,7 @@ namespace Genix.Editor.Evaluation
     internal static class OutdoorEvaluationSetupUtility
     {
         internal const string ScenePath =
-            "Packages/com.possiphil.genix/Evaluation/Scenes/RealWorld/OutdoorEnvironment.unity";
+            "Packages/com.possiphil.genix.devtools/Evaluation/Scenes/RealWorld/OutdoorEnvironment.unity";
         internal const string PoolPath = "Assets/Genix/Assets/Pools/EvalOutdoorPool.asset";
         internal const string PresetPath = "Assets/Genix/Generation Presets/OutdoorEval.asset";
 
