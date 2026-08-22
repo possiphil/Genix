@@ -93,20 +93,6 @@ namespace Genix.Editor.Evaluation
             EditorApplication.delayCall += RunRequestedSetup;
         }
 
-        [MenuItem("Tools/Genix/Evaluation/Prepare Outdoor Evaluation")]
-        private static void RunFromMenu()
-        {
-            try
-            {
-                string summary = Prepare();
-                Debug.Log(summary);
-            }
-            catch (Exception exception)
-            {
-                Debug.LogException(exception);
-            }
-        }
-
         internal static string Prepare()
         {
             EnsureFolder("Assets/Genix/Assets/Pools");

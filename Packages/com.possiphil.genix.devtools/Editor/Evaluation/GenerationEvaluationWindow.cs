@@ -248,11 +248,62 @@ namespace Genix.Editor.Evaluation
                             scenario.FindPropertyRelative("maximumCompletionRatio"),
                             new GUIContent("Maximum Completion Ratio", "Use a value below 100% only when the scenario intentionally verifies graceful best-effort behavior under insufficient capacity."));
                         EditorGUILayout.PropertyField(scenario.FindPropertyRelative("saveLayouts"), new GUIContent("Save Every Layout", "Persists each seed result for later visual review. Disabled for performance smoke scenes."));
+                        DrawOutdoorSetupAction(scenario);
                     }
                 }
 
                 EditorGUILayout.EndScrollView();
             }
+        }
+
+        private void DrawOutdoorSetupAction(SerializedProperty scenario)
+        {
+            SerializedProperty sceneProperty = scenario.FindPropertyRelative("scene");
+            string scenePath = AssetDatabase.GetAssetPath(sceneProperty.objectReferenceValue);
+            if (!string.Equals(
+                    scenePath,
+                    OutdoorEvaluationSetupUtility.ScenePath,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            EditorGUILayout.Space(5f);
+            if (!GUILayout.Button(new GUIContent(
+                    "Prepare / Reset Outdoor Setup",
+                    "Rebuilds the canonical Outdoor semantics, asset rules, pool, preset, and evaluation-suite entry. This is a maintenance action and is not required before normal runs."),
+                    GUILayout.Height(24f)))
+            {
+                return;
+            }
+
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Prepare Outdoor Evaluation",
+                "This rewrites the canonical Outdoor scene semantics, related asset definitions, " +
+                "asset pool, generation preset, and thesis-suite configuration. Continue?",
+                "Prepare / Reset",
+                "Cancel");
+            if (!confirmed || !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+
+            try
+            {
+                int selectedScenario = _selectedScenario;
+                string summary = OutdoorEvaluationSetupUtility.Prepare();
+                GenerationEvaluationSuite suite = AssetDatabase.LoadAssetAtPath<GenerationEvaluationSuite>(
+                    ThesisEvaluationSuiteFactory.SuitePath);
+                SetSuite(suite);
+                _selectedScenario = Mathf.Clamp(selectedScenario, 0, Mathf.Max(0, suite.Scenarios.Count - 1));
+                _validationMessage = string.Empty;
+                Debug.Log(summary);
+            }
+            catch (Exception exception)
+            {
+                _validationMessage = exception.Message;
+                Debug.LogException(exception);
+            }
+
+            GUIUtility.ExitGUI();
         }
 
         private void DrawReport()
