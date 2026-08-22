@@ -3,7 +3,8 @@
     "rootNamespace": "Genix.Tests",
     "references": [
         "Genix.Runtime",
-        "Genix.Editor"
+        "Genix.Editor",
+        "Genix.DevTools.Editor"
     ],
     "includePlatforms": [
         "Editor"
