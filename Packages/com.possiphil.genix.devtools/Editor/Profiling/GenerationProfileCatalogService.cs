@@ -11,7 +11,7 @@ namespace Genix.Editor.Profiling
     /// <summary>Maintains the project-level catalog of persisted generation profile reports.</summary>
     internal static class GenerationProfileCatalogService
     {
-        private const string CatalogPath = ProjectContentPaths.Profiles + "/GenerationProfileCatalog.asset";
+        private const string CatalogPath = DevToolsContentPaths.Profiles + "/GenerationProfileCatalog.asset";
 
         public static GenerationProfileCatalog GetOrCreate()
         {
@@ -20,7 +20,7 @@ namespace Genix.Editor.Profiling
             if (catalog)
                 return catalog;
 
-            AssetFileService.EnsureFolder(ProjectContentPaths.Profiles);
+            AssetFileService.EnsureFolder(DevToolsContentPaths.Profiles);
             catalog = ScriptableObject.CreateInstance<GenerationProfileCatalog>();
             AssetDatabase.CreateAsset(catalog, CatalogPath);
             AssetDatabase.SaveAssets();
@@ -30,7 +30,7 @@ namespace Genix.Editor.Profiling
         public static void Refresh()
         {
             GenerationProfileCatalog catalog = GetOrCreate();
-            List<GenerationProfileReport> reports = AssetFileService.FindAssets<GenerationProfileReport>(ProjectContentPaths.Profiles)
+            List<GenerationProfileReport> reports = AssetFileService.FindAssets<GenerationProfileReport>(DevToolsContentPaths.Profiles)
                 .OrderByDescending(report => report.CreatedAt)
                 .ToList();
 
@@ -69,7 +69,7 @@ namespace Genix.Editor.Profiling
         public static void Clear()
         {
             GenerationProfileCatalog catalog = GetOrCreate();
-            string[] guids = AssetDatabase.FindAssets($"t:{nameof(GenerationProfileReport)}", new[] { ProjectContentPaths.Profiles });
+            string[] guids = AssetDatabase.FindAssets($"t:{nameof(GenerationProfileReport)}", new[] { DevToolsContentPaths.Profiles });
 
             foreach (string guid in guids)
             {

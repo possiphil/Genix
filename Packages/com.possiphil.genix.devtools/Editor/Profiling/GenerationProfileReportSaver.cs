@@ -15,7 +15,7 @@ namespace Genix.Editor.Profiling
             if (profile == null)
                 return null;
 
-            AssetFileService.EnsureFolder(ProjectContentPaths.Profiles);
+            AssetFileService.EnsureFolder(DevToolsContentPaths.Profiles);
 
             DateTime createdAt = DateTime.Now;
             GenerationProfileReport report = ScriptableObject.CreateInstance<GenerationProfileReport>();
@@ -43,7 +43,7 @@ namespace Genix.Editor.Profiling
             string target = string.IsNullOrWhiteSpace(profile.TargetName)
                 ? "Unknown"
                 : SanitizeFileName(profile.TargetName);
-            string path = $"{ProjectContentPaths.Profiles}/GenixProfile_{timestamp}_{target}.asset";
+            string path = $"{DevToolsContentPaths.Profiles}/GenixProfile_{timestamp}_{target}.asset";
 
             return AssetDatabase.GenerateUniqueAssetPath(path);
         }
