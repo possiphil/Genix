@@ -1,11 +1,21 @@
 using System;
+using Genix.Editor.Generation;
 using Genix.Profiling;
+using UnityEditor;
 
 namespace Genix.Editor.Profiling
 {
     /// <summary>Owns profiling enablement, recorder creation, and last-run profile handoff.</summary>
+    [InitializeOnLoad]
     internal static class GenerationProfilerService
     {
+        private static readonly InstrumentationProvider Provider = new();
+
+        static GenerationProfilerService()
+        {
+            GenerationInstrumentation.RegisterProvider(Provider);
+        }
+
         public static event Action Changed;
 
         public static bool ProfilingEnabled { get; private set; }
@@ -41,6 +51,19 @@ namespace Genix.Editor.Profiling
         {
             LastProfile = null;
             Changed?.Invoke();
+        }
+
+        private sealed class InstrumentationProvider : IGenerationInstrumentationProvider
+        {
+            public bool IsEnabled => ProfilingEnabled;
+
+            public IGenerationProfiler CreateProfiler() => CreateRecorderIfEnabled();
+
+            public void Store(IGenerationProfiler profiler)
+            {
+                if (profiler is GenerationProfilerRecorder recorder)
+                    GenerationProfilerService.Store(recorder);
+            }
         }
     }
 }
