@@ -26,7 +26,7 @@ namespace Genix.Editor.Benchmarking
         private string _validationMessage = string.Empty;
         private MessageType _validationMessageType = MessageType.None;
 
-        [MenuItem("Tools/Genix/Performance Benchmarks", false, 31)]
+        [MenuItem("Tools/Genix Developer/Benchmarks", false, 20)]
         public static void Open()
         {
             GenerationBenchmarkWindow window = GetWindow<GenerationBenchmarkWindow>("Genix Benchmarks");
