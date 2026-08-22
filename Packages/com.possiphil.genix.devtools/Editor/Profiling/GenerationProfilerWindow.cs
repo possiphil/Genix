@@ -54,6 +54,19 @@ namespace Genix.Editor.Profiling
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
+                EditorGUI.BeginChangeCheck();
+                bool captureRuns = GUILayout.Toggle(
+                    GenerationProfilerService.ProfilingEnabled,
+                    new GUIContent(
+                        "Capture Runs",
+                        "Instrument subsequent Generate, Re-Generate, and Preview Run operations until disabled. This adds measurement overhead."),
+                    EditorStyles.toolbarButton,
+                    GUILayout.Width(92f));
+                if (EditorGUI.EndChangeCheck())
+                    GenerationProfilerService.SetProfilingEnabled(captureRuns);
+
+                GUILayout.Space(6f);
+
                 using (new EditorGUI.DisabledScope(GenerationProfilerService.LastProfile == null))
                 {
                     if (GUILayout.Button("Save Profile", EditorStyles.toolbarButton, GUILayout.Width(90f)))
