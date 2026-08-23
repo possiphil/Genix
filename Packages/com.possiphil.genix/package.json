@@ -6,12 +6,5 @@
   "unity": "6000.0",
   "author": {
     "name": "possiphil"
-  },
-  "samples": [
-    {
-      "displayName": "Starter Content",
-      "description": "Starter generation presets for Genix.",
-      "path": "Samples~/Starter Content"
-    }
-  ]
+  }
 }
