@@ -14,7 +14,7 @@ namespace Genix.Editor.Windows
     {
         private static readonly GUIContent GenerationPresetLabel = new(
             "Generation Preset",
-            "Reusable generation configuration. Target Area, Profile Run, and Detailed Diagnostics remain scene- or run-specific and are not stored.");
+            "Reusable generation configuration. Target Area and Detailed Diagnostics remain scene- or run-specific and are not stored.");
 
         private GenerationPreset _selectedGenerationPreset;
         private GenerationPreset _defaultGenerationPreset;
