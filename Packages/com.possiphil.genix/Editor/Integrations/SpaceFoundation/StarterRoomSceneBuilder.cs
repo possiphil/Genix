@@ -128,6 +128,29 @@ namespace Genix.SpaceFoundation.Editor
             }
         }
 
+        /// <summary>Opens the starter scene and schedules the regular SFS graph computation.</summary>
+        public static bool TryOpenAndCompute(out string error)
+        {
+            if (!AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) && !TryCreate(out error))
+                return false;
+
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (!string.Equals(activeScene.path, ScenePath, StringComparison.Ordinal))
+            {
+                if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                {
+                    error = "Opening the Starter Room was cancelled.";
+                    return false;
+                }
+
+                EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            }
+
+            EditorApplication.delayCall += SfsAuthoringSceneBuilder.RunCompute;
+            error = string.Empty;
+            return true;
+        }
+
         private static void BuildRoomGeometry(
             Transform layout,
             Bounds bounds,
