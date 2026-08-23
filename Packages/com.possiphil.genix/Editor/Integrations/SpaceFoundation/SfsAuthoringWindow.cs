@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Genix.Editor.UI;
 using SpaceFoundationSystem;
 using UnityEditor;
 using UnityEngine;
@@ -36,7 +37,6 @@ namespace Genix.SpaceFoundation.Editor
         [SerializeField] private List<Vector2Int> _customFootprint = new();
         [SerializeField] private bool _automaticAnchorRange = true;
         [SerializeField] private float _anchorRangeOverride = 40f;
-        [SerializeField] private bool _showAdvanced;
         [SerializeField] private bool _showValidation;
         [SerializeField] private bool _showPreview = true;
 
@@ -78,6 +78,11 @@ namespace Genix.SpaceFoundation.Editor
 
         private void OnGUI()
         {
+            DesignerUiPreferences.DrawWindowToolbar(
+                "SFS Authoring",
+                !_automaticAnchorRange || !_showPreview,
+                "This authoring configuration contains a custom anchor range or preview setting. Switch to Advanced to inspect it.");
+
             EditorGUI.BeginChangeCheck();
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
 
@@ -220,10 +225,9 @@ namespace Genix.SpaceFoundation.Editor
                         break;
                 }
 
-                EditorGUILayout.Space(4f);
-                _showAdvanced = EditorGUILayout.Foldout(_showAdvanced, "Advanced", true);
-                if (_showAdvanced)
+                if (DesignerUiPreferences.IsAdvanced)
                 {
+                    EditorGUILayout.Space(4f);
                     _automaticAnchorRange = EditorGUILayout.Toggle(
                         new GUIContent("Automatic Anchor Range", "Covers the generated location plus a two-voxel safety margin."),
                         _automaticAnchorRange);
