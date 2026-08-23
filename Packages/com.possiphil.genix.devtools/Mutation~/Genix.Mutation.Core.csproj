@@ -7,7 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="../Runtime/Core/GenerationRandom.cs" Link="Core/GenerationRandom.cs" />
-    <Compile Include="../Runtime/Extensions/EnumDisplayNameExtensions.cs" Link="Extensions/EnumDisplayNameExtensions.cs" />
+    <Compile Include="../../com.possiphil.genix/Runtime/Core/GenerationRandom.cs" Link="Core/GenerationRandom.cs" />
+    <Compile Include="../../com.possiphil.genix/Runtime/Extensions/EnumDisplayNameExtensions.cs" Link="Extensions/EnumDisplayNameExtensions.cs" />
   </ItemGroup>
 </Project>
