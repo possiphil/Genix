@@ -1,5 +1,6 @@
 using System;
 using Genix.Editor.State;
+using Genix.Editor.UI;
 using Genix.Editor.Utilities;
 using Genix.Extensions;
 using Genix.Sampling;
@@ -24,6 +25,7 @@ namespace Genix.Editor.Drawers
         public bool Draw(StyleEditState state, Action<string, string, string> onInvalid)
         {
             bool changed = false;
+            bool advanced = DesignerUiPreferences.IsAdvanced;
 
             changed |= DrawBaseSettings(state);
             changed |= DrawPlacementSettings(state, onInvalid);
@@ -39,17 +41,20 @@ namespace Genix.Editor.Drawers
                     break;
 
                 case SamplingAlgorithm.Random:
-                    changed |= DrawCandidateSettings(state, onInvalid);
+                    if (advanced)
+                        changed |= DrawCandidateSettings(state, onInvalid);
                     break;
 
                 case SamplingAlgorithm.Cluster:
-                    changed |= DrawCandidateSettings(state, onInvalid);
-                    changed |= DrawClusterSettings(state, onInvalid);
+                    if (advanced)
+                        changed |= DrawCandidateSettings(state, onInvalid);
+                    changed |= DrawClusterSettings(state, onInvalid, advanced);
                     break;
 
                 case SamplingAlgorithm.BridsonPoissonDisk:
-                    changed |= DrawCandidateSettings(state, onInvalid);
-                    changed |= DrawPoissonSettings(state, onInvalid);
+                    if (advanced)
+                        changed |= DrawCandidateSettings(state, onInvalid);
+                    changed |= DrawPoissonSettings(state, onInvalid, advanced);
                     break;
 
                 default:
@@ -144,7 +149,10 @@ namespace Genix.Editor.Drawers
             );
         }
 
-        private bool DrawClusterSettings(StyleEditState state, Action<string, string, string> onInvalid)
+        private bool DrawClusterSettings(
+            StyleEditState state,
+            Action<string, string, string> onInvalid,
+            bool advanced)
         {
             return DrawSettingsGroup(ref _showClusterSettings, EditorGui.ChangedLabel("Cluster Settings", state.HasClusterSettingsChanged()),
                 () => {
@@ -158,25 +166,31 @@ namespace Genix.Editor.Drawers
                         state.EditingSettings.cluster.radius, state.SavedSettings.cluster.radius, "Cluster Radius",
                         value => value > 0f, GreaterThanZero, onInvalid);
 
-                    state.EditingSettings.cluster.useMinCenterDistance = EditorGUILayout.Toggle(Explain(EditorGui.ChangedLabel("Center Spacing", state.HasClusterUseMinCenterDistanceChanged()),
-                            "Require separation between cluster centers to avoid merged clusters."),
-                        state.EditingSettings.cluster.useMinCenterDistance);
-
-                    if (state.EditingSettings.cluster is { useMinCenterDistance: true, minCenterDistance: <= 0f })
-                        state.EditingSettings.cluster.minCenterDistance = 5f;
-
-                    if (state.EditingSettings.cluster.useMinCenterDistance)
+                    if (advanced)
                     {
-                        state.EditingSettings.cluster.minCenterDistance = ValidatedField.DrawFloatField(Explain(EditorGui.ChangedLabel("Min Distance", state.HasClusterMinCenterDistanceChanged()),
-                                "Minimum horizontal distance between cluster centers."),
-                            state.EditingSettings.cluster.minCenterDistance, state.SavedSettings.cluster.minCenterDistance, "Cluster Center Min Distance",
-                            value => value > 0f, GreaterThanZero, onInvalid);
+                        state.EditingSettings.cluster.useMinCenterDistance = EditorGUILayout.Toggle(Explain(EditorGui.ChangedLabel("Center Spacing", state.HasClusterUseMinCenterDistanceChanged()),
+                                "Require separation between cluster centers to avoid merged clusters."),
+                            state.EditingSettings.cluster.useMinCenterDistance);
+
+                        if (state.EditingSettings.cluster is { useMinCenterDistance: true, minCenterDistance: <= 0f })
+                            state.EditingSettings.cluster.minCenterDistance = 5f;
+
+                        if (state.EditingSettings.cluster.useMinCenterDistance)
+                        {
+                            state.EditingSettings.cluster.minCenterDistance = ValidatedField.DrawFloatField(Explain(EditorGui.ChangedLabel("Min Distance", state.HasClusterMinCenterDistanceChanged()),
+                                    "Minimum horizontal distance between cluster centers."),
+                                state.EditingSettings.cluster.minCenterDistance, state.SavedSettings.cluster.minCenterDistance, "Cluster Center Min Distance",
+                                value => value > 0f, GreaterThanZero, onInvalid);
+                        }
                     }
                 }
             );
         }
 
-        private bool DrawPoissonSettings(StyleEditState state, Action<string, string, string> onInvalid)
+        private bool DrawPoissonSettings(
+            StyleEditState state,
+            Action<string, string, string> onInvalid,
+            bool advanced)
         {
             return DrawSettingsGroup(ref _showPoissonSettings, EditorGui.ChangedLabel("Poisson Settings", state.HasPoissonSettingsChanged()),
                 () => {
@@ -185,10 +199,13 @@ namespace Genix.Editor.Drawers
                         state.EditingSettings.poisson.minDistance, state.SavedSettings.poisson.minDistance, "Min Distance",
                         value => value > 0f, GreaterThanZero, onInvalid);
 
-                    state.EditingSettings.poisson.attempts = ValidatedField.DrawIntField(Explain(EditorGui.ChangedLabel("Attempts", state.HasPoissonAttemptsChanged()),
-                            "Attempts around each active sample before it is retired. Higher values fill difficult regions more thoroughly."),
-                        state.EditingSettings.poisson.attempts, state.SavedSettings.poisson.attempts, "Attempts",
-                        value => value > 0, GreaterThanZero, onInvalid);
+                    if (advanced)
+                    {
+                        state.EditingSettings.poisson.attempts = ValidatedField.DrawIntField(Explain(EditorGui.ChangedLabel("Attempts", state.HasPoissonAttemptsChanged()),
+                                "Attempts around each active sample before it is retired. Higher values fill difficult regions more thoroughly."),
+                            state.EditingSettings.poisson.attempts, state.SavedSettings.poisson.attempts, "Attempts",
+                            value => value > 0, GreaterThanZero, onInvalid);
+                    }
                 }
             );
         }
