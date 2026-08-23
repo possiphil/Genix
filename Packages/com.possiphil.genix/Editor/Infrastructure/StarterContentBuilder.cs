@@ -302,6 +302,29 @@ namespace Genix.Editor.Infrastructure
             return EnsurePool("Starter Room", generated, result);
         }
 
+        private static GenerationPreset BuildGenerationPreset(
+            AssetPool pool,
+            StylePreset style,
+            StarterContentBuildResult result)
+        {
+            GenerationPreset preset = AssetDatabase.LoadAssetAtPath<GenerationPreset>(StarterPresetPath);
+            if (!preset)
+            {
+                preset = ScriptableObject.CreateInstance<GenerationPreset>();
+                preset.name = "Starter Room";
+                AssetDatabase.CreateAsset(preset, StarterPresetPath);
+                result.CreatedCount++;
+            }
+            else
+            {
+                result.ReusedCount++;
+            }
+
+            preset.Apply(CreateGenerationSettings(pool, style));
+            EditorUtility.SetDirty(preset);
+            return preset;
+        }
+
         private static TagCategory EnsureCategory(
             string name,
             TagCategoryUsage usage,
