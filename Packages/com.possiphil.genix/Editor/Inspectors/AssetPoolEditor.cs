@@ -4,6 +4,7 @@ using System.Linq;
 using Genix.Editor.Utilities;
 using Genix.Assets;
 using Genix.Editor.Genix.Editor.Assets;
+using Genix.Editor.UI;
 using Genix.Extensions;
 using Genix.Semantics;
 using UnityEditor;
@@ -74,6 +75,18 @@ namespace Genix.Editor.Inspectors
 
             DrawModeField();
 
+            if (!DesignerUiPreferences.IsAdvanced &&
+                (_tagPlacementLimits.arraySize > 0 || _anchorGroupLimits.arraySize > 0))
+            {
+                using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+                {
+                    GUILayout.FlexibleSpace();
+                    DesignerUiPreferences.DrawAdvancedActiveIndicator(
+                        true,
+                        "This pool contains advanced shared-count or per-anchor rules. They remain active in Basic mode.");
+                }
+            }
+
             EditorGUILayout.Space(6f);
 
             if (IsStaticPool())
@@ -81,10 +94,13 @@ namespace Genix.Editor.Inspectors
             else
                 DrawDynamicPool();
 
-            EditorGUILayout.Space(6f);
-            DrawTagPlacementCounts();
-            EditorGUILayout.Space(6f);
-            DrawAnchorGroupLimits();
+            if (DesignerUiPreferences.IsAdvanced)
+            {
+                EditorGUILayout.Space(6f);
+                DrawTagPlacementCounts();
+                EditorGUILayout.Space(6f);
+                DrawAnchorGroupLimits();
+            }
 
             serializedObject.ApplyModifiedProperties();
         }
