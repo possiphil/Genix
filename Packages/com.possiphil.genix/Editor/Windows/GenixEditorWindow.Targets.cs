@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Core;
 using Genix.Editor.Genix.Editor.Assets;
+using Genix.Editor.UI;
 using Genix.Semantics;
 using UnityEditor;
 using UnityEngine;
@@ -20,15 +21,19 @@ namespace Genix.Editor.Windows
 
             if (GetSelectedTargetCount(_placementTargets) > 1)
             {
-                DrawTargetDistributionSection();
+                if (DesignerUiPreferences.IsAdvanced)
+                    DrawTargetDistributionSection();
             }
             else
             {
                 _targetDistributionMode = TargetDistributionMode.Random;
             }
 
-            DrawSupportDistributionSection();
-            DrawRelativePlacementSection();
+            if (DesignerUiPreferences.IsAdvanced)
+            {
+                DrawSupportDistributionSection();
+                DrawRelativePlacementSection();
+            }
         }
 
         private PlacementTarget GetEffectivePlacementTargets()

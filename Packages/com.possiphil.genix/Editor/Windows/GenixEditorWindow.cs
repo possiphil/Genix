@@ -8,6 +8,7 @@ using Genix.Editor.Layouts;
 using Genix.Editor.Profiling;
 using Genix.Editor.Infrastructure;
 using Genix.Editor.TargetAreas;
+using Genix.Editor.UI;
 using Genix.Editor.Utilities;
 using Genix.Editor.Validation;
 using Genix.Areas;
@@ -260,20 +261,23 @@ namespace Genix.Editor.Windows
             _targetAreaSelector.Draw(new GUIContent(
                 "Target Area",
                 "Spatial area in which Genix may search for valid placement positions. The available entries come from the selected area-provider integration."));
-            DrawAreaCacheControls();
 
-            DrawSurfaceDiscoveryModeField();
-
-            if (ShouldShowAreaDecomposition())
-                DrawAreaDecompositionModeField();
-
-            if (_surfaceDiscoveryMode != SurfaceDiscoveryMode.SfsBoundaries)
+            if (DesignerUiPreferences.IsAdvanced)
             {
-                DrawSurfaceLayerField(new GUIContent("Floor Layers", "Layers that may provide upward-facing placement surfaces."), ref _floorSurfaceLayers, FloorSurfaceMaskKey);
-                DrawSurfaceLayerField(new GUIContent("Wall Layers", "Layers that may provide near-vertical placement surfaces."), ref _wallSurfaceLayers, WallSurfaceMaskKey);
-                DrawSurfaceLayerField(new GUIContent("Ceiling Layers", "Layers that may provide downward-facing placement surfaces."), ref _ceilingSurfaceLayers, CeilingSurfaceMaskKey);
+                DrawAreaCacheControls();
+                DrawSurfaceDiscoveryModeField();
 
-                DrawSurfaceClassificationSettings();
+                if (ShouldShowAreaDecomposition())
+                    DrawAreaDecompositionModeField();
+
+                if (_surfaceDiscoveryMode != SurfaceDiscoveryMode.SfsBoundaries)
+                {
+                    DrawSurfaceLayerField(new GUIContent("Floor Layers", "Layers that may provide upward-facing placement surfaces."), ref _floorSurfaceLayers, FloorSurfaceMaskKey);
+                    DrawSurfaceLayerField(new GUIContent("Wall Layers", "Layers that may provide near-vertical placement surfaces."), ref _wallSurfaceLayers, WallSurfaceMaskKey);
+                    DrawSurfaceLayerField(new GUIContent("Ceiling Layers", "Layers that may provide downward-facing placement surfaces."), ref _ceilingSurfaceLayers, CeilingSurfaceMaskKey);
+
+                    DrawSurfaceClassificationSettings();
+                }
             }
 
             _assetPool = AssetDropdown.DrawAssetPoolDropdownWithEditButton(
@@ -286,7 +290,28 @@ namespace Genix.Editor.Windows
             _objectCount = Mathf.Max(1, EditorGUILayout.IntField(
                 new GUIContent("Object Count", "Number of objects to place. Best Effort may return fewer when no valid placements remain."),
                 _objectCount));
-            DrawGenerationWorkflowSettings();
+            if (DesignerUiPreferences.IsAdvanced)
+                DrawGenerationWorkflowSettings();
+        }
+
+        private bool HasAdvancedGeneratorSettings()
+        {
+            LayerMask defaultMask = ResolveDefaultSurfaceMask();
+            bool customSurfaceLayers = _floorSurfaceLayers.value != defaultMask.value ||
+                                       _wallSurfaceLayers.value != defaultMask.value ||
+                                       _ceilingSurfaceLayers.value != defaultMask.value;
+
+            return _surfaceDiscoveryMode != DefaultSurfaceDiscoveryMode ||
+                   _areaDecompositionMode != AreaDecompositionMode.Fast ||
+                   customSurfaceLayers ||
+                   !Mathf.Approximately(_floorSurfaceAngleDegrees, DefaultSurfaceAngleDegrees) ||
+                   !Mathf.Approximately(_ceilingSurfaceAngleDegrees, DefaultSurfaceAngleDegrees) ||
+                   _targetDistributionMode != TargetDistributionMode.Random ||
+                   _supportDistributionEnabled ||
+                   _relativeSource != RelativePlacementSource.None ||
+                   _useGenerationSeed ||
+                   !_bestEffort ||
+                   _detailedDiagnostics;
         }
 
         private void DrawAreaCacheControls()
