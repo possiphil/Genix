@@ -5,6 +5,7 @@ using Genix.Assets;
 using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Genix.Editor.Common;
 using Genix.Editor.SceneConfiguration;
+using Genix.Editor.UI;
 using Genix.Editor.Windows;
 using Genix.Semantics;
 using UnityEditor;
@@ -61,8 +62,24 @@ namespace Genix.Editor.Inspectors
                 }
             }
 
+            if (!DesignerUiPreferences.IsAdvanced &&
+                (_allowedAssetTags.arraySize > 0 ||
+                 _forbiddenAssetTags.arraySize > 0 ||
+                 _assetCapacityRules.arraySize > 0))
+            {
+                using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+                {
+                    GUILayout.FlexibleSpace();
+                    DesignerUiPreferences.DrawAdvancedActiveIndicator(
+                        true,
+                        "This surface contains advanced asset filters or asset-specific capacity limits. They remain active in Basic mode.");
+                }
+            }
+
             DrawSurfaceTags();
-            DrawAcceptedAssets();
+
+            if (DesignerUiPreferences.IsAdvanced)
+                DrawAcceptedAssets();
 
             EditorGUILayout.Space(6f);
             EditorGUILayout.LabelField("Capacity", EditorStyles.boldLabel);
@@ -92,7 +109,8 @@ namespace Genix.Editor.Inspectors
                 }
             }
 
-            DrawAssetCapacityRules();
+            if (DesignerUiPreferences.IsAdvanced)
+                DrawAssetCapacityRules();
 
             serializedObject.ApplyModifiedProperties();
         }
