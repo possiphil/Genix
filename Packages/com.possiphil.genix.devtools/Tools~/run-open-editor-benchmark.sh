@@ -3,7 +3,7 @@
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-UNITY_PROJECT="${GENIX_UNITY_PROJECT:-$SCRIPT_DIR/../../space-foundation-system}"
+UNITY_PROJECT="${GENIX_UNITY_PROJECT:-$SCRIPT_DIR/../../../../space-foundation-system}"
 SUITE_PATH="${1:-Assets/Genix/Benchmarks/ThesisPerformanceSuite.asset}"
 SCENARIO_INDEX="${2:--1}"
 PREPARE_ENVIRONMENT="${3:-true}"

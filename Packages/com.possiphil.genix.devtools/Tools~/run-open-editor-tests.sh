@@ -3,7 +3,7 @@
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-UNITY_PROJECT="${GENIX_UNITY_PROJECT:-$SCRIPT_DIR/../../space-foundation-system}"
+UNITY_PROJECT="${GENIX_UNITY_PROJECT:-$SCRIPT_DIR/../../../../space-foundation-system}"
 PRESET="${1:-Quick}"
 TIMEOUT_SECONDS="${GENIX_TEST_TIMEOUT:-900}"
 
