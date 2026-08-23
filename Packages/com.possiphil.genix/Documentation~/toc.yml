@@ -18,13 +18,9 @@
     href: reference/public-api.md
   - name: Generated API reference
     href: api/toc.yml
-  - name: Diagnostics and profiling
-    href: reference/diagnostics-and-profiling.md
+  - name: Diagnostics
+    href: reference/diagnostics.md
 - name: Troubleshooting
   href: troubleshooting.md
-- name: Testing and verification
-  href: testing.md
-- name: Performance benchmarks
-  href: benchmarking.md
 - name: Documentation development
   href: documentation-development.md
