@@ -5,6 +5,7 @@ using Genix.Editor.Utilities;
 using Genix.Assets;
 using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Genix.Editor.Common;
+using Genix.Editor.UI;
 using Genix.Semantics;
 using UnityEditor;
 using UnityEngine;
@@ -126,19 +127,33 @@ namespace Genix.Editor.Inspectors
             DrawAssetNameField();
             DrawPrefabSection();
 
+            if (!DesignerUiPreferences.IsAdvanced && HasAdvancedSettings())
+            {
+                using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+                {
+                    GUILayout.FlexibleSpace();
+                    DesignerUiPreferences.DrawAdvancedActiveIndicator(
+                        true,
+                        "This asset contains advanced placement constraints or fit settings. They remain active in Basic mode.");
+                }
+            }
+
             EditorGUILayout.Space(4f);
 
             DrawPlacementSection();
 
             EditorGUILayout.Space(4f);
 
-            DrawSupportSurfaceSection();
+            if (DesignerUiPreferences.IsAdvanced)
+            {
+                DrawSupportSurfaceSection();
 
-            EditorGUILayout.Space(4f);
+                EditorGUILayout.Space(4f);
 
-            DrawBoundsSection();
+                DrawBoundsSection();
 
-            EditorGUILayout.Space(6f);
+                EditorGUILayout.Space(6f);
+            }
 
             DrawSemanticTagsSection();
 
@@ -197,9 +212,12 @@ namespace Genix.Editor.Inspectors
                 }
             }
 
-            DrawAssetSpacingRules();
-            DrawAssetRelativePlacement();
-            DrawPathPlacement();
+            if (DesignerUiPreferences.IsAdvanced)
+            {
+                DrawAssetSpacingRules();
+                DrawAssetRelativePlacement();
+                DrawPathPlacement();
+            }
 
             if (IsWallPlacementType())
             {
@@ -208,7 +226,8 @@ namespace Genix.Editor.Inspectors
                 EditorGUILayout.PropertyField(_randomRollRotation, new GUIContent(
                     "Random Roll",
                     "Try deterministic rotations around the wall normal while keeping the asset flush with the wall."));
-                DrawSurfaceFitSection();
+                if (DesignerUiPreferences.IsAdvanced)
+                    DrawSurfaceFitSection();
             }
             else if (IsInsideSpacePlacementType())
             {
@@ -219,12 +238,13 @@ namespace Genix.Editor.Inspectors
             else
             {
                 EditorGUILayout.PropertyField(_randomYawRotation, RotationLabel("Yaw", "surface normal"));
-                DrawSurfaceFitSection();
+                if (DesignerUiPreferences.IsAdvanced)
+                    DrawSurfaceFitSection();
             }
 
             EditorGUILayout.PropertyField(_orientationMode, OrientationModeLabel);
 
-            if (IsFloorOrCeilingPlacementType())
+            if (DesignerUiPreferences.IsAdvanced && IsFloorOrCeilingPlacementType())
                 DrawWallProximitySection();
 
             if (UsesSupportForward() && (IsWallPlacementType() || IsInsideSpacePlacementType()))
@@ -235,6 +255,31 @@ namespace Genix.Editor.Inspectors
                         : "Inside Space has no supporting surface. Match Support Forward therefore cannot resolve a direction.",
                     MessageType.Warning);
             }
+        }
+
+        private bool HasAdvancedSettings()
+        {
+            bool relativePlacementEnabled =
+                _assetRelativePlacement.FindPropertyRelative("enabled").boolValue;
+            bool pathPlacementEnabled = _pathPlacement.FindPropertyRelative("enabled").boolValue;
+            bool customSupportRules =
+                _requiredSupportTags.arraySize > 0 ||
+                _forbiddenSupportTags.arraySize > 0 ||
+                _requiredSupportNoneCategories.arraySize > 0 ||
+                _forbiddenSupportAnyCategories.arraySize > 0;
+            bool customSurfaceFit =
+                (SurfaceFitMode)_surfaceFitMode.enumValueIndex != SurfaceFitMode.Strict ||
+                _surfaceSinkOffset.floatValue > 0.0001f;
+            bool customWallRelationship =
+                (WallProximityMode)_wallProximityMode.enumValueIndex != WallProximityMode.AnyDistance;
+
+            return _spacingRules.arraySize > 0 ||
+                   relativePlacementEnabled ||
+                   pathPlacementEnabled ||
+                   customSupportRules ||
+                   _reserveClearance.boolValue ||
+                   customSurfaceFit ||
+                   customWallRelationship;
         }
 
         private void DrawSupportSurfaceSection()
