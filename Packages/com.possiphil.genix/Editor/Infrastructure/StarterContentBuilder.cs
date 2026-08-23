@@ -175,6 +175,51 @@ namespace Genix.Editor.Infrastructure
             };
         }
 
+        private static void ConfigureRelations(
+            AssetDefinition desk,
+            AssetDefinition monitor,
+            AssetDefinition keyboard,
+            AssetDefinition mouse,
+            AssetDefinition coffeeMug,
+            AssetDefinition chair)
+        {
+            monitor.AssetRelativePlacement.ConfigureAsset(
+                desk, AssetRelativeAnchorSource.SceneAnchors, AssetRelativeSide.Back,
+                0f, 0.8f, AssetRelativeFacing.MatchForward, true);
+            monitor.AssetRelativePlacement.SetAlignment(AssetRelativeAlignment.Center);
+            monitor.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+
+            keyboard.AssetRelativePlacement.ConfigureAsset(
+                monitor, AssetRelativeAnchorSource.Any, AssetRelativeSide.Front,
+                0f, 0.55f, AssetRelativeFacing.MatchForward, true);
+            keyboard.AssetRelativePlacement.SetAlignment(AssetRelativeAlignment.Center);
+            keyboard.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+
+            mouse.AssetRelativePlacement.ConfigureAsset(
+                keyboard, AssetRelativeAnchorSource.Any, AssetRelativeSide.Right,
+                0.02f, 0.28f, AssetRelativeFacing.MatchForward, true);
+            mouse.AssetRelativePlacement.SetAlignment(AssetRelativeAlignment.Center);
+            mouse.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+
+            coffeeMug.AssetRelativePlacement.ConfigureAsset(
+                desk, AssetRelativeAnchorSource.SceneAnchors, AssetRelativeSide.Front,
+                0f, 0.9f, AssetRelativeFacing.Any, true);
+            coffeeMug.AssetRelativePlacement.SetSides(new[]
+            {
+                AssetRelativeSide.Front,
+                AssetRelativeSide.Left,
+                AssetRelativeSide.Right
+            });
+            coffeeMug.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.AtMost, 1);
+
+            chair.AssetRelativePlacement.ConfigureAsset(
+                desk, AssetRelativeAnchorSource.SceneAnchors, AssetRelativeSide.Front,
+                0.1f, 1.2f, AssetRelativeFacing.Toward);
+            chair.AssetRelativePlacement.SetAlignment(AssetRelativeAlignment.Center);
+            chair.AssetRelativePlacement.SetFacingVariation(20f);
+            chair.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
+        }
+
         private static TagCategory EnsureCategory(
             string name,
             TagCategoryUsage usage,
