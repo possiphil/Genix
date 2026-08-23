@@ -317,6 +317,24 @@ namespace Genix.Editor.Infrastructure
             }
         }
 
+        private static void BuildCargoBox(GameObject root, StarterMaterials materials)
+        {
+            CreatePrimitive(root.transform, PrimitiveType.Cube, "Crate", new Vector3(0f, 0.3f, 0f), new Vector3(0.6f, 0.6f, 0.6f), materials.Orange);
+            CreatePrimitive(root.transform, PrimitiveType.Cube, "Band", new Vector3(0f, 0.3f, 0.306f), new Vector3(0.08f, 0.5f, 0.012f), materials.Dark, false);
+        }
+
+        private static void BuildWarningSign(GameObject root, StarterMaterials materials)
+        {
+            CreatePrimitive(root.transform, PrimitiveType.Cube, "Plate", new Vector3(0f, 0f, 0.025f), new Vector3(0.62f, 0.42f, 0.05f), materials.Red);
+            CreatePrimitive(root.transform, PrimitiveType.Cube, "Inset", new Vector3(0f, 0f, 0.054f), new Vector3(0.48f, 0.28f, 0.008f), materials.Yellow, false);
+        }
+
+        private static void BuildCeilingLight(GameObject root, StarterMaterials materials)
+        {
+            CreatePrimitive(root.transform, PrimitiveType.Cube, "Frame", new Vector3(0f, -0.04f, 0f), new Vector3(0.82f, 0.08f, 0.38f), materials.Dark);
+            CreatePrimitive(root.transform, PrimitiveType.Cube, "Panel", new Vector3(0f, -0.085f, 0f), new Vector3(0.7f, 0.025f, 0.28f), materials.Light, false);
+        }
+
         private static GameObject CreatePrimitive(
             Transform parent,
             PrimitiveType type,
