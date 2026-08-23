@@ -170,6 +170,7 @@ namespace Genix.Tests.Integration
             Assert.That(layout.TargetAreaId, Is.EqualTo(_scene.Area.SourceInfo.SourceId));
             string layoutPath = AssetDatabase.GetAssetPath(layout);
             string prefabPath = AssetDatabase.GetAssetPath(layout.Prefab);
+            string layoutFolder = layoutPath.Substring(0, layoutPath.LastIndexOf('/'));
 
             bool deleted;
 
@@ -187,6 +188,7 @@ namespace Genix.Tests.Integration
             Assert.That(deleted, Is.True, error);
             Assert.That(AssetDatabase.LoadAssetAtPath<SavedLayout>(layoutPath), Is.Null);
             Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath), Is.Null);
+            Assert.That(AssetDatabase.IsValidFolder(layoutFolder), Is.False);
         }
 
         [Test]
