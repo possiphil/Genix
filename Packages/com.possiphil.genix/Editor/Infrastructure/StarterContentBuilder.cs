@@ -287,6 +287,21 @@ namespace Genix.Editor.Infrastructure
             chair.AssetRelativePlacement.SetCardinality(AssetRelativeCardinalityMode.Exactly, 1);
         }
 
+        private static AssetPool BuildPools(StarterDefinitions definitions, StarterContentBuildResult result)
+        {
+            AssetDefinition[] all = definitions.All.ToArray();
+            AssetDefinition[] generated = all.Where(asset => asset != definitions.Desk).ToArray();
+            AssetDefinition[] floor = all.Where(asset => asset.PlacementType == PlacementType.Floor).ToArray();
+            AssetDefinition[] wall = all.Where(asset => asset.PlacementType == PlacementType.Wall).ToArray();
+            AssetDefinition[] ceiling = all.Where(asset => asset.PlacementType == PlacementType.Ceiling).ToArray();
+
+            EnsurePool("All Assets", all, result);
+            EnsurePool("Floor Assets", floor, result);
+            EnsurePool("Wall Assets", wall, result);
+            EnsurePool("Ceiling Assets", ceiling, result);
+            return EnsurePool("Starter Room", generated, result);
+        }
+
         private static TagCategory EnsureCategory(
             string name,
             TagCategoryUsage usage,
@@ -461,6 +476,30 @@ namespace Genix.Editor.Infrastructure
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(definition);
             return definition;
+        }
+
+        private static AssetPool EnsurePool(
+            string name,
+            IEnumerable<AssetDefinition> assets,
+            StarterContentBuildResult result)
+        {
+            string path = $"{PoolsRoot}/{name}.asset";
+            AssetPool pool = AssetDatabase.LoadAssetAtPath<AssetPool>(path);
+            if (!pool)
+            {
+                pool = ScriptableObject.CreateInstance<AssetPool>();
+                pool.Initialize(name, AssetPoolMode.Static);
+                AssetDatabase.CreateAsset(pool, path);
+                result.CreatedCount++;
+            }
+            else
+            {
+                result.ReusedCount++;
+            }
+
+            pool.AddStaticAssets(assets);
+            EditorUtility.SetDirty(pool);
+            return pool;
         }
 
         private static bool IsCompatibleUsage(TagCategory category, TagCategoryUsage requested)
