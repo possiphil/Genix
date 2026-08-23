@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Core;
 using Genix.Editor.Genix.Editor.Assets;
+using Genix.Editor.UI;
 using Genix.Placement;
 using Genix.Semantics;
 using UnityEditor;
@@ -78,10 +79,26 @@ namespace Genix.Editor.Inspectors
             }
 
             DrawAffectedTargets();
-            DrawExemptAssetTags();
-            EditorGUILayout.PropertyField(_alwaysShowRegion, new GUIContent(
-                "Always Show Region",
-                "Keep this region visible in the Scene view while another object is selected. Unity's global Gizmos switch still controls all gizmo rendering."));
+
+            if (!DesignerUiPreferences.IsAdvanced &&
+                (_exemptAssetTags.arraySize > 0 || _alwaysShowRegion.boolValue))
+            {
+                using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+                {
+                    GUILayout.FlexibleSpace();
+                    DesignerUiPreferences.DrawAdvancedActiveIndicator(
+                        true,
+                        "This region contains advanced exemptions or visualization settings. They remain active in Basic mode.");
+                }
+            }
+
+            if (DesignerUiPreferences.IsAdvanced)
+            {
+                DrawExemptAssetTags();
+                EditorGUILayout.PropertyField(_alwaysShowRegion, new GUIContent(
+                    "Always Show Region",
+                    "Keep this region visible in the Scene view while another object is selected. Unity's global Gizmos switch still controls all gizmo rendering."));
+            }
 
             if (((PlacementTarget)_affectedTargets.intValue & PlacementTarget.All) == PlacementTarget.None)
             {
