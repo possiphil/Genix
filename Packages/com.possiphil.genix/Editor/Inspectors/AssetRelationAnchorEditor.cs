@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
 using Genix.Editor.Genix.Editor.Assets;
+using Genix.Editor.UI;
 using Genix.Placement;
 using Genix.Semantics;
 using UnityEditor;
@@ -44,38 +45,56 @@ namespace Genix.Editor.Inspectors
                 "Represented Asset",
                 "Makes this fixed scene object available to asset-specific Relative Placement. Assign the optional concrete Asset Definition used by rules that match one exact asset."));
             DrawAssetTags();
-            EditorGUILayout.PropertyField(_supportSurface, new GUIContent(
-                "Support Surface",
-                "Placement Surface Descriptor shared with dependent objects when Require Same Support Surface is enabled. A descriptor on this GameObject is used automatically."));
             EditorGUILayout.PropertyField(_forwardYawOffset, new GUIContent(
                 "Front Yaw Offset",
                 $"Front starts at local +Z; Left and Right rotate with it. Rotate semantic Front around local Y without rotating the visible scene object. Current semantic Front points along world {((AssetRelationAnchor)target).Forward:F2}. Enable Always Show Anchor to inspect the cyan arrow in the Scene view."));
 
-            EditorGUILayout.Space(4f);
-            EditorGUILayout.PropertyField(_useCustomBounds, new GUIContent(
-                "Use Custom Bounds",
-                "Override bounds derived from child renderers and colliders."));
-
-            if (_useCustomBounds.boolValue)
+            if (!DesignerUiPreferences.IsAdvanced &&
+                (_supportSurface.objectReferenceValue != null ||
+                 _useCustomBounds.boolValue ||
+                 _alwaysShowAnchor.boolValue))
             {
-                using (new EditorGUI.IndentLevelScope())
+                using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
                 {
-                    EditorGUILayout.PropertyField(_boundsCenter, new GUIContent("Local Center"));
-                    EditorGUI.BeginChangeCheck();
-                    Vector3 size = EditorGUILayout.Vector3Field(new GUIContent("Local Size"), _boundsSize.vector3Value);
-                    if (EditorGUI.EndChangeCheck())
-                    {
-                        _boundsSize.vector3Value = new Vector3(
-                            Mathf.Max(0.01f, size.x),
-                            Mathf.Max(0.01f, size.y),
-                            Mathf.Max(0.01f, size.z));
-                    }
+                    GUILayout.FlexibleSpace();
+                    DesignerUiPreferences.DrawAdvancedActiveIndicator(
+                        true,
+                        "This anchor contains advanced support, bounds, or visualization settings. They remain active in Basic mode.");
                 }
             }
 
-            EditorGUILayout.PropertyField(_alwaysShowAnchor, new GUIContent(
-                "Always Show Anchor",
-                "Keep the cyan bounds and forward arrow visible when another object is selected."));
+            if (DesignerUiPreferences.IsAdvanced)
+            {
+                EditorGUILayout.PropertyField(_supportSurface, new GUIContent(
+                    "Support Surface",
+                    "Placement Surface Descriptor shared with dependent objects when Require Same Support Surface is enabled. A descriptor on this GameObject is used automatically."));
+
+                EditorGUILayout.Space(4f);
+                EditorGUILayout.PropertyField(_useCustomBounds, new GUIContent(
+                    "Use Custom Bounds",
+                    "Override bounds derived from child renderers and colliders."));
+
+                if (_useCustomBounds.boolValue)
+                {
+                    using (new EditorGUI.IndentLevelScope())
+                    {
+                        EditorGUILayout.PropertyField(_boundsCenter, new GUIContent("Local Center"));
+                        EditorGUI.BeginChangeCheck();
+                        Vector3 size = EditorGUILayout.Vector3Field(new GUIContent("Local Size"), _boundsSize.vector3Value);
+                        if (EditorGUI.EndChangeCheck())
+                        {
+                            _boundsSize.vector3Value = new Vector3(
+                                Mathf.Max(0.01f, size.x),
+                                Mathf.Max(0.01f, size.y),
+                                Mathf.Max(0.01f, size.z));
+                        }
+                    }
+                }
+
+                EditorGUILayout.PropertyField(_alwaysShowAnchor, new GUIContent(
+                    "Always Show Anchor",
+                    "Keep the cyan bounds and forward arrow visible when another object is selected."));
+            }
 
             if (!_representedAsset.objectReferenceValue && _assetTags.arraySize == 0)
             {
