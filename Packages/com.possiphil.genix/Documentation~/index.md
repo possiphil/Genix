@@ -10,9 +10,14 @@ Genix plans and applies procedural object placements inside an SFS target area. 
 - [Settings reference](reference/settings.md): learn what every generation and asset setting changes.
 - [Public API overview](reference/public-api.md): find the supported extension and orchestration entry points.
 - [Generated API reference](api/toc.yml): browse public Runtime and Editor types generated from code comments.
-- [Diagnostics and profiling](reference/diagnostics-and-profiling.md): investigate incomplete or slow runs.
-- [Testing and verification](testing.md): run regression, property, robustness, performance, coverage, and mutation checks.
+- [Diagnostics](reference/diagnostics.md): investigate incomplete runs and inspect rejected attempts.
 - [Troubleshooting](troubleshooting.md): resolve common setup and placement failures.
+
+## Interface modes
+
+The shared **Basic / Advanced** selector appears in Generator, Assets, and SFS Authoring. Basic contains the common generation and content-authoring workflow. Advanced exposes distribution policies, semantic relationships, geometry overrides, search budgets, and debugging controls. Switching modes changes only visibility: hidden values remain active and are never reset. A settings icon indicates hidden advanced configuration and explains it on hover.
+
+Automated tests, profiling, benchmarks, and evaluation campaigns belong to the optional **Genix DevTools** package. Installing it adds a separate **Tools > Genix Developer** menu without changing the designer workflow.
 
 ## Design principles
 
