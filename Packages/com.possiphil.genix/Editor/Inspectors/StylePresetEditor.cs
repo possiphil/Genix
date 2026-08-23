@@ -2,6 +2,7 @@ using System.IO;
 using Genix.Editor.Drawers;
 using Genix.Editor.Infrastructure;
 using Genix.Editor.State;
+using Genix.Editor.UI;
 using Genix.Editor.Utilities;
 using Genix.Extensions;
 using Genix.Styles;
@@ -91,10 +92,14 @@ namespace Genix.Editor.Inspectors
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Set Current As Defaults"))
+                if (DesignerUiPreferences.IsAdvanced && GUILayout.Button(new GUIContent(
+                        "Set Current As Defaults",
+                        "Replace this preset's restore point with the current settings.")))
                     SetCurrentAsDefaults();
 
-                if (GUILayout.Button("Restore Defaults"))
+                if (GUILayout.Button(new GUIContent(
+                        "Restore Defaults",
+                        "Restore the settings stored as this preset's defaults.")))
                     RestoreDefaults();
             }
         }
