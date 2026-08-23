@@ -5,6 +5,11 @@ using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Editor.Genix.Editor.Assets;
+using Genix.Placement;
+using Genix.Sampling;
+using Genix.Sampling.ClusterSampling;
+using Genix.Sampling.GridSampling;
+using Genix.Sampling.PoissonSampling;
 using Genix.Semantics;
 using Genix.Styles;
 using UnityEditor;
@@ -52,6 +57,36 @@ namespace Genix.Editor.Infrastructure
 
         public static bool IsInstalled =>
             AssetDatabase.LoadAssetAtPath<GenerationPreset>(StarterPresetPath);
+
+        public static StarterContentBuildResult Build()
+        {
+            StarterContentBuildResult result = new();
+
+            try
+            {
+                EnsureFolders();
+
+                StarterTaxonomy taxonomy = BuildTaxonomy(result);
+                Dictionary<string, StylePreset> styles = BuildStyles(result);
+                StarterMaterials materials = BuildMaterials(result);
+                StarterPrefabs prefabs = BuildPrefabs(materials, taxonomy, result);
+                StarterDefinitions definitions = BuildDefinitions(prefabs, taxonomy, result);
+                AssetPool starterPool = BuildPools(definitions, result);
+                result.GenerationPreset = BuildGenerationPreset(starterPool, styles["Freeform"], result);
+
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+                AssetCatalogService.Refresh();
+                result.Success = true;
+            }
+            catch (Exception exception)
+            {
+                result.Error = exception.Message;
+                Debug.LogException(exception);
+            }
+
+            return result;
+        }
 
         internal static GenerationPresetSettings CreateGenerationSettings(
             AssetPool pool,
@@ -138,6 +173,64 @@ namespace Genix.Editor.Infrastructure
                 Medium = EnsureTag("Medium", size, result),
                 Large = EnsureTag("Large", size, result),
                 Huge = EnsureTag("Huge", size, result)
+            };
+        }
+
+        private static Dictionary<string, StylePreset> BuildStyles(StarterContentBuildResult result)
+        {
+            string[] names = { "Freeform", "Structured", "Organic", "Clustered", "Natural" };
+            Dictionary<string, StylePreset> styles = new(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string name in names)
+                styles[name] = EnsureStyle(name, CreateStyleSettings(name), result);
+
+            return styles;
+        }
+
+        private static StyleSettings CreateStyleSettings(string name)
+        {
+            return name switch
+            {
+                "Structured" => new StyleSettings(
+                    "Clean and regular placement on a visible grid.",
+                    SamplingAlgorithm.Grid,
+                    new PlacementSettings(false, 1f),
+                    new CandidateSettings(1, 1, false),
+                    new GridSettings(1f, 0f),
+                    default,
+                    default),
+                "Organic" => new StyleSettings(
+                    "Natural-looking placement with slight random variation.",
+                    SamplingAlgorithm.JitteredGrid,
+                    default,
+                    new CandidateSettings(1, 1, false),
+                    new GridSettings(0.75f, 0.25f),
+                    default,
+                    default),
+                "Clustered" => new StyleSettings(
+                    "Places objects in small groups instead of distributing them evenly.",
+                    SamplingAlgorithm.Cluster,
+                    default,
+                    new CandidateSettings(25, 150, true),
+                    default,
+                    new ClusterSettings(4, 1.5f, true, 3.5f),
+                    default),
+                "Natural" => new StyleSettings(
+                    "Evenly spaced organic placement with a minimum distance between objects.",
+                    SamplingAlgorithm.BridsonPoissonDisk,
+                    default,
+                    new CandidateSettings(20, 150, true),
+                    default,
+                    default,
+                    new PoissonSettings(1.2f, 30)),
+                _ => new StyleSettings(
+                    "Highly random placement using random sampling with validation.",
+                    SamplingAlgorithm.Random,
+                    default,
+                    new CandidateSettings(50, 250, true),
+                    default,
+                    default,
+                    default)
             };
         }
 
@@ -386,6 +479,28 @@ namespace Genix.Editor.Infrastructure
             AssetDatabase.CreateAsset(tag, path);
             result.CreatedCount++;
             return tag;
+        }
+
+        private static StylePreset EnsureStyle(
+            string name,
+            StyleSettings settings,
+            StarterContentBuildResult result)
+        {
+            StylePreset existing = AssetFileService.FindAssets<StylePreset>(ProjectContentPaths.StylePresets)
+                .FirstOrDefault(style =>
+                    style && string.Equals(style.name, name, StringComparison.OrdinalIgnoreCase));
+            if (existing)
+            {
+                result.ReusedCount++;
+                return existing;
+            }
+
+            StylePreset style = ScriptableObject.CreateInstance<StylePreset>();
+            style.name = name;
+            style.Initialize(settings);
+            AssetDatabase.CreateAsset(style, $"{ProjectContentPaths.StylePresets}/{name}.asset");
+            result.CreatedCount++;
+            return style;
         }
 
         private static Material EnsureMaterial(
