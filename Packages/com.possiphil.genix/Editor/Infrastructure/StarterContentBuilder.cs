@@ -156,6 +156,25 @@ namespace Genix.Editor.Infrastructure
             };
         }
 
+        private static StarterPrefabs BuildPrefabs(
+            StarterMaterials materials,
+            StarterTaxonomy taxonomy,
+            StarterContentBuildResult result)
+        {
+            return new StarterPrefabs
+            {
+                Desk = EnsurePrefab("Desk", root => BuildDesk(root, materials, taxonomy.Desktop), result),
+                Monitor = EnsurePrefab("Monitor", root => BuildMonitor(root, materials), result),
+                Keyboard = EnsurePrefab("Keyboard", root => BuildKeyboard(root, materials), result),
+                Mouse = EnsurePrefab("Mouse", root => BuildMouse(root, materials), result),
+                CoffeeMug = EnsurePrefab("Coffee Mug", root => BuildCoffeeMug(root, materials), result),
+                Chair = EnsurePrefab("Chair", root => BuildChair(root, materials), result),
+                CargoBox = EnsurePrefab("Cargo Box", root => BuildCargoBox(root, materials), result),
+                WarningSign = EnsurePrefab("Warning Sign", root => BuildWarningSign(root, materials), result),
+                CeilingLight = EnsurePrefab("Ceiling Light", root => BuildCeilingLight(root, materials), result)
+            };
+        }
+
         private static TagCategory EnsureCategory(
             string name,
             TagCategoryUsage usage,
@@ -253,6 +272,36 @@ namespace Genix.Editor.Infrastructure
             AssetDatabase.CreateAsset(material, path);
             result.CreatedCount++;
             return material;
+        }
+
+        private static GameObject EnsurePrefab(
+            string name,
+            Action<GameObject> build,
+            StarterContentBuildResult result)
+        {
+            string path = $"{PrefabsRoot}/{name}.prefab";
+            GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (existing)
+            {
+                result.ReusedCount++;
+                return existing;
+            }
+
+            GameObject root = new(name);
+            try
+            {
+                build(root);
+                GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+                if (!prefab)
+                    throw new InvalidOperationException($"Unity could not save the Starter Content prefab '{name}'.");
+
+                result.CreatedCount++;
+                return prefab;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
         }
 
         private static bool IsCompatibleUsage(TagCategory category, TagCategoryUsage requested)
@@ -407,6 +456,19 @@ namespace Genix.Editor.Infrastructure
             public Material Yellow;
             public Material Orange;
             public Material Red;
+        }
+
+        private sealed class StarterPrefabs
+        {
+            public GameObject Desk;
+            public GameObject Monitor;
+            public GameObject Keyboard;
+            public GameObject Mouse;
+            public GameObject CoffeeMug;
+            public GameObject Chair;
+            public GameObject CargoBox;
+            public GameObject WarningSign;
+            public GameObject CeilingLight;
         }
     }
 }
