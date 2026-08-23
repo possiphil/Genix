@@ -4,7 +4,7 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PACKAGE_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)
-UNITY_PROJECT=$(CDPATH= cd -- "$PACKAGE_ROOT/../space-foundation-system" && pwd)
+UNITY_PROJECT=$(CDPATH= cd -- "$PACKAGE_ROOT/../../../space-foundation-system" && pwd)
 
 DOCFX=${DOCFX:-}
 if [ -z "$DOCFX" ]; then
@@ -34,6 +34,21 @@ build_assembly() {
         -p:WarningsAsErrors=1591%3B1570%3B1587
 }
 
+build_dependency() {
+    project=$1
+
+    dotnet build "$UNITY_PROJECT/$project.csproj" \
+        --no-restore \
+        --disable-build-servers \
+        -m:1 \
+        -v:q \
+        -clp:ErrorsOnly \
+        -t:Rebuild \
+        -p:BuildProjectReferences=false
+}
+
+build_dependency DyrdaDev.SpaceFoundationSystemForUnity.Runtime
+build_dependency DyrdaDev.SpaceFoundationSystemForUnity.Editor
 build_assembly Genix.Runtime
 build_assembly Genix.Editor.Common
 build_assembly Genix.SpaceFoundation.Editor
