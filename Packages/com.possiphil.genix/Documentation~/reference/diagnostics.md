@@ -1,4 +1,4 @@
-# Diagnostics and profiling
+# Diagnostics
 
 ## Diagnostics
 
@@ -13,15 +13,4 @@ Common rejection reasons include:
 - **Too Close To Generated/Fixed**: style spacing or fixed clearance is violated.
 - **Exceeds Target Height**: the full asset bounds leave the target's vertical extent.
 
-## Profiling
-
-Enable **Profile Run** only for measured runs. The profiler reports total time and major phases: asset filtering, area build, candidate generation, planning, and scene application. Planning is further split into candidate iteration, asset ordering, candidate construction, validation, recording, and naming.
-
-For comparisons, use the same scene, object count, style, targets, seed policy, Unity version, and profiling state. Separate:
-
-- cold runs after relevant cache invalidation;
-- warm runs with unchanged spatial data;
-- first managed-runtime runs after reload;
-- repeated steady-state runs.
-
-Garbage collection and managed-memory deltas explain isolated slow runs. A fixed seed controls generation randomness, but editor scheduling, JIT compilation, and garbage collection can still change wall-clock time.
+Detailed diagnostics retain per-attempt geometry and therefore consume more memory than summaries. Enable them only while investigating a run. The optional **Genix DevTools** package provides separate profiling and benchmark workflows under **Tools > Genix Developer**; their measurement controls are deliberately not part of the designer Generator.
