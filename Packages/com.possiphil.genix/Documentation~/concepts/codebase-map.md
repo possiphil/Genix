@@ -18,6 +18,13 @@
 - `Editor/Diagnostics` and `Editor/Profiling` visualize and persist run data.
 - `Editor/Layouts` captures, restores, and manages reusable layouts.
 
+## Optional DevTools package
+
+- `Packages/com.possiphil.genix.devtools/Editor/Profiling` owns opt-in run instrumentation and profile reports.
+- `Packages/com.possiphil.genix.devtools/Editor/Benchmarking` and `Editor/Evaluation` own unattended research campaigns.
+- `Packages/com.possiphil.genix.devtools/Tests` contains the Unity test assemblies and dashboard.
+- `Packages/com.possiphil.genix.devtools/Evaluation` contains thesis scenes and assets rather than production designer content.
+
 ## Dependency direction
 
 Runtime code does not depend on UnityEditor or SFS types. Editor orchestration depends on the runtime contracts, while integrations implement those contracts for external systems. Tests target runtime behavior through the same public types used by the editor.
