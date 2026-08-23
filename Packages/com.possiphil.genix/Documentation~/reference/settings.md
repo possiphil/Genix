@@ -1,5 +1,7 @@
 # Settings reference
 
+The shared **Basic / Advanced** selector controls presentation, not behavior. Basic shows the common designer workflow. Advanced adds surface discovery and classification, deterministic seeds, distribution and relationship rules, fit and bounds overrides, candidate budgets, and other specialist controls. Values hidden by Basic remain active. A settings icon with a tooltip identifies configurations that contain hidden advanced values.
+
 ## Generation presets
 
 Generation presets are reusable assets stored under `Assets/Genix/Generation Presets` by default.
@@ -16,8 +18,8 @@ selected preset. **Reload** restores the asset. The `Custom` entry keeps the cur
 binding them to an asset. A notice appears when bound settings differ from the selected preset.
 
 **Default on Startup** stores the preset asset GUID per project and editor user, so moving or
-renaming the asset does not break startup loading. Target Area, Profile Run, and Detailed
-Diagnostics are not captured because they are scene- or run-specific.
+renaming the asset does not break startup loading. Target Area and Detailed Diagnostics are not
+captured because they are scene- or run-specific.
 
 ## Surface discovery
 
@@ -220,4 +222,5 @@ remain excluded.
 - **Best Effort** keeps a valid partial plan when the requested count cannot be reached.
 - **Use Seed** makes random decisions reproducible and enables candidate-cache reuse.
 - **Detailed Diagnostics** stores per-attempt geometry and should be enabled only while investigating a run.
-- **Profile Run** records timing, memory, cache, and rejection counters and adds measurement overhead.
+
+Profiling is intentionally not a Generator setting. Install the optional Genix DevTools package and use **Tools > Genix Developer > Profiler** when an instrumented run is required.
