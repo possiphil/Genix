@@ -4,6 +4,7 @@ using System.Linq;
 using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
+using Genix.Editor.Genix.Editor.Assets;
 using Genix.Semantics;
 using Genix.Styles;
 using UnityEditor;
@@ -172,6 +173,72 @@ namespace Genix.Editor.Infrastructure
                 CargoBox = EnsurePrefab("Cargo Box", root => BuildCargoBox(root, materials), result),
                 WarningSign = EnsurePrefab("Warning Sign", root => BuildWarningSign(root, materials), result),
                 CeilingLight = EnsurePrefab("Ceiling Light", root => BuildCeilingLight(root, materials), result)
+            };
+        }
+
+        private static StarterDefinitions BuildDefinitions(
+            StarterPrefabs prefabs,
+            StarterTaxonomy taxonomy,
+            StarterContentBuildResult result)
+        {
+            AssetDefinition desk = EnsureDefinition(
+                "Desk", prefabs.Desk, PlacementType.Floor, false, 1,
+                new[] { taxonomy.Indoor, taxonomy.Furniture, taxonomy.Minimal, taxonomy.Medium },
+                new[] { taxonomy.Floor }, result);
+            AssetDefinition monitor = EnsureDefinition(
+                "Monitor", prefabs.Monitor, PlacementType.Floor, false, 1,
+                new[] { taxonomy.Indoor, taxonomy.Prop, taxonomy.Display, taxonomy.Minimal, taxonomy.Small },
+                new[] { taxonomy.Desktop }, result);
+            AssetDefinition keyboard = EnsureDefinition(
+                "Keyboard", prefabs.Keyboard, PlacementType.Floor, false, 1,
+                new[] { taxonomy.Indoor, taxonomy.Prop, taxonomy.Utility, taxonomy.Minimal, taxonomy.Small },
+                new[] { taxonomy.Desktop }, result);
+            AssetDefinition mouse = EnsureDefinition(
+                "Mouse", prefabs.Mouse, PlacementType.Floor, false, 1,
+                new[] { taxonomy.Indoor, taxonomy.Prop, taxonomy.Utility, taxonomy.Minimal, taxonomy.Tiny },
+                new[] { taxonomy.Desktop }, result);
+            AssetDefinition coffeeMug = EnsureDefinition(
+                "Coffee Mug", prefabs.CoffeeMug, PlacementType.Floor, true, 1,
+                new[] { taxonomy.Indoor, taxonomy.Prop, taxonomy.Minimal, taxonomy.Tiny },
+                new[] { taxonomy.Desktop }, result);
+            AssetDefinition chair = EnsureDefinition(
+                "Chair", prefabs.Chair, PlacementType.Floor, false, 1,
+                new[] { taxonomy.Indoor, taxonomy.Furniture, taxonomy.Minimal, taxonomy.Medium },
+                new[] { taxonomy.Floor }, result);
+            AssetDefinition cargoBox = EnsureDefinition(
+                "Cargo Box", prefabs.CargoBox, PlacementType.Floor, true, 2,
+                new[] { taxonomy.Indoor, taxonomy.Prop, taxonomy.Industrial, taxonomy.Medium },
+                new[] { taxonomy.Floor }, result);
+            AssetDefinition warningSign = EnsureDefinition(
+                "Warning Sign", prefabs.WarningSign, PlacementType.Wall, false, 1,
+                new[] { taxonomy.Indoor, taxonomy.Signage, taxonomy.Utility, taxonomy.Industrial, taxonomy.Small },
+                new[] { taxonomy.Wall }, result);
+            AssetDefinition ceilingLight = EnsureDefinition(
+                "Ceiling Light", prefabs.CeilingLight, PlacementType.Ceiling, false, 1,
+                new[] { taxonomy.Indoor, taxonomy.Lighting, taxonomy.Utility, taxonomy.Minimal, taxonomy.Small },
+                new[] { taxonomy.Ceiling }, result);
+
+            ConfigureRelations(desk, monitor, keyboard, mouse, coffeeMug, chair);
+
+            foreach (AssetDefinition definition in new[]
+                     {
+                         desk, monitor, keyboard, mouse, coffeeMug, chair, cargoBox, warningSign, ceilingLight
+                     })
+            {
+                EditorUtility.SetDirty(definition);
+            }
+
+            return new StarterDefinitions
+            {
+                Desk = desk,
+                Monitor = monitor,
+                Keyboard = keyboard,
+                Mouse = mouse,
+                CoffeeMug = coffeeMug,
+                Chair = chair,
+                CargoBox = cargoBox,
+                WarningSign = warningSign,
+                CeilingLight = ceilingLight
             };
         }
 
@@ -349,6 +416,53 @@ namespace Genix.Editor.Infrastructure
             }
         }
 
+        private static AssetDefinition EnsureDefinition(
+            string name,
+            GameObject prefab,
+            PlacementType placementType,
+            bool randomYaw,
+            int maximum,
+            IEnumerable<SemanticTag> semanticTags,
+            IEnumerable<SemanticTag> supportTags,
+            StarterContentBuildResult result)
+        {
+            string path = $"{DefinitionsRoot}/{name}.asset";
+            AssetDefinition definition = AssetDatabase.LoadAssetAtPath<AssetDefinition>(path);
+            if (!definition)
+            {
+                definition = ScriptableObject.CreateInstance<AssetDefinition>();
+                definition.name = name;
+                AssetDatabase.CreateAsset(definition, path);
+                result.CreatedCount++;
+            }
+            else
+            {
+                result.ReusedCount++;
+            }
+
+            bool hasBounds = AssetDefinitionFactory.TryGetPrefabBounds(
+                prefab,
+                out Vector3 boundsSize,
+                out Vector3 boundsCenter);
+            definition.Initialize(
+                prefab,
+                hasBounds ? boundsSize : Vector3.one,
+                hasBounds ? boundsCenter : Vector3.zero);
+            definition.SetRequiredSupportTags(supportTags);
+            definition.SetPlacementLimit(true, maximum);
+            foreach (SemanticTag tag in semanticTags)
+                definition.AddTag(tag);
+
+            SerializedObject serialized = new(definition);
+            serialized.FindProperty("placementType").enumValueIndex = (int)placementType;
+            serialized.FindProperty("randomYawRotation").boolValue = randomYaw;
+            serialized.FindProperty("randomPitchRotation").boolValue = false;
+            serialized.FindProperty("randomRollRotation").boolValue = false;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(definition);
+            return definition;
+        }
+
         private static bool IsCompatibleUsage(TagCategory category, TagCategoryUsage requested)
         {
             return requested switch
@@ -514,6 +628,35 @@ namespace Genix.Editor.Infrastructure
             public GameObject CargoBox;
             public GameObject WarningSign;
             public GameObject CeilingLight;
+        }
+
+        private sealed class StarterDefinitions
+        {
+            public AssetDefinition Desk;
+            public AssetDefinition Monitor;
+            public AssetDefinition Keyboard;
+            public AssetDefinition Mouse;
+            public AssetDefinition CoffeeMug;
+            public AssetDefinition Chair;
+            public AssetDefinition CargoBox;
+            public AssetDefinition WarningSign;
+            public AssetDefinition CeilingLight;
+
+            public IEnumerable<AssetDefinition> All
+            {
+                get
+                {
+                    yield return Desk;
+                    yield return Monitor;
+                    yield return Keyboard;
+                    yield return Mouse;
+                    yield return CoffeeMug;
+                    yield return Chair;
+                    yield return CargoBox;
+                    yield return WarningSign;
+                    yield return CeilingLight;
+                }
+            }
         }
     }
 }
