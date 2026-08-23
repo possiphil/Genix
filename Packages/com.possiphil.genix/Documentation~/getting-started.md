@@ -1,5 +1,20 @@
 # Getting started
 
+## Set up the editable starter room
+
+In a project without Genix assets, pools, or styles, open **Tools > Genix > Generator** or
+**Tools > Genix > Assets** and choose **Set Up Starter Content**. Genix creates an editable SFS room,
+a compact semantic taxonomy, five general-purpose styles, neutral example prefabs, helper pools, and
+the **Starter Room** generation preset under `Assets/Genix`.
+
+The room demonstrates a fixed desk as both a semantic anchor and a Desktop support surface. The
+generated monitor, keyboard, mouse, mug, and chair exercise asset relations; a cargo box, warning
+sign, and ceiling light cover independent floor, wall, and ceiling placement. The preset deliberately
+uses a new seed for each run. Enable **Use Seed** only when a reproducible comparison is required.
+
+Starter Content is regular project content rather than a read-only package sample. Designers can
+inspect, rename, replace, or delete every generated asset after setup.
+
 ## Prerequisites
 
 1. Open a Unity project that contains Genix and Space Foundation System.
