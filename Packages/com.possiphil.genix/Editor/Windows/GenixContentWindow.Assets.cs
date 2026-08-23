@@ -4,6 +4,7 @@ using System.Linq;
 using Genix.Assets;
 using Genix.Editor.Genix.Editor.Assets;
 using Genix.Editor.Genix.Editor.Common;
+using Genix.Editor.Infrastructure;
 using Genix.Editor.Utilities;
 using Genix.Extensions;
 using Genix.Orientation;
@@ -17,6 +18,8 @@ namespace Genix.Editor.Windows
     {
         private void DrawAssetsTab(AssetCatalog catalog)
         {
+            StarterContentInstaller.DrawSetupButton();
+
             DrawPrefabCreationSection();
 
             EditorGUILayout.Space(4f);
