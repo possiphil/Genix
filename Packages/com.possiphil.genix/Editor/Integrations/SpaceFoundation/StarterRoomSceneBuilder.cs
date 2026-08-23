@@ -20,6 +20,114 @@ namespace Genix.SpaceFoundation.Editor
         private const float VoxelSize = 1f;
         private const float SurfaceThickness = 0.2f;
 
+        /// <summary>Creates the starter scene if it does not already exist.</summary>
+        public static bool TryCreate(out string error)
+        {
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath))
+            {
+                error = string.Empty;
+                return true;
+            }
+
+            GameObject deskPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DeskPrefabPath);
+            AssetDefinition deskDefinition = AssetDatabase.LoadAssetAtPath<AssetDefinition>(DeskDefinitionPath);
+            Material wallMaterial = AssetDatabase.LoadAssetAtPath<Material>(WallMaterialPath);
+            Material floorMaterial = AssetDatabase.LoadAssetAtPath<Material>(FloorMaterialPath);
+            SemanticTag floorTag = FindTag("Support Type", "Floor");
+            SemanticTag wallTag = FindTag("Support Type", "Wall");
+            SemanticTag ceilingTag = FindTag("Support Type", "Ceiling");
+
+            if (!deskPrefab || !deskDefinition || !wallMaterial || !floorMaterial ||
+                !floorTag || !wallTag || !ceilingTag)
+            {
+                error = "Starter Content assets are incomplete. Run Set Up Starter Content again.";
+                return false;
+            }
+
+            Scene previousScene = SceneManager.GetActiveScene();
+            Scene scene = default;
+            bool restoreUntitledScene = false;
+
+            try
+            {
+                if (string.IsNullOrEmpty(previousScene.path) && previousScene.isDirty &&
+                    !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                {
+                    error = "Starter Room creation was cancelled.";
+                    return false;
+                }
+
+                previousScene = SceneManager.GetActiveScene();
+                restoreUntitledScene = string.IsNullOrEmpty(previousScene.path);
+                scene = EditorSceneManager.NewScene(
+                    NewSceneSetup.EmptyScene,
+                    restoreUntitledScene ? NewSceneMode.Single : NewSceneMode.Additive);
+                SceneManager.SetActiveScene(scene);
+
+                SfsAuthoringRequest request = new()
+                {
+                    Name = "Starter Room",
+                    LayoutType = SfsAuthoringLayoutType.BoundedLocation,
+                    SizeMode = SfsAuthoringSizeMode.VoxelCounts,
+                    Center = new Vector3(-0.5f, 1.5f, -0.5f),
+                    VoxelCounts = new Vector3Int(8, 4, 8)
+                };
+
+                if (!SfsAuthoringPlanner.TryCreate(request, VoxelSize, out SfsAuthoringPlan plan, out error))
+                    return false;
+
+                SpaceFoundationSystem.SpaceFoundation foundation =
+                    SfsAuthoringSceneBuilder.CreateFoundation(VoxelSize);
+                GameObject layout = SfsAuthoringSceneBuilder.CreateLayout(plan, foundation, out error);
+                if (!layout)
+                    return false;
+
+                Bounds roomBounds = plan.InteriorVolumes[0].ToWorldBounds(VoxelSize);
+                BuildRoomGeometry(
+                    layout.transform,
+                    roomBounds,
+                    floorMaterial,
+                    wallMaterial,
+                    floorTag,
+                    wallTag,
+                    ceilingTag);
+                BuildDesk(scene, layout.transform, roomBounds, deskPrefab, deskDefinition);
+                BuildLightingAndCamera(roomBounds);
+
+                EditorSceneManager.MarkSceneDirty(scene);
+                if (!EditorSceneManager.SaveScene(scene, ScenePath))
+                {
+                    error = $"Unity could not save '{ScenePath}'.";
+                    return false;
+                }
+
+                AssetDatabase.Refresh();
+                error = string.Empty;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                error = exception.Message;
+                Debug.LogException(exception);
+                return false;
+            }
+            finally
+            {
+                if (restoreUntitledScene && scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                }
+                else
+                {
+                    if (previousScene.IsValid() && previousScene.isLoaded)
+                        SceneManager.SetActiveScene(previousScene);
+
+                    if (scene.IsValid() && scene.isLoaded)
+                        EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+        }
+
         private static void BuildRoomGeometry(
             Transform layout,
             Bounds bounds,
