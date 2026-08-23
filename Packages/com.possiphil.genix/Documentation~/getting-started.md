@@ -26,13 +26,15 @@ inspect, rename, replace, or delete every generated asset after setup.
 ## Create a first preview
 
 1. Open **Tools > Genix > Generator**.
-2. Select the SFS **Target Area**.
-3. Keep **Surface Source** set to **All Matching Surfaces** for the general case.
+2. Keep the shared interface mode on **Basic** for the first run.
+3. Select the SFS **Target Area**.
 4. Choose Floor, Wall, Ceiling, or Inside Space under **Placement Targets**.
-5. Select an **Asset Pool** and **Style Preset**.
+5. Select an **Asset Pool** and **Generation Style**.
 6. Set **Object Count** and choose **Preview Run**.
 7. Inspect accepted positions and rejection summaries in Genix Diagnostics.
 8. Choose **Apply Preview** to instantiate the exact accepted plan.
+
+Switch to **Advanced** when the scene needs a non-default surface source, target or support distribution, relative placement, deterministic seed, search-budget tuning, or detailed diagnostics. The mode is shared by the designer windows and never changes stored settings.
 
 ## Surface setup
 
@@ -55,5 +57,5 @@ Enable **Default on Startup** to load the selected preset whenever the Generator
 after a Unity or domain reload. The default is stored per project and per editor user.
 
 Target Area is intentionally not captured, so one preset can be reused across evaluation scenes.
-Profile Run and Detailed Diagnostics are also excluded because they are measurement and debugging
-controls that can add runtime or memory overhead.
+Detailed Diagnostics is also excluded because it is a run-specific debugging control that can add
+memory overhead.
