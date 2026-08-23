@@ -2,10 +2,10 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PACKAGE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+DESIGNER_PACKAGE_ROOT="$(cd "$SCRIPT_DIR/../../com.possiphil.genix" && pwd)"
 SOURCE_FILES=(
-  "$PACKAGE_ROOT/Runtime/Core/GenerationRandom.cs"
-  "$PACKAGE_ROOT/Runtime/Extensions/EnumDisplayNameExtensions.cs"
+  "$DESIGNER_PACKAGE_ROOT/Runtime/Core/GenerationRandom.cs"
+  "$DESIGNER_PACKAGE_ROOT/Runtime/Extensions/EnumDisplayNameExtensions.cs"
 )
 
 before="$(shasum -a 256 "${SOURCE_FILES[@]}")"
