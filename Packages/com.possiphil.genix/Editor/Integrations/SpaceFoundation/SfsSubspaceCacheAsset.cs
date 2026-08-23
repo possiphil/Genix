@@ -9,6 +9,11 @@ namespace Genix.SpaceFoundation.Editor
     {
         [SerializeField] private List<Entry> entries = new();
 
+        /// <summary>Restores the cached subspace for a stable key when it contains enough cells.</summary>
+        /// <param name="key">Stable identifier of the SFS source and cache configuration.</param>
+        /// <param name="minimumCellCount">Minimum accepted number of cached cells.</param>
+        /// <param name="subspace">Decoded voxel cells when a valid entry is found.</param>
+        /// <returns><see langword="true"/> when a valid subspace was restored.</returns>
         public bool TryGet(string key, int minimumCellCount, out HashSet<Vector3Int> subspace)
         {
             subspace = null;
@@ -20,12 +25,21 @@ namespace Genix.SpaceFoundation.Editor
             return entry.TryGetCells(out subspace);
         }
 
+        /// <summary>Checks whether a sufficiently large cached subspace exists for a stable key.</summary>
+        /// <param name="key">Stable identifier of the SFS source and cache configuration.</param>
+        /// <param name="minimumCellCount">Minimum accepted number of cached cells.</param>
+        /// <returns><see langword="true"/> when a matching entry satisfies the size requirement.</returns>
         public bool Contains(string key, int minimumCellCount)
         {
             Entry entry = entries.Find(item => item.Key == key);
             return entry != null && entry.CellCount >= minimumCellCount;
         }
 
+        /// <summary>Stores a subspace and evicts least-recent entries until both cache limits are met.</summary>
+        /// <param name="key">Stable identifier of the SFS source and cache configuration.</param>
+        /// <param name="subspace">Voxel cells to encode and persist.</param>
+        /// <param name="maxEntries">Maximum number of retained entries.</param>
+        /// <param name="maxCells">Maximum combined decoded cell count.</param>
         public void Store(string key, HashSet<Vector3Int> subspace, int maxEntries, int maxCells)
         {
             entries.RemoveAll(entry => entry.Key == key || entry.CellCount == 0);
@@ -33,6 +47,7 @@ namespace Genix.SpaceFoundation.Editor
             Trim(maxEntries, maxCells);
         }
 
+        /// <summary>Removes all persistent subspace entries.</summary>
         public void Clear() => entries.Clear();
 
         private void Trim(int maxEntries, int maxCells)
