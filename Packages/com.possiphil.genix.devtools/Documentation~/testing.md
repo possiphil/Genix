@@ -14,7 +14,7 @@ Mutation testing is optional for package users. Contributors who run it need the
 
 ## Test Dashboard
 
-Open **Tools > Genix > Test Dashboard**. The preset starts at **Quick** for fast feedback. Opening the window never launches tests automatically.
+Open **Tools > Genix Developer > Tests**. The preset starts at **Quick** for fast feedback. Opening the window never launches tests automatically.
 
 | Preset | Intended use | Included checks |
 |---|---|---|
@@ -28,7 +28,7 @@ The dashboard delegates execution to Unity's `TestRunnerApi`; the built-in Test 
 
 ### Open-editor command runner
 
-Contributors and coding tools can launch the same presets in an already-open Unity editor from the package root:
+Contributors and coding tools can launch the same presets in an already-open Unity editor from the DevTools package root:
 
 ```sh
 ./Tools~/run-open-editor-tests.sh Quick
