@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Genix.Areas;
 using Genix.Editor.Infrastructure;
@@ -102,8 +103,16 @@ namespace Genix.Editor.Layouts
                 return false;
             }
 
-            DeleteOwnedPrefab(layout);
+            string prefabPath = GetOwnedPrefabPath(layout);
+            HashSet<string> cleanupFolders = new(StringComparer.OrdinalIgnoreCase);
+            AddOwnedFolderCandidates(cleanupFolders, layoutPath);
+            AddOwnedFolderCandidates(cleanupFolders, prefabPath);
+
+            if (!string.IsNullOrWhiteSpace(prefabPath))
+                AssetDatabase.DeleteAsset(prefabPath);
+
             AssetDatabase.DeleteAsset(layoutPath);
+            DeleteEmptyOwnedFolders(cleanupFolders);
             FinishChanges();
             return true;
         }
@@ -150,16 +159,23 @@ namespace Genix.Editor.Layouts
                 return true;
 
             HashSet<string> prefabPaths = new(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> cleanupFolders = new(StringComparer.OrdinalIgnoreCase);
             List<string> layoutPaths = new();
             foreach (SavedLayout layout in targets)
             {
                 string layoutPath = AssetDatabase.GetAssetPath(layout);
                 if (!string.IsNullOrWhiteSpace(layoutPath))
+                {
                     layoutPaths.Add(layoutPath);
+                    AddOwnedFolderCandidates(cleanupFolders, layoutPath);
+                }
 
                 string prefabPath = GetOwnedPrefabPath(layout);
                 if (!string.IsNullOrWhiteSpace(prefabPath))
+                {
                     prefabPaths.Add(prefabPath);
+                    AddOwnedFolderCandidates(cleanupFolders, prefabPath);
+                }
             }
 
             LayoutPreviewService.ClearAll();
@@ -190,6 +206,7 @@ namespace Genix.Editor.Layouts
             {
                 AssetDatabase.StopAssetEditing();
                 EditorUtility.ClearProgressBar();
+                DeleteEmptyOwnedFolders(cleanupFolders);
                 InvalidateCache();
                 AssetDatabase.SaveAssets();
             }
@@ -211,12 +228,32 @@ namespace Genix.Editor.Layouts
             EditorUtility.DisplayProgressBar("Deleting Genix Layouts", path, progress);
         }
 
-        private static void DeleteOwnedPrefab(SavedLayout layout)
+        private static void AddOwnedFolderCandidates(ISet<string> folders, string assetPath)
         {
-            string prefabPath = GetOwnedPrefabPath(layout);
+            if (string.IsNullOrWhiteSpace(assetPath))
+                return;
 
-            if (!string.IsNullOrWhiteSpace(prefabPath))
-                AssetDatabase.DeleteAsset(prefabPath);
+            string folder = Path.GetDirectoryName(assetPath)?.Replace("\\", "/");
+            string ownedPrefix = ProjectContentPaths.Layouts + "/";
+
+            while (!string.IsNullOrWhiteSpace(folder) &&
+                   folder.StartsWith(ownedPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                folders.Add(folder);
+                folder = Path.GetDirectoryName(folder)?.Replace("\\", "/");
+            }
+        }
+
+        private static void DeleteEmptyOwnedFolders(IEnumerable<string> folders)
+        {
+            foreach (string folder in folders.OrderByDescending(path => path.Length))
+            {
+                if (!AssetDatabase.IsValidFolder(folder))
+                    continue;
+
+                if (AssetDatabase.FindAssets(string.Empty, new[] { folder }).Length == 0)
+                    AssetDatabase.DeleteAsset(folder);
+            }
         }
 
         private static string GetOwnedPrefabPath(SavedLayout layout)
