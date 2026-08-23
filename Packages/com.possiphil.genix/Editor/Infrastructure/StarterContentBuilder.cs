@@ -140,6 +140,22 @@ namespace Genix.Editor.Infrastructure
             };
         }
 
+        private static StarterMaterials BuildMaterials(StarterContentBuildResult result)
+        {
+            return new StarterMaterials
+            {
+                Wall = EnsureMaterial("Wall", new Color32(215, 225, 235, 255), 0f, result),
+                Floor = EnsureMaterial("Floor", new Color32(116, 130, 142, 255), 0f, result),
+                Wood = EnsureMaterial("Wood", new Color32(92, 60, 43, 255), 0f, result),
+                Dark = EnsureMaterial("Dark", new Color32(35, 39, 44, 255), 0.15f, result),
+                Light = EnsureMaterial("Light", new Color32(228, 232, 235, 255), 0.05f, result),
+                Blue = EnsureMaterial("Blue", new Color32(53, 112, 160, 255), 0.05f, result),
+                Yellow = EnsureMaterial("Yellow", new Color32(230, 174, 45, 255), 0.05f, result),
+                Orange = EnsureMaterial("Orange", new Color32(185, 94, 42, 255), 0.05f, result),
+                Red = EnsureMaterial("Red", new Color32(180, 53, 49, 255), 0.05f, result)
+            };
+        }
+
         private static TagCategory EnsureCategory(
             string name,
             TagCategoryUsage usage,
@@ -203,6 +219,42 @@ namespace Genix.Editor.Infrastructure
             return tag;
         }
 
+        private static Material EnsureMaterial(
+            string name,
+            Color color,
+            float metallic,
+            StarterContentBuildResult result)
+        {
+            string path = $"{MaterialsRoot}/{name}.mat";
+            Material existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (existing)
+            {
+                result.ReusedCount++;
+                return existing;
+            }
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ??
+                            Shader.Find("HDRP/Lit") ??
+                            Shader.Find("Standard") ??
+                            Shader.Find("Sprites/Default");
+            if (!shader)
+                throw new InvalidOperationException("No compatible lit shader is available for Starter Content materials.");
+
+            Material material = new(shader) { name = name };
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", color);
+            if (material.HasProperty("_Color"))
+                material.SetColor("_Color", color);
+            if (material.HasProperty("_Metallic"))
+                material.SetFloat("_Metallic", Mathf.Clamp01(metallic));
+            if (material.HasProperty("_Smoothness"))
+                material.SetFloat("_Smoothness", 0.25f);
+
+            AssetDatabase.CreateAsset(material, path);
+            result.CreatedCount++;
+            return material;
+        }
+
         private static bool IsCompatibleUsage(TagCategory category, TagCategoryUsage requested)
         {
             return requested switch
@@ -247,6 +299,19 @@ namespace Genix.Editor.Infrastructure
             public SemanticTag Medium;
             public SemanticTag Large;
             public SemanticTag Huge;
+        }
+
+        private sealed class StarterMaterials
+        {
+            public Material Wall;
+            public Material Floor;
+            public Material Wood;
+            public Material Dark;
+            public Material Light;
+            public Material Blue;
+            public Material Yellow;
+            public Material Orange;
+            public Material Red;
         }
     }
 }
