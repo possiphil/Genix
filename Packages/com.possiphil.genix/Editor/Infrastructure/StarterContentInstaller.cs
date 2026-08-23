@@ -1,8 +1,10 @@
 using System;
 using System.Reflection;
+using Genix.Assets;
 using Genix.Core;
 using Genix.Editor.Generation;
 using Genix.Editor.Genix.Editor.Assets;
+using Genix.Styles;
 using UnityEditor;
 using UnityEngine;
 
@@ -13,6 +15,51 @@ namespace Genix.Editor.Infrastructure
     {
         private const string SceneBridgeTypeName =
             "Genix.SpaceFoundation.Editor.StarterRoomSceneBuilder, Genix.SpaceFoundation.Editor";
+
+        private static readonly GUIContent SetupButtonContent = new(
+            "Set Up Starter Content",
+            "Create a small editable room, example assets, semantic tags, pools, styles, and a reusable generation preset.");
+
+        public static bool ShouldOfferSetup()
+        {
+            if (StarterContentBuilder.IsInstalled)
+                return false;
+
+            // Keep the recovery action visible when a previous setup stopped partway through.
+            if (AssetDatabase.IsValidFolder(StarterContentBuilder.Root) ||
+                AssetDatabase.IsValidFolder(StarterContentBuilder.DefinitionsRoot))
+            {
+                return true;
+            }
+
+            bool hasAssets = AssetDatabase.FindAssets(
+                $"t:{nameof(AssetDefinition)}",
+                new[] { ProjectContentPaths.AssetsRoot }).Length > 0;
+            bool hasPools = AssetDatabase.FindAssets(
+                $"t:{nameof(AssetPool)}",
+                new[] { ProjectContentPaths.AssetsRoot }).Length > 0;
+            bool hasStyles = AssetDatabase.FindAssets(
+                $"t:{nameof(StylePreset)}",
+                new[] { ProjectContentPaths.StylePresets }).Length > 0;
+
+            return !hasAssets && !hasPools && !hasStyles;
+        }
+
+        public static void DrawSetupButton()
+        {
+            if (!ShouldOfferSetup())
+                return;
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button(SetupButtonContent, GUILayout.Width(180f)))
+                    Import();
+                GUILayout.FlexibleSpace();
+            }
+
+            EditorGUILayout.Space(6f);
+        }
 
         public static void Import()
         {
