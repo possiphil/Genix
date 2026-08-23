@@ -1,6 +1,6 @@
 # Performance Benchmarks
 
-Open **Tools > Genix > Performance Benchmarks** to configure and run unattended, scene-based benchmark campaigns. Benchmark suites are project assets, so the exact scenes, target areas, generation settings, object counts, cache conditions, and deterministic seeds can be reviewed and versioned.
+Open **Tools > Genix Developer > Benchmarks** to configure and run unattended, scene-based benchmark campaigns. Benchmark suites are project assets, so the exact scenes, target areas, generation settings, object counts, cache conditions, and deterministic seeds can be reviewed and versioned.
 
 ## Measurement variants
 
@@ -19,7 +19,7 @@ Scene loading and a configurable number of settle frames happen before measureme
 ## Running a campaign
 
 1. Create or select a Benchmark Suite.
-2. Use **Add Evaluation Scenes** to import scenes under `Evaluation/Scenes/Performance` and `Evaluation/Scenes/RealWorld`, or add scenarios manually.
+2. Use **Add Evaluation Scenes** to import scenes under `Packages/com.possiphil.genix.devtools/Evaluation/Scenes/Performance` and `Packages/com.possiphil.genix.devtools/Evaluation/Scenes/RealWorld`, or add scenarios manually.
 3. Assign a target area, asset pool, style preset, placement settings, and object-count series to every enabled scenario.
 4. Select Primary, Diagnostic, Cold, and/or Warm measurements and validate the suite.
 5. Run the complete suite. Stop requests take effect after the current synchronous generation.
