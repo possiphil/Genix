@@ -3,19 +3,19 @@
     {
       "src": [
         {
-          "src": "../../space-foundation-system/Temp/Bin/Debug/Genix.Runtime",
+          "src": "../../../../space-foundation-system/Temp/Bin/Debug/Genix.Runtime",
           "files": ["Genix.Runtime.dll"]
         },
         {
-          "src": "../../space-foundation-system/Temp/Bin/Debug/Genix.Editor.Common",
+          "src": "../../../../space-foundation-system/Temp/Bin/Debug/Genix.Editor.Common",
           "files": ["Genix.Editor.Common.dll"]
         },
         {
-          "src": "../../space-foundation-system/Temp/Bin/Debug/Genix.SpaceFoundation.Editor",
+          "src": "../../../../space-foundation-system/Temp/Bin/Debug/Genix.SpaceFoundation.Editor",
           "files": ["Genix.SpaceFoundation.Editor.dll"]
         },
         {
-          "src": "../../space-foundation-system/Temp/Bin/Debug/Genix.Editor",
+          "src": "../../../../space-foundation-system/Temp/Bin/Debug/Genix.Editor",
           "files": ["Genix.Editor.dll"]
         }
       ],
