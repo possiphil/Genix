@@ -11,6 +11,7 @@ using Genix.Layouts;
 using Genix.Orientation;
 using Genix.Semantics;
 using Genix.Editor.TargetAreas;
+using Genix.Editor.UI;
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -28,6 +29,16 @@ namespace Genix.Editor.Windows
             Layouts,
             SceneSetup
         }
+
+        private static readonly GUIContent[] ContentTabOptions =
+        {
+            new("Assets", "Author prefab placement definitions."),
+            new("Tags", "Author semantic categories and tags."),
+            new("Locations", "Inspect and tag available target areas."),
+            new("Pools", "Build static or dynamic asset pools."),
+            new("Layouts", "Review, apply, and manage captured layouts."),
+            new("Scene", "Configure placement surfaces, anchors, paths, and exclusion regions in the current scene.")
+        };
 
         private enum AssetSortMode
         {
@@ -237,10 +248,11 @@ namespace Genix.Editor.Windows
             {
                 ContentTab previousTab = _tab;
 
-                _tab = (ContentTab)DrawToolbarTabsWithRightBorder(
+                _tab = (ContentTab)GUILayout.Toolbar(
                     (int)_tab,
-                    new[] { "Assets", "Tags", "Locations", "Asset Pools", "Layouts", "Scene Setup" },
-                    500f);
+                    ContentTabOptions,
+                    EditorStyles.toolbarButton,
+                    GUILayout.ExpandWidth(true));
 
                 if (_tab != previousTab)
                 {
@@ -248,46 +260,19 @@ namespace Genix.Editor.Windows
                     DestroySelectedObjectEditor();
                     _windowScroll = Vector2.zero;
                 }
+            }
 
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                DesignerUiPreferences.DrawToolbarSelector();
                 GUILayout.FlexibleSpace();
 
-                if (GUILayout.Button("Clear Catalog", EditorStyles.toolbarButton, GUILayout.Width(110f)))
+                if (DesignerUiPreferences.IsAdvanced &&
+                    GUILayout.Button("Clear Catalog", EditorStyles.toolbarButton, GUILayout.Width(110f)))
+                {
                     ClearCatalog();
+                }
             }
-        }
-
-        private static int DrawToolbarTabsWithRightBorder(
-            int selectedIndex,
-            string[] labels,
-            float width)
-        {
-            Rect toolbarRect = GUILayoutUtility.GetRect(
-                width,
-                width,
-                EditorGUIUtility.singleLineHeight,
-                EditorGUIUtility.singleLineHeight,
-                EditorStyles.toolbarButton);
-
-            selectedIndex = GUI.Toolbar(
-                toolbarRect,
-                selectedIndex,
-                labels,
-                EditorStyles.toolbarButton);
-
-            DrawToolbarRightBorder(toolbarRect);
-
-            return selectedIndex;
-        }
-
-        private static void DrawToolbarRightBorder(Rect toolbarRect)
-        {
-            Rect lineRect = new(
-                toolbarRect.xMax - 1f,
-                toolbarRect.y,
-                1f,
-                toolbarRect.height + 3f);
-
-            EditorGUI.DrawRect(lineRect, new Color(0f, 0f, 0f, 0.55f));
         }
 
         private static void DrawSectionHeader(string title, Action drawButtons)
