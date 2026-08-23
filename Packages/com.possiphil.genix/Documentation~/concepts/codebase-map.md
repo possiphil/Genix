@@ -15,7 +15,7 @@
 - `Editor/Generation` orchestrates asset filtering, target distribution, preview ownership, and scene application.
 - `Editor/Windows`, `Editor/Inspectors`, and `Editor/Drawers` provide designer workflows and contextual explanations.
 - `Editor/Integrations` adapts external spatial systems. The SFS integration is the current production area source.
-- `Editor/Diagnostics` and `Editor/Profiling` visualize and persist run data.
+- `Editor/Diagnostics` visualizes and persists designer-facing run explanations.
 - `Editor/Layouts` captures, restores, and manages reusable layouts.
 
 ## Optional DevTools package
@@ -29,4 +29,4 @@
 
 Runtime code does not depend on UnityEditor or SFS types. Editor orchestration depends on the runtime contracts, while integrations implement those contracts for external systems. Tests target runtime behavior through the same public types used by the editor.
 
-This direction keeps sampling and placement logic independently testable and prevents SFS-specific geometry from leaking into the solver.
+The designer package exposes a neutral instrumentation hook but never references the DevTools assembly. DevTools may depend on the designer package and register a profiler provider when installed. This direction keeps sampling and placement logic independently testable, prevents SFS-specific geometry from leaking into the solver, and allows the designer package to compile on its own.
