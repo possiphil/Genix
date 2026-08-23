@@ -5,7 +5,6 @@ using Genix.Editor.Diagnostics;
 using Genix.Editor.Drawers;
 using Genix.Editor.Generation;
 using Genix.Editor.Layouts;
-using Genix.Editor.Profiling;
 using Genix.Editor.Infrastructure;
 using Genix.Editor.TargetAreas;
 using Genix.Editor.UI;
@@ -232,7 +231,14 @@ namespace Genix.Editor.Windows
 
         private void OnGUI()
         {
+            DesignerUiPreferences.DrawWindowToolbar(
+                "Generation",
+                HasAdvancedGeneratorSettings(),
+                "This generation configuration contains hidden surface, distribution, relation, seed, or diagnostics settings. They remain active in Basic mode.");
+
             _scrollPosition = EditorGUILayout.BeginScrollView(_scrollPosition);
+
+            StarterContentInstaller.DrawSetupButton();
 
             DrawGenerationPresetSection();
             EditorGUILayout.Space(8);
