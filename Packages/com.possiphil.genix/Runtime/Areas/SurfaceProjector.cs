@@ -38,7 +38,7 @@ namespace Genix.Areas
     /// Terrain probes use the terrain height path when possible; other colliders use non-allocating physics queries.
     /// Layer masks, surface normal classification, source-collider exclusion, and voxel-layer hints are enforced here.
     /// </remarks>
-    internal sealed class SurfaceProjector
+    internal sealed partial class SurfaceProjector
     {
         private const int InitialRaycastBufferSize = 64;
         private const float BoundaryTolerance = 0.1f;
