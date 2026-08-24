@@ -21,7 +21,7 @@ namespace Genix.Placement
 
         [SerializeField] private List<SemanticTag> pathTags = new();
         [SerializeField] private List<Vector3> localPoints = new();
-        [SerializeField] private bool alwaysShowPath;
+        [SerializeField] private bool alwaysShowPath = false;
 
         /// <summary>Gets asset-compatible semantic tags exposed by this path.</summary>
         public IReadOnlyList<SemanticTag> PathTags => pathTags;

@@ -698,8 +698,8 @@ namespace Genix.Assets
         [SerializeField] private PathPlacementRule pathPlacement = new();
         [SerializeField] private PlacementType placementType = PlacementType.Floor;
         [SerializeField] private WallVerticalPlacementMode wallVerticalPlacementMode = WallVerticalPlacementMode.FullWall;
-        [SerializeField] private float placementHeight;
-        [SerializeField, Min(0f)] private float wallMinHeight;
+        [SerializeField] private float placementHeight = 0f;
+        [SerializeField, Min(0f)] private float wallMinHeight = 0f;
         [SerializeField, Min(0f)] private float wallMaxHeight = 2f;
         [SerializeField] private Vector3 prefabRotationOffset;
         [SerializeField] private Vector3 boundsSize = new(1f, 1f, 1f);
@@ -713,10 +713,10 @@ namespace Genix.Assets
         [SerializeField] private SurfaceHeightMode surfaceHeightMode = SurfaceHeightMode.Average;
         [SerializeField, Min(0f)] private float maxSurfaceHeightDifference = 0.35f;
         [SerializeField, Range(0.1f, 1f)] private float minSurfaceSupport = 0.75f;
-        [SerializeField, Min(0f)] private float surfaceSinkOffset;
+        [SerializeField, Min(0f)] private float surfaceSinkOffset = 0f;
         [SerializeField] private bool randomYawRotation = true;
-        [SerializeField] private bool randomPitchRotation;
-        [SerializeField] private bool randomRollRotation;
+        [SerializeField] private bool randomPitchRotation = false;
+        [SerializeField] private bool randomRollRotation = false;
         [SerializeField] private WallProximityMode wallProximityMode = WallProximityMode.AnyDistance;
         [SerializeField, Min(0f)] private float wallDistance = 1f;
 

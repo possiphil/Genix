@@ -210,10 +210,10 @@ namespace Genix.Assets
 
         [SerializeField] private List<AssetDefinition> staticAssets = new();
 
-        [SerializeField] private bool filterByPlacementType;
+        [SerializeField] private bool filterByPlacementType = false;
         [SerializeField] private PlacementType placementType = PlacementType.Floor;
 
-        [SerializeField] private bool filterByOrientationMode;
+        [SerializeField] private bool filterByOrientationMode = false;
         [SerializeField] private OrientationMode orientationMode = OrientationMode.None;
 
         [SerializeField] private List<TagCategoryFilter> categoryFilters = new();
