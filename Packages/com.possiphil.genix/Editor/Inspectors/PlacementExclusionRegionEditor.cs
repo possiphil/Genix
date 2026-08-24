@@ -131,7 +131,7 @@ namespace Genix.Editor.Inspectors
             menu.AddItem(new GUIContent("None"), selected.Count == 0, () => SetTags(Array.Empty<SemanticTag>()));
             menu.AddSeparator(string.Empty);
             List<SemanticTag> available = AssetCatalogService.GetOrCreate().Tags
-                .Where(tag => tag && tag.Category && tag.Category.SupportsAssets)
+                .Where(tag => tag && tag.SupportsAssets)
                 .OrderBy(tag => tag.Category.DisplayName)
                 .ThenBy(tag => tag.DisplayName)
                 .ToList();
