@@ -27,7 +27,7 @@ namespace Genix.Editor.Infrastructure
     }
 
     /// <summary>Builds the editable assets used by the first-run designer workflow.</summary>
-    internal static class StarterContentBuilder
+    internal static partial class StarterContentBuilder
     {
         internal const string Root = ProjectContentPaths.Root + "/Starter Content";
         internal const string DefinitionsRoot = ProjectContentPaths.AssetsRoot + "/Starter Content/Definitions";
