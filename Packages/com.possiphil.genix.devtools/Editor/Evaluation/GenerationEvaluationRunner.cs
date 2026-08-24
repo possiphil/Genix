@@ -5,7 +5,7 @@ using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
-using Genix.Editor.Genix.Editor.Assets;
+using Genix.Editor.Assets;
 using Genix.Editor.Generation;
 using Genix.Editor.Layouts;
 using Genix.Editor.Profiling;

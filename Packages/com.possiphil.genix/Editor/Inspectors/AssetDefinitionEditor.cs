@@ -3,8 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Editor.Utilities;
 using Genix.Assets;
-using Genix.Editor.Genix.Editor.Assets;
-using Genix.Editor.Genix.Editor.Common;
+using Genix.Editor.Assets;
 using Genix.Editor.UI;
 using Genix.Semantics;
 using UnityEditor;
@@ -14,7 +13,7 @@ namespace Genix.Editor.Inspectors
 {
     /// <summary>Provides guided authoring for asset placement, bounds, orientation, and semantic metadata.</summary>
     [CustomEditor(typeof(AssetDefinition))]
-    public sealed class AssetDefinitionEditor : UnityEditor.Editor
+    public sealed partial class AssetDefinitionEditor : UnityEditor.Editor
     {
         private static readonly GUIContent AssetNameLabel = new(
             "Asset Name",
@@ -334,86 +333,6 @@ namespace Genix.Editor.Inspectors
             }
         }
 
-        private void DrawSupportTagList(
-            SerializedProperty property,
-            SerializedProperty specialCategories,
-            bool isRequired,
-            string title,
-            string tooltip)
-        {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                EditorGUILayout.LabelField(new GUIContent(title, tooltip), EditorStyles.miniBoldLabel);
-                GUILayout.FlexibleSpace();
-
-                using (new EditorGUI.DisabledScope(
-                           property.arraySize == 0 && specialCategories.arraySize == 0))
-                {
-                    if (GUILayout.Button(new GUIContent(
-                            "Reset",
-                            isRequired
-                                ? "Reset every category to Any."
-                                : "Reset every category to None."), GUILayout.Width(52f)))
-                    {
-                        property.ClearArray();
-                        specialCategories.ClearArray();
-                        GUI.FocusControl(null);
-                    }
-                }
-            }
-
-            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
-            List<TagCategory> categories = catalog.Categories
-                .Where(category => category && category.SupportsSurfaces)
-                .OrderBy(category => category.DisplayName)
-                .ToList();
-
-            if (categories.Count == 0)
-            {
-                EditorGUILayout.HelpBox(
-                    "Create a tag category with Usage set to Surface or Asset and Surface before assigning support tags.",
-                    MessageType.Warning);
-                return;
-            }
-
-            using (new EditorGUI.IndentLevelScope())
-            {
-                foreach (TagCategory category in categories)
-                {
-                    List<SemanticTag> availableTags = catalog.Tags
-                        .Where(tag => tag && tag.Category == category)
-                        .OrderBy(tag => tag.DisplayName)
-                        .ToList();
-                    List<SemanticTag> selectedTags = GetTags(property)
-                        .Where(tag => tag.Category == category)
-                        .ToList();
-                    bool specialSelected = ContainsCategory(specialCategories, category);
-                    bool anySelected = isRequired
-                        ? !specialSelected && selectedTags.Count == 0
-                        : specialSelected;
-
-                    TagSelectionField.Draw(
-                        category.DisplayName,
-                        category,
-                        availableTags,
-                        selectedTags,
-                        null,
-                        forceMultiSelect: true,
-                        anySelected: anySelected,
-                        onChangedWithSpecialSelection: (tags, specialSelection) =>
-                            SetSupportSelection(
-                                property,
-                                specialCategories,
-                                category,
-                                tags,
-                                specialSelection,
-                                isRequired),
-                        showNoneOption: true,
-                        showAnyOption: true);
-                }
-            }
-        }
-
         private static List<SemanticTag> GetTags(SerializedProperty property)
         {
             List<SemanticTag> tags = new();
@@ -438,59 +357,6 @@ namespace Genix.Editor.Inspectors
             }
 
             return categories;
-        }
-
-        private static bool ContainsCategory(SerializedProperty property, TagCategory category) =>
-            GetCategories(property).Contains(category);
-
-        private void SetSupportSelection(
-            SerializedProperty property,
-            SerializedProperty specialCategories,
-            TagCategory category,
-            IReadOnlyList<SemanticTag> selectedTags,
-            TagSelectionField.SpecialSelection specialSelection,
-            bool isRequired)
-        {
-            serializedObject.Update();
-
-            for (int i = property.arraySize - 1; i >= 0; i--)
-            {
-                SemanticTag existing = property.GetArrayElementAtIndex(i).objectReferenceValue as SemanticTag;
-
-                if (!existing || existing.Category == category)
-                    property.DeleteArrayElementAtIndex(i);
-            }
-
-            for (int i = specialCategories.arraySize - 1; i >= 0; i--)
-            {
-                TagCategory existing = specialCategories
-                    .GetArrayElementAtIndex(i).objectReferenceValue as TagCategory;
-
-                if (!existing || existing == category)
-                    specialCategories.DeleteArrayElementAtIndex(i);
-            }
-
-            bool selectSpecialCategory = selectedTags.Count == 0 &&
-                                         (isRequired
-                                             ? specialSelection == TagSelectionField.SpecialSelection.None
-                                             : specialSelection == TagSelectionField.SpecialSelection.Any);
-
-            if (selectSpecialCategory)
-            {
-                int specialIndex = specialCategories.arraySize;
-                specialCategories.InsertArrayElementAtIndex(specialIndex);
-                specialCategories.GetArrayElementAtIndex(specialIndex).objectReferenceValue = category;
-            }
-
-            foreach (SemanticTag tag in selectedTags.Where(tag => tag && tag.Category == category).Distinct())
-            {
-                int index = property.arraySize;
-                property.InsertArrayElementAtIndex(index);
-                property.GetArrayElementAtIndex(index).objectReferenceValue = tag;
-            }
-
-            serializedObject.ApplyModifiedProperties();
-            EditorUtility.SetDirty(target);
         }
 
         private void DrawWallProximitySection()
@@ -737,49 +603,6 @@ namespace Genix.Editor.Inspectors
                 property,
                 "Neighbor Tag",
                 "Every neighboring asset carrying this asset-compatible semantic tag matches the rule.");
-        }
-
-        private static void DrawAssetTagField(
-            SerializedProperty property,
-            string fieldLabel,
-            string tooltip)
-        {
-            SemanticTag current = property.objectReferenceValue as SemanticTag;
-            string label = current ? current.DisplayName : "Select Asset Tag";
-            Rect rect = EditorGUILayout.GetControlRect();
-            rect = EditorGUI.PrefixLabel(rect, new GUIContent(fieldLabel, tooltip));
-
-            if (!EditorGUI.DropdownButton(rect, new GUIContent(label), FocusType.Keyboard))
-                return;
-
-            GenericMenu menu = new();
-            menu.AddItem(new GUIContent("None"), !current, () =>
-            {
-                property.serializedObject.Update();
-                property.objectReferenceValue = null;
-                property.serializedObject.ApplyModifiedProperties();
-            });
-            menu.AddSeparator(string.Empty);
-
-            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
-            foreach (SemanticTag tag in catalog.Tags
-                         .Where(tag => tag && tag.Category && tag.Category.SupportsAssets)
-                         .OrderBy(tag => tag.Category.DisplayName)
-                         .ThenBy(tag => tag.DisplayName))
-            {
-                SemanticTag captured = tag;
-                menu.AddItem(
-                    new GUIContent($"{tag.Category.DisplayName}/{tag.DisplayName}"),
-                    current == tag,
-                    () =>
-                    {
-                        property.serializedObject.Update();
-                        property.objectReferenceValue = captured;
-                        property.serializedObject.ApplyModifiedProperties();
-                    });
-            }
-
-            menu.DropDown(rect);
         }
 
         private void DrawAssetRelativePlacement()
@@ -1235,43 +1058,6 @@ namespace Genix.Editor.Inspectors
             });
 
             DrawSemanticTagCategoryFields();
-        }
-
-        private void DrawSemanticTagCategoryFields()
-        {
-            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
-
-            List<TagCategory> categories = catalog.Categories
-                .Where(category => category && category.SupportsAssets)
-                .OrderBy(category => category.DisplayName)
-                .ToList();
-
-            if (categories.Count == 0)
-                return;
-
-            foreach (TagCategory category in categories)
-                DrawSemanticTagCategoryField(catalog, category);
-        }
-
-        private void DrawSemanticTagCategoryField(AssetCatalog catalog, TagCategory category)
-        {
-            List<SemanticTag> tags = catalog.Tags
-                .Where(tag => tag && tag.Category == category)
-                .OrderBy(tag => tag.DisplayName)
-                .ToList();
-
-            List<SemanticTag> assignedTags = GetAssignedTagsInCategory(category);
-            bool anySelected = IsAnySelectedInCategory(category);
-
-            TagSelectionField.Draw(
-                category.DisplayName,
-                category,
-                tags,
-                assignedTags,
-                selectedTags => SetAssignedTagsForCategory(category, selectedTags),
-                anySelected: anySelected,
-                onChangedWithSpecialSelection: (selectedTags, specialSelection) =>
-                    SetAssignedTagsForCategory(category, selectedTags, specialSelection == TagSelectionField.SpecialSelection.Any));
         }
 
         private List<SemanticTag> GetAssignedTagsInCategory(TagCategory category)

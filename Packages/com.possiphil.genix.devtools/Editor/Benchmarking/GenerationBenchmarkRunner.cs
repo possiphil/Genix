@@ -4,7 +4,7 @@ using System.Linq;
 using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
-using Genix.Editor.Genix.Editor.Assets;
+using Genix.Editor.Assets;
 using Genix.Editor.Profiling;
 using Genix.Editor.TargetAreas;
 using Genix.Placement;

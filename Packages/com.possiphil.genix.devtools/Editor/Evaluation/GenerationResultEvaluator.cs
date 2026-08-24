@@ -6,7 +6,7 @@ using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Editor.Generation;
-using Genix.Editor.Genix.Editor.Assets;
+using Genix.Editor.Assets;
 using Genix.Layouts;
 using Genix.Placement;
 using Genix.Semantics;
