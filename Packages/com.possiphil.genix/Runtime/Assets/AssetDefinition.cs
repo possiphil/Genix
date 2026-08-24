@@ -926,7 +926,7 @@ namespace Genix.Assets
         /// <summary>Determines whether tag.</summary>
         public bool HasTag(SemanticTag tag)
         {
-            return tag && tag.Category && tag.Category.SupportsAssets && semanticTags.Contains(tag);
+            return tag && tag.SupportsAssets && semanticTags.Contains(tag);
         }
 
         /// <summary>Determines whether any tag.</summary>

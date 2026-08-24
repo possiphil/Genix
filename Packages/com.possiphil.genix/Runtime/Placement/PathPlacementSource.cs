@@ -450,7 +450,7 @@ namespace Genix.Placement
             tags?.Where(IsAssetTag).Distinct().ToList() ?? new List<SemanticTag>();
 
         private static bool IsAssetTag(SemanticTag tag) =>
-            tag && tag.Category && tag.Category.SupportsAssets;
+            tag && tag.SupportsAssets;
     }
 
     /// <summary>Nearest center, tangent, and right vector resolved from a semantic path.</summary>

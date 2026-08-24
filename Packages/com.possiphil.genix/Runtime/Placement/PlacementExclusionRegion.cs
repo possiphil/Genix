@@ -273,7 +273,7 @@ namespace Genix.Placement
 
             foreach (SemanticTag tag in tags)
             {
-                if (tag && tag.Category && tag.Category.SupportsAssets && !normalized.Contains(tag))
+                if (tag && tag.SupportsAssets && !normalized.Contains(tag))
                     normalized.Add(tag);
             }
 

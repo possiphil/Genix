@@ -156,7 +156,7 @@ namespace Genix.Placement
 
         private static List<SemanticTag> NormalizeTags(IEnumerable<SemanticTag> tags) =>
             tags?
-                .Where(tag => tag && tag.Category && tag.Category.SupportsAssets)
+                .Where(tag => tag && tag.SupportsAssets)
                 .Distinct()
                 .ToList() ?? new List<SemanticTag>();
 
