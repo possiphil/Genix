@@ -15,6 +15,32 @@ namespace Genix.Editor.Inspectors
     [CustomEditor(typeof(AssetDefinition))]
     public sealed partial class AssetDefinitionEditor : UnityEditor.Editor
     {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         private static readonly GUIContent AssetNameLabel = new(
             "Asset Name",
             "Designer-facing name used in pools, diagnostics, and generated object names.");
@@ -119,6 +145,7 @@ namespace Genix.Editor.Inspectors
         }
 
         /// <summary>Draws and applies the custom Inspector interface.</summary>
+
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
