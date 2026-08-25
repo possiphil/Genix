@@ -25,6 +25,12 @@
 - `Packages/com.possiphil.genix.devtools/Tests` contains the Unity test assemblies and dashboard.
 - `Packages/com.possiphil.genix.devtools/Evaluation` contains thesis scenes and assets rather than production designer content.
 
+## Internal module boundaries
+
+Large stateful or performance-sensitive types are divided with partial classes only when the parts share one lifecycle or a hot-path call graph. This keeps Unity serialization and direct calls intact while making ownership explicit. Independent providers and value types use separate classes and files instead: target routing, floor sampling, and ceiling sampling are distinct candidate providers, and `GenerationOutcome` is independent from the planning engine.
+
+Partial-file suffixes name responsibilities rather than implementation chronology, such as `.Geometry`, `.Ordering`, `.Relations`, or `.Rendering`. A new behavior belongs in the narrowest matching part. If it requires no shared state, prefer a separate collaborator instead of extending a partial type.
+
 ## Dependency direction
 
 Runtime code does not depend on UnityEditor or SFS types. Editor orchestration depends on the runtime contracts, while integrations implement those contracts for external systems. Tests target runtime behavior through the same public types used by the editor.
