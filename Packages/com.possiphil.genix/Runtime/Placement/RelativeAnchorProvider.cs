@@ -11,7 +11,7 @@ namespace Genix.Placement
 {
 
     /// <summary>Resolves scene and planned-object anchors used by relative-placement constraints.</summary>
-    public static class RelativeAnchorProvider
+    public static partial class RelativeAnchorProvider
     {
         private const float AnchorDistanceTieTolerance = 0.05f;
 
