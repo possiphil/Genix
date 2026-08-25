@@ -281,90 +281,6 @@ namespace Genix.Editor.Inspectors
                    customWallRelationship;
         }
 
-
-        private void DrawSemanticTagsSection()
-        {
-            DrawSectionHeader("Semantic Tags", () =>
-            {
-                using (new EditorGUI.DisabledScope(_semanticTags.arraySize == 0 && _anyTagCategories.arraySize == 0))
-                {
-                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
-                        ClearAssignedSemanticTags();
-                }
-            });
-
-            DrawSemanticTagCategoryFields();
-        }
-
-        private List<SemanticTag> GetAssignedTagsInCategory(TagCategory category)
-        {
-            List<SemanticTag> tags = new();
-
-            for (int i = 0; i < _semanticTags.arraySize; i++)
-            {
-                SemanticTag tag =
-                    _semanticTags.GetArrayElementAtIndex(i).objectReferenceValue as SemanticTag;
-
-                if (tag && tag.Category == category)
-                    tags.Add(tag);
-            }
-
-            return tags;
-        }
-
-        private bool IsAnySelectedInCategory(TagCategory category)
-        {
-            for (int i = 0; i < _anyTagCategories.arraySize; i++)
-            {
-                TagCategory anyCategory =
-                    _anyTagCategories.GetArrayElementAtIndex(i).objectReferenceValue as TagCategory;
-
-                if (anyCategory == category)
-                    return true;
-            }
-
-            return false;
-        }
-
-        private void SetAssignedTagsForCategory(
-            TagCategory category,
-            IReadOnlyList<SemanticTag> selectedTags,
-            bool selectAny = false)
-        {
-            serializedObject.Update();
-
-            RemoveAssignedTagsInCategory(category);
-            RemoveAnyCategory(category);
-
-            if (selectAny)
-            {
-                int anyIndex = _anyTagCategories.arraySize;
-                _anyTagCategories.InsertArrayElementAtIndex(anyIndex);
-                _anyTagCategories.GetArrayElementAtIndex(anyIndex).objectReferenceValue = category;
-
-                serializedObject.ApplyModifiedProperties();
-                EditorUtility.SetDirty(target);
-                return;
-            }
-
-            List<SemanticTag> validTags = selectedTags
-                .Where(tag => tag && tag.Category == category)
-                .Distinct()
-                .ToList();
-
-            if (!category.AllowMultipleTags)
-                validTags = validTags.Take(1).ToList();
-
-            foreach (SemanticTag tag in validTags)
-            {
-                int index = _semanticTags.arraySize;
-                _semanticTags.InsertArrayElementAtIndex(index);
-                _semanticTags.GetArrayElementAtIndex(index).objectReferenceValue = tag;
-            }
-
-            serializedObject.ApplyModifiedProperties();
-            EditorUtility.SetDirty(target);
-        }
         private static void DrawSectionHeader(string title, Action drawButtons)
         {
             using (new EditorGUILayout.HorizontalScope())
@@ -376,41 +292,6 @@ namespace Genix.Editor.Inspectors
 
                 drawButtons?.Invoke();
             }
-        }
-
-        private void RemoveAssignedTagsInCategory(TagCategory category)
-        {
-            for (int i = _semanticTags.arraySize - 1; i >= 0; i--)
-            {
-                SemanticTag tag =
-                    _semanticTags.GetArrayElementAtIndex(i).objectReferenceValue as SemanticTag;
-
-                if (tag && tag.Category == category)
-                    _semanticTags.DeleteArrayElementAtIndex(i);
-            }
-        }
-
-        private void RemoveAnyCategory(TagCategory category)
-        {
-            for (int i = _anyTagCategories.arraySize - 1; i >= 0; i--)
-            {
-                TagCategory existingCategory =
-                    _anyTagCategories.GetArrayElementAtIndex(i).objectReferenceValue as TagCategory;
-
-                if (!existingCategory || existingCategory == category)
-                    _anyTagCategories.DeleteArrayElementAtIndex(i);
-            }
-        }
-
-        private void ClearAssignedSemanticTags()
-        {
-            _semanticTags.ClearArray();
-            _anyTagCategories.ClearArray();
-
-            serializedObject.ApplyModifiedProperties();
-            EditorUtility.SetDirty(target);
-
-            GUI.FocusControl(null);
         }
 
         private void UpdateBoundsFromPrefab()
