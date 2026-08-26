@@ -10,12 +10,10 @@ namespace Genix.Editor.Inspectors
     public sealed class PathPlacementSourceEditor : UnityEditor.Editor
     {
         private SerializedProperty _pathTags;
-        private SerializedProperty _alwaysShowPath;
 
         private void OnEnable()
         {
             _pathTags = serializedObject.FindProperty("pathTags");
-            _alwaysShowPath = serializedObject.FindProperty("alwaysShowPath");
         }
 
         /// <inheritdoc />
