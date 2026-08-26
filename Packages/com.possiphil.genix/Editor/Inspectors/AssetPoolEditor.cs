@@ -75,18 +75,6 @@ namespace Genix.Editor.Inspectors
 
             DrawModeField();
 
-            if (!DesignerUiPreferences.IsAdvanced &&
-                (_tagPlacementLimits.arraySize > 0 || _anchorGroupLimits.arraySize > 0))
-            {
-                using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
-                {
-                    GUILayout.FlexibleSpace();
-                    DesignerUiPreferences.DrawAdvancedActiveIndicator(
-                        true,
-                        "This pool contains advanced shared-count or per-anchor rules. They remain active in Basic mode.");
-                }
-            }
-
             EditorGUILayout.Space(6f);
 
             if (IsStaticPool())

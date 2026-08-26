@@ -154,17 +154,6 @@ namespace Genix.Editor.Inspectors
             DrawAssetNameField();
             DrawPrefabSection();
 
-            if (!DesignerUiPreferences.IsAdvanced && HasAdvancedSettings())
-            {
-                using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
-                {
-                    GUILayout.FlexibleSpace();
-                    DesignerUiPreferences.DrawAdvancedActiveIndicator(
-                        true,
-                        "This asset contains advanced placement constraints or fit settings. They remain active in Basic mode.");
-                }
-            }
-
             EditorGUILayout.Space(4f);
 
             DrawPlacementSection();
@@ -282,31 +271,6 @@ namespace Genix.Editor.Inspectors
                         : "Inside Space has no supporting surface. Match Support Forward therefore cannot resolve a direction.",
                     MessageType.Warning);
             }
-        }
-
-        private bool HasAdvancedSettings()
-        {
-            bool relativePlacementEnabled =
-                _assetRelativePlacement.FindPropertyRelative("enabled").boolValue;
-            bool pathPlacementEnabled = _pathPlacement.FindPropertyRelative("enabled").boolValue;
-            bool customSupportRules =
-                _requiredSupportTags.arraySize > 0 ||
-                _forbiddenSupportTags.arraySize > 0 ||
-                _requiredSupportNoneCategories.arraySize > 0 ||
-                _forbiddenSupportAnyCategories.arraySize > 0;
-            bool customSurfaceFit =
-                (SurfaceFitMode)_surfaceFitMode.enumValueIndex != SurfaceFitMode.Strict ||
-                _surfaceSinkOffset.floatValue > 0.0001f;
-            bool customWallRelationship =
-                (WallProximityMode)_wallProximityMode.enumValueIndex != WallProximityMode.AnyDistance;
-
-            return _spacingRules.arraySize > 0 ||
-                   relativePlacementEnabled ||
-                   pathPlacementEnabled ||
-                   customSupportRules ||
-                   _reserveClearance.boolValue ||
-                   customSurfaceFit ||
-                   customWallRelationship;
         }
 
         private static void DrawSectionHeader(string title, Action drawButtons)
