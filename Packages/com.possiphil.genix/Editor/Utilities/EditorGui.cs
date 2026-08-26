@@ -90,6 +90,16 @@ namespace Genix.Editor.Utilities
             }
         }
 
+        /// <summary>Draws a styled Edit button for use inside a connected action group.</summary>
+        public static void DrawEditAssetButton(Object asset, GUIStyle style, float width, float height)
+        {
+            using (new EditorGUI.DisabledScope(!asset))
+            {
+                if (GUILayout.Button("Edit", style, GUILayout.Width(width), GUILayout.Height(height)))
+                    ShowObjectInInspector(asset);
+            }
+        }
+
         /// <summary>Selects and reveals the object in the Unity Inspector.</summary>
         public static void ShowObjectInInspector(Object obj)
         {
