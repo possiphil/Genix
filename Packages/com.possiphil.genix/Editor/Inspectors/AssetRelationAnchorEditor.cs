@@ -22,7 +22,6 @@ namespace Genix.Editor.Inspectors
         private SerializedProperty _useCustomBounds;
         private SerializedProperty _boundsCenter;
         private SerializedProperty _boundsSize;
-        private SerializedProperty _alwaysShowAnchor;
 
         private void OnEnable()
         {
@@ -33,7 +32,6 @@ namespace Genix.Editor.Inspectors
             _useCustomBounds = serializedObject.FindProperty("useCustomBounds");
             _boundsCenter = serializedObject.FindProperty("boundsCenter");
             _boundsSize = serializedObject.FindProperty("boundsSize");
-            _alwaysShowAnchor = serializedObject.FindProperty("alwaysShowAnchor");
         }
 
         /// <summary>Draws semantic identity, derived bounds, and forward-direction controls.</summary>
