@@ -21,7 +21,6 @@ namespace Genix.Editor.Inspectors
         private SerializedProperty _radius;
         private SerializedProperty _affectedTargets;
         private SerializedProperty _exemptAssetTags;
-        private SerializedProperty _alwaysShowRegion;
 
         private void OnEnable()
         {
@@ -31,7 +30,6 @@ namespace Genix.Editor.Inspectors
             _radius = serializedObject.FindProperty("radius");
             _affectedTargets = serializedObject.FindProperty("affectedTargets");
             _exemptAssetTags = serializedObject.FindProperty("exemptAssetTags");
-            _alwaysShowRegion = serializedObject.FindProperty("alwaysShowRegion");
         }
 
         /// <summary>Draws the custom region inspector.</summary>
