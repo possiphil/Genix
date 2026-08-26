@@ -231,10 +231,7 @@ namespace Genix.Editor.Windows
 
         private void OnGUI()
         {
-            DesignerUiPreferences.DrawWindowToolbar(
-                "Generation",
-                HasAdvancedGeneratorSettings(),
-                "This generation configuration contains hidden surface, distribution, relation, seed, or diagnostics settings. They remain active in Basic mode.");
+            DesignerUiPreferences.DrawWindowToolbar();
 
             _scrollPosition = EditorGUILayout.BeginScrollView(_scrollPosition);
 

@@ -78,10 +78,7 @@ namespace Genix.SpaceFoundation.Editor
 
         private void OnGUI()
         {
-            DesignerUiPreferences.DrawWindowToolbar(
-                "SFS Authoring",
-                !_automaticAnchorRange || !_showPreview,
-                "This authoring configuration contains a custom anchor range or preview setting. Switch to Advanced to inspect it.");
+            DesignerUiPreferences.DrawWindowToolbar();
 
             EditorGUI.BeginChangeCheck();
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
