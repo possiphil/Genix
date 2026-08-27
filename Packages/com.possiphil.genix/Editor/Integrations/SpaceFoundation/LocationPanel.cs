@@ -55,7 +55,7 @@ namespace Genix.SpaceFoundation.Editor
         {
             DrawSectionHeader("Filters", () =>
             {
-                if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                if (GUILayout.Button("Reset", GUILayout.Width(60f)))
                     ClearFilters();
             });
 
@@ -275,7 +275,7 @@ namespace Genix.SpaceFoundation.Editor
             {
                 using (new EditorGUI.DisabledScope(!GetTagSet(anchor)))
                 {
-                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                    if (GUILayout.Button("Reset", GUILayout.Width(60f)))
                         ClearTags(anchor);
                 }
             });
@@ -590,9 +590,18 @@ namespace Genix.SpaceFoundation.Editor
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.Label(title, EditorStyles.boldLabel, GUILayout.ExpandWidth(false));
-                GUILayout.Space(8f);
                 GUILayout.FlexibleSpace();
-                drawButtons?.Invoke();
+                if (EditorGUIUtility.currentViewWidth >= 520f)
+                    drawButtons?.Invoke();
+            }
+
+            if (EditorGUIUtility.currentViewWidth < 520f && drawButtons != null)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.FlexibleSpace();
+                    drawButtons.Invoke();
+                }
             }
         }
     }
