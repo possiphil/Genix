@@ -174,20 +174,6 @@ namespace Genix.Editor.Windows
             return !_filterAssetPoolsByMode || pool.Mode == _poolModeFilter;
         }
 
-        private bool MatchesPoolAssetStateFilter(
-            AssetCatalog catalog,
-            AssetPool pool)
-        {
-            int assetCount = GetPoolAssetCount(catalog, pool);
-
-            return _poolAssetStateFilter switch
-            {
-                PoolAssetStateFilter.HasAssets => assetCount > 0,
-                PoolAssetStateFilter.Empty => assetCount == 0,
-                _ => true
-            };
-        }
-
         private bool MatchesAssetCategoryFilters(AssetDefinition asset)
         {
             foreach (KeyValuePair<TagCategory, List<SemanticTag>> filter in _assetCategoryFilters)

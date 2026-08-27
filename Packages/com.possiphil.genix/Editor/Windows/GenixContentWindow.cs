@@ -69,13 +69,6 @@ namespace Genix.Editor.Windows
             Mode
         }
 
-        private enum PoolAssetStateFilter
-        {
-            All,
-            HasAssets,
-            Empty
-        }
-
         private enum LayoutSortMode
         {
             NewestFirst,
@@ -135,17 +128,10 @@ namespace Genix.Editor.Windows
         private readonly Dictionary<TagCategory, List<SemanticTag>> _assetCategoryFilters = new();
 
         private string _categorySearch = string.Empty;
-        private CategorySortMode _categorySortMode = CategorySortMode.AlphabeticalAscending;
-        private bool _filterCategoriesByMode;
-        private bool _categoryModeFilterAllowsMultiple = true;
-
-        private TagSortMode _tagSortMode = TagSortMode.CategoryAscending;
 
         private string _poolSearch = string.Empty;
-        private PoolSortMode _poolSortMode = PoolSortMode.AlphabeticalAscending;
         private bool _filterAssetPoolsByMode;
         private AssetPoolMode _poolModeFilter = AssetPoolMode.Static;
-        private PoolAssetStateFilter _poolAssetStateFilter = PoolAssetStateFilter.All;
 
         private string _layoutSearch = string.Empty;
         private LayoutSortMode _layoutSortMode = LayoutSortMode.NewestFirst;
