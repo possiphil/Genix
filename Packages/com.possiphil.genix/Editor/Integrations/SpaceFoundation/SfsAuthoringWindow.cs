@@ -58,6 +58,9 @@ namespace Genix.SpaceFoundation.Editor
             if (!_foundation)
                 _foundation = SfsAuthoringSceneBuilder.FindSingleFoundation();
 
+            if (_foundation)
+                SfsAuthoringSceneBuilder.ConfigureFoundationLayerMask(_foundation, out _);
+
             SceneView.duringSceneGui += DrawScenePreview;
             Selection.selectionChanged += OnSelectionChanged;
             RebuildPlan();
@@ -162,39 +165,43 @@ namespace Genix.SpaceFoundation.Editor
 
         private void DrawElementActions()
         {
-            EditorGUILayout.LabelField("Basic Elements", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Quick Add", EditorStyles.boldLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(new GUIContent("Anchor", "Creates an SFS Anchor at the current layout center.")))
+                if (GUILayout.Button(new GUIContent("Add Anchor", "Create an SFS Anchor at the current setup center.")))
                 {
                     SpaceFoundationSystem.SpaceFoundation foundation = EnsureFoundation();
                     if (foundation)
                     {
                         float range = Mathf.Max(40f, foundation.voxelSize * 8f);
                         SfsAuthoringSceneBuilder.CreateAnchor(ResolveCenter(), foundation, range);
+                        ClearSceneValidation();
                     }
                 }
 
-                if (GUILayout.Button(new GUIContent("Box Delimiter", "Creates a collider-backed SFS Delimiter at the current layout center.")))
+                if (GUILayout.Button(new GUIContent("Add Box Delimiter", "Create a voxel-aligned 4 x 4 x 1 SFS delimiter wall at the current setup center.")))
                 {
                     SpaceFoundationSystem.SpaceFoundation foundation = EnsureFoundation();
                     if (foundation)
                     {
-                        float voxelSize = foundation.voxelSize;
-                        SfsAuthoringSceneBuilder.CreateBoxDelimiter(
+                        SfsAuthoringSceneBuilder.CreateGridAlignedBoxDelimiter(
                             ResolveCenter(),
-                            new Vector3(voxelSize * 4f, voxelSize * 4f, voxelSize * 0.92f),
+                            new Vector3Int(4, 4, 1),
                             foundation);
+                        ClearSceneValidation();
                     }
                 }
 
                 using (new EditorGUI.DisabledScope(!Selection.gameObjects.Any(value => value.GetComponent<Collider>())))
                 {
-                    if (GUILayout.Button(new GUIContent("Convert Colliders", "Adds Delimiter components and the correct layer to selected collider objects.")))
+                    if (GUILayout.Button(new GUIContent("Convert Selected", "Turn selected collider objects into SFS delimiters.")))
                     {
                         SpaceFoundationSystem.SpaceFoundation foundation = EnsureFoundation();
                         if (foundation)
+                        {
                             SfsAuthoringSceneBuilder.ConvertSelectedColliders(foundation, out _);
+                            ClearSceneValidation();
+                        }
                     }
                 }
             }
