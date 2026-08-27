@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using Genix.Editor.Infrastructure;
 using Genix.Layouts;
 using UnityEditor;
 using UnityEngine;
@@ -99,5 +100,63 @@ namespace Genix.Editor.Layouts
                 ? string.Equals(targetAreaId, areaId, StringComparison.Ordinal)
                 : string.Equals(targetAreaName, areaName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    [FilePath("Library/Genix/LayoutBrowserIndex.asset", FilePathAttribute.Location.ProjectFolder)]
+    internal sealed class LayoutBrowserIndexStore : ScriptableSingleton<LayoutBrowserIndexStore>
+    {
+        [SerializeField] private int schemaVersion;
+        [SerializeField] private bool complete;
+        [SerializeField] private List<LayoutBrowserIndexEntry> entries = new();
+
+        public bool IsCurrent(int expectedSchemaVersion) =>
+            complete && schemaVersion == expectedSchemaVersion;
+
+        public IReadOnlyList<LayoutBrowserIndexEntry> Entries => entries;
+
+        public void Replace(int newSchemaVersion, IEnumerable<LayoutBrowserIndexEntry> newEntries)
+        {
+            schemaVersion = newSchemaVersion;
+            complete = true;
+            entries = newEntries?.Where(entry => entry != null).ToList() ?? new List<LayoutBrowserIndexEntry>();
+            Save(true);
+        }
+
+        public void ApplyChanges(
+            IEnumerable<string> removedPaths,
+            IEnumerable<LayoutBrowserIndexEntry> changedEntries)
+        {
+            HashSet<string> removed = new(
+                removedPaths?.Where(IsLayoutAssetPath) ?? Array.Empty<string>(),
+                StringComparer.OrdinalIgnoreCase);
+
+            if (removed.Count > 0)
+                entries.RemoveAll(entry => entry == null || removed.Contains(entry.AssetPath));
+
+            foreach (LayoutBrowserIndexEntry changedEntry in changedEntries ?? Array.Empty<LayoutBrowserIndexEntry>())
+            {
+                if (changedEntry == null || !IsLayoutAssetPath(changedEntry.AssetPath))
+                    continue;
+
+                entries.RemoveAll(entry => entry != null &&
+                    string.Equals(entry.AssetPath, changedEntry.AssetPath, StringComparison.OrdinalIgnoreCase));
+                entries.Add(changedEntry);
+            }
+
+            Save(true);
+        }
+
+        public void MarkStale()
+        {
+            complete = false;
+            entries.Clear();
+            Save(true);
+        }
+
+        private static bool IsLayoutAssetPath(string path) =>
+            !string.IsNullOrWhiteSpace(path) &&
+            path.EndsWith(".asset", StringComparison.OrdinalIgnoreCase) &&
+            (path.Equals(ProjectContentPaths.Layouts, StringComparison.OrdinalIgnoreCase) ||
+             path.StartsWith(ProjectContentPaths.Layouts + "/", StringComparison.OrdinalIgnoreCase));
     }
 }
