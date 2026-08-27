@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
+using Genix.Editor.UI;
 using Genix.Extensions;
 using UnityEditor;
 using UnityEngine;
@@ -88,21 +89,13 @@ namespace Genix.Editor.Windows
 
             DrawSectionHeader($"Asset Pools ({assetPools.Count})", () =>
             {
-                DrawPoolSortDropdown();
-
-                if (GUILayout.Button("Create", GUILayout.Width(60f)))
+                if (GUILayout.Button("New Pool", GUILayout.Width(72f)))
                     CreatePool(AssetPoolMode.Static);
 
                 using (new EditorGUI.DisabledScope(!_selectedPool))
                 {
-                    if (GUILayout.Button("Delete", GUILayout.Width(60f)))
+                    if (GUILayout.Button("Delete…", GUILayout.Width(64f)))
                         DeleteSelectedPool();
-                }
-
-                using (new EditorGUI.DisabledScope(assetPools.Count == 0))
-                {
-                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
-                        ClearAssetPools();
                 }
             });
 
@@ -111,9 +104,7 @@ namespace Genix.Editor.Windows
                 _listScroll = EditorGUILayout.BeginScrollView(_listScroll);
 
                 if (assetPools.Count == 0)
-                {
-                    GUILayout.Space(EditorGUIUtility.singleLineHeight);
-                }
+                    DesignerTerminology.DrawEmptyState("No pools match the current filters.");
                 else
                 {
                     foreach (AssetPool pool in assetPools)
@@ -122,25 +113,6 @@ namespace Genix.Editor.Windows
 
                 EditorGUILayout.EndScrollView();
             }
-        }
-
-        private void DrawPoolSortDropdown()
-        {
-            PoolSortMode[] modes =
-            {
-                PoolSortMode.AlphabeticalAscending,
-                PoolSortMode.AssetCountDescending,
-                PoolSortMode.Mode
-            };
-
-            string[] labels =
-            {
-                "Name (A-Z)",
-                "Most Assets First",
-                "Pool Mode"
-            };
-
-            _poolSortMode = DrawSortDropdown(_poolSortMode, modes, labels);
         }
 
         private void DrawPoolListItem(
