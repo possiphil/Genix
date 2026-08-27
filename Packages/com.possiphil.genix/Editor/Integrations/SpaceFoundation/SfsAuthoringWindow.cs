@@ -38,13 +38,13 @@ namespace Genix.SpaceFoundation.Editor
         [SerializeField] private List<Vector2Int> _customFootprint = new();
         [SerializeField] private bool _automaticAnchorRange = true;
         [SerializeField] private float _anchorRangeOverride = 40f;
-        [SerializeField] private bool _showValidation;
         [SerializeField] private bool _showPreview = true;
 
         private Vector2 _scroll;
         private SfsAuthoringPlan _plan;
         private string _planError = string.Empty;
         private List<SfsAuthoringValidationMessage> _sceneMessages = new();
+        private bool _sceneValidationHasRun;
 
         [MenuItem("Tools/Genix/SFS Authoring", false, 20)]
         public static void Open()
@@ -445,23 +445,35 @@ namespace Genix.SpaceFoundation.Editor
             }
         }
 
-        private void DrawValidation()
+        private void CheckScene()
         {
-            _showValidation = EditorGUILayout.Foldout(_showValidation, "Scene Validation", true);
-            if (!_showValidation)
+            _sceneMessages = SfsAuthoringValidator.ValidateScene(_foundation);
+            _sceneValidationHasRun = true;
+        }
+
+        private void DrawSceneValidationResult()
+        {
+            if (!_sceneValidationHasRun)
                 return;
 
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            bool drewIssue = false;
+            foreach (SfsAuthoringValidationMessage message in _sceneMessages)
             {
-                if (GUILayout.Button("Validate Scene"))
-                    _sceneMessages = SfsAuthoringValidator.ValidateScene(_foundation);
-
-                foreach (SfsAuthoringValidationMessage message in _sceneMessages)
+                if (message.Type is MessageType.Warning or MessageType.Error)
                 {
-                    if (message.Type is MessageType.Warning or MessageType.Error)
-                        EditorGUILayout.HelpBox(message.Text, message.Type);
+                    EditorGUILayout.HelpBox(message.Text, message.Type);
+                    drewIssue = true;
                 }
             }
+
+            if (!drewIssue)
+                EditorGUILayout.HelpBox("Scene setup is valid.", MessageType.Info);
+        }
+
+        private void ClearSceneValidation()
+        {
+            _sceneMessages.Clear();
+            _sceneValidationHasRun = false;
         }
 
         private void CreateLayout(bool computeAfterCreation)
@@ -478,13 +490,13 @@ namespace Genix.SpaceFoundation.Editor
             }
 
             _sceneMessages = SfsAuthoringValidator.ValidateScene(foundation);
+            _sceneValidationHasRun = true;
             if (!computeAfterCreation)
                 return;
 
             SfsAuthoringValidationMessage firstError = _sceneMessages.FirstOrDefault(value => value.Type == MessageType.Error);
             if (!string.IsNullOrEmpty(firstError.Text))
             {
-                _showValidation = true;
                 EditorUtility.DisplayDialog(
                     "SFS Compute Blocked",
                     $"The layout was created, but Compute was not started:\n\n{firstError.Text}",
