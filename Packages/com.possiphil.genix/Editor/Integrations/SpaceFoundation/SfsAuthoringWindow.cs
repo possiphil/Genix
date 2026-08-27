@@ -115,51 +115,62 @@ namespace Genix.SpaceFoundation.Editor
 
         private void DrawFoundationSection()
         {
-            EditorGUILayout.LabelField("Space Foundation", EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("Space Foundation", EditorStyles.boldLabel);
+                using (new EditorGUI.DisabledScope(!_foundation))
+                {
+                    if (GUILayout.Button(new GUIContent("Check Scene", "Check the selected Foundation, delimiter layer, anchors, and colliders."), EditorStyles.miniButton, GUILayout.Width(100f)))
+                        CheckScene();
+                }
+            }
+
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
+                SpaceFoundationSystem.SpaceFoundation previousFoundation = _foundation;
                 _foundation = (SpaceFoundationSystem.SpaceFoundation)EditorGUILayout.ObjectField(
                     new GUIContent(
                         "Foundation",
-                        "The Space Foundation that owns the generated anchors and defines voxel size and delimiter layers."),
+                        "Choose the Space Foundation that owns generated anchors and defines voxel size and delimiter layers."),
                     _foundation,
                     typeof(SpaceFoundationSystem.SpaceFoundation),
                     true);
+                if (_foundation != previousFoundation)
+                {
+                    if (_foundation)
+                        SfsAuthoringSceneBuilder.ConfigureFoundationLayerMask(_foundation, out _);
+
+                    ClearSceneValidation();
+                }
 
                 if (_foundation)
                 {
                     using (new EditorGUI.DisabledScope(true))
-                        EditorGUILayout.FloatField(new GUIContent("Voxel Size", "The selected Foundation's voxel size is preserved."), _foundation.voxelSize);
+                        EditorGUILayout.FloatField(new GUIContent("Voxel Size (units)", "The selected Foundation's voxel size is preserved."), _foundation.voxelSize);
                 }
                 else
                 {
                     _newFoundationVoxelSize = EditorGUILayout.FloatField(
-                        new GUIContent("New Voxel Size", "Voxel size used only when this window creates a new Foundation."),
+                        new GUIContent("New Voxel Size (units)", "Use this size when Genix creates a new Foundation."),
                         _newFoundationVoxelSize);
                 }
 
-                using (new EditorGUILayout.HorizontalScope())
+                if (GUILayout.Button(_foundation ? "Select Foundation" : "Create Foundation"))
                 {
-                    if (GUILayout.Button(_foundation ? "Select Foundation" : "Create Foundation"))
+                    if (_foundation)
                     {
-                        if (_foundation)
-                        {
-                            Selection.activeObject = _foundation.gameObject;
-                            EditorGUIUtility.PingObject(_foundation.gameObject);
-                        }
-                        else
-                        {
-                            _foundation = SfsAuthoringSceneBuilder.CreateFoundation(_newFoundationVoxelSize);
-                            RebuildPlan();
-                        }
+                        Selection.activeObject = _foundation.gameObject;
+                        EditorGUIUtility.PingObject(_foundation.gameObject);
                     }
-
-                    using (new EditorGUI.DisabledScope(!_foundation))
+                    else
                     {
-                        if (GUILayout.Button(new GUIContent("Configure Layer", "Adds the SFS Delimiter layer to this Foundation's delimiting mask.")))
-                            SfsAuthoringSceneBuilder.ConfigureFoundationLayerMask(_foundation, out _);
+                        _foundation = SfsAuthoringSceneBuilder.CreateFoundation(_newFoundationVoxelSize);
+                        ClearSceneValidation();
+                        RebuildPlan();
                     }
                 }
+
+                DrawSceneValidationResult();
             }
         }
 
