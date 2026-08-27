@@ -4,6 +4,7 @@ using System.Linq;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Editor.SceneConfiguration;
+using Genix.Editor.UI;
 using Genix.Extensions;
 using Genix.Layouts;
 using Genix.Placement;
@@ -147,6 +148,12 @@ namespace Genix.Editor.Windows
             IReadOnlyList<SceneSetupObjectEntry> entries,
             LayerMask configuredLayers)
         {
+            if (position.width < SceneSetupMinimumTableWidth)
+            {
+                DrawCompactSceneSetupList(entries, configuredLayers);
+                return;
+            }
+
             float tableHeight = Mathf.Clamp(48f + entries.Count * 24f, 110f, 420f);
             float tableWidth = Mathf.Max(SceneSetupMinimumTableWidth, position.width - 38f);
 
@@ -165,12 +172,7 @@ namespace Genix.Editor.Windows
                 DrawSceneSetupHeader(headerRect);
 
                 if (entries.Count == 0)
-                {
-                    GUILayoutUtility.GetRect(
-                        tableWidth,
-                        EditorGUIUtility.singleLineHeight,
-                        GUILayout.Width(tableWidth));
-                }
+                    DesignerTerminology.DrawEmptyState("No scene objects match the current filters.");
                 else
                 {
                     foreach (SceneSetupObjectEntry entry in entries)
@@ -246,6 +248,93 @@ namespace Genix.Editor.Windows
             EditorGUI.LabelField(columns.Tags, "Collider-free", EditorStyles.centeredGreyMiniLabel);
             EditorGUI.LabelField(columns.Relation, "-", EditorStyles.centeredGreyMiniLabel);
             EditorGUI.LabelField(columns.Capacity, "-", EditorStyles.centeredGreyMiniLabel);
+        }
+
+        private void DrawCompactSceneSetupList(
+            IReadOnlyList<SceneSetupObjectEntry> entries,
+            LayerMask configuredLayers)
+        {
+            float listHeight = Mathf.Clamp(42f + entries.Count * 58f, 110f, 420f);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                _sceneSetupScroll = EditorGUILayout.BeginScrollView(
+                    _sceneSetupScroll,
+                    GUILayout.Height(listHeight));
+
+                if (entries.Count == 0)
+                {
+                    DesignerTerminology.DrawEmptyState("No scene objects match the current filters.");
+                }
+                else
+                {
+                    foreach (SceneSetupObjectEntry entry in entries)
+                        DrawCompactSceneSetupEntry(entry, configuredLayers);
+                }
+
+                EditorGUILayout.EndScrollView();
+            }
+        }
+
+        private void DrawCompactSceneSetupEntry(
+            SceneSetupObjectEntry entry,
+            LayerMask configuredLayers)
+        {
+            if (entry?.GameObject == null)
+                return;
+
+            bool selected = entry.MatchesDetailTarget(_selectedSceneSetupObject);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUIStyle titleStyle = new(EditorStyles.miniButton)
+                    {
+                        alignment = TextAnchor.MiddleLeft,
+                        fontStyle = selected ? FontStyle.Bold : FontStyle.Normal
+                    };
+                    if (GUILayout.Button(
+                            new GUIContent(entry.GameObject.name, $"Select {entry.GameObject.name} in the scene."),
+                            titleStyle))
+                    {
+                        Selection.activeGameObject = entry.GameObject;
+                        EditorGUIUtility.PingObject(entry.GameObject);
+                        SelectObject(entry.DetailTarget);
+                    }
+
+                    string status = GetSceneSetupStatus(entry, configuredLayers, out MessageType statusType);
+                    GUILayout.Label(
+                        GetSceneSetupStatusContent(status, statusType),
+                        GUILayout.Width(20f),
+                        GUILayout.Height(18f));
+                }
+
+                EditorGUILayout.LabelField(
+                    GetCompactSceneSetupSummary(entry),
+                    EditorStyles.miniLabel);
+            }
+        }
+
+        private static string GetCompactSceneSetupSummary(SceneSetupObjectEntry entry)
+        {
+            if (entry.Type == SceneSetupObjectType.ExclusionRegion)
+                return $"Exclusion Region · {entry.ExclusionRegion.AffectedTargets.ToDisplayName()}";
+
+            if (entry.Type == SceneSetupObjectType.RelationAnchor)
+            {
+                string represented = entry.RelationAnchor.RepresentedAsset
+                    ? entry.RelationAnchor.RepresentedAsset.AssetName
+                    : "Tag identity";
+                return $"Relation Anchor · Represents {represented}";
+            }
+
+            string layer = LayerMask.LayerToName(entry.GameObject.layer);
+            string tags = entry.SurfaceDescriptor
+                ? GetSurfaceTagSummary(entry.SurfaceDescriptor)
+                : "Default settings";
+            string capacity = entry.SurfaceDescriptor
+                ? GetCapacitySummary(entry.SurfaceDescriptor)
+                : "Unlimited";
+            return $"Surface · {layer} · {tags} · Max {capacity}";
         }
 
         private List<SceneSetupObjectEntry> GetVisibleSceneSetupEntries(LayerMask configuredLayers)
