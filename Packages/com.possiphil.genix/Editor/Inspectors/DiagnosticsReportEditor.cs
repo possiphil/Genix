@@ -514,7 +514,7 @@ namespace Genix.Editor.Inspectors
         {
             EditorGUILayout.Space(4f);
 
-            _showSceneViewOptions = EditorGUILayout.Foldout(_showSceneViewOptions, "Scene View", true);
+            _showSceneViewOptions = EditorGUILayout.Foldout(_showSceneViewOptions, "Scene View Overlay", true);
 
             if (!_showSceneViewOptions)
                 return;
@@ -524,13 +524,13 @@ namespace Genix.Editor.Inspectors
             using (new EditorGUI.IndentLevelScope())
             {
                 DiagnosticsPreview.ShowBounds = EditorGUILayout.Toggle(
-                    new GUIContent("Show Bounds", "Draw the recorded target area's world bounds."),
+                    new GUIContent("Show Target Bounds", "Draw the recorded target area's world bounds."),
                     DiagnosticsPreview.ShowBounds);
 
                 if (report.SupportsGrid)
                 {
                     DiagnosticsPreview.ShowGrid = EditorGUILayout.Toggle(
-                        new GUIContent("Show Grid", "Draw recorded grid cells for Grid and Jittered Grid sampling."),
+                        new GUIContent("Show Sampling Grid", "Draw recorded grid cells for Grid and Jittered Grid sampling."),
                         DiagnosticsPreview.ShowGrid);
                 }
                 else
@@ -539,21 +539,21 @@ namespace Genix.Editor.Inspectors
                 }
 
                 DiagnosticsPreview.ShowCandidateSeeds = EditorGUILayout.Toggle(
-                    new GUIContent("Show Candidates", "Draw the raw candidate positions captured in this report."),
+                    new GUIContent("Show Candidate Positions", "Draw the sampled candidate positions captured in this report."),
                     DiagnosticsPreview.ShowCandidateSeeds);
 
                 DiagnosticsPreview.ShowAccepted = EditorGUILayout.Toggle(
-                    new GUIContent("Show Accepted", "Draw accepted placement attempts from this report."),
+                    new GUIContent("Show Accepted Attempts", "Draw accepted asset placement attempts from this report."),
                     DiagnosticsPreview.ShowAccepted);
 
                 DiagnosticsPreview.ShowRejected = EditorGUILayout.Toggle(
-                    new GUIContent("Show Rejected", "Draw rejected placement attempts and their recorded bounds."),
+                    new GUIContent("Show Rejected Attempts", "Draw rejected asset placement attempts and their recorded bounds."),
                     DiagnosticsPreview.ShowRejected);
 
                 if (report.SupportsClusters)
                 {
                     DiagnosticsPreview.ShowClusters = EditorGUILayout.Toggle(
-                        new GUIContent("Show Clusters", "Draw recorded cluster centers and radii for Cluster sampling."),
+                        new GUIContent("Show Cluster Regions", "Draw recorded cluster centers and radii for Cluster sampling."),
                         DiagnosticsPreview.ShowClusters);
                 }
                 else
