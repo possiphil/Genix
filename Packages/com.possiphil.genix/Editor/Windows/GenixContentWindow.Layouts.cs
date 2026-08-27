@@ -208,15 +208,19 @@ namespace Genix.Editor.Windows
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Preview A"))
-                    PreviewContentLayout(layout, LayoutPreviewSlot.A);
+                bool isPreviewing = LayoutWorkflow.IsPreviewing(layout);
+                bool shouldPreview = GUILayout.Toggle(
+                    isPreviewing,
+                    new GUIContent(
+                        isPreviewing ? "Hide Preview" : "Preview Layout",
+                        "Show or hide this saved layout as a non-persistent Scene view preview."),
+                    GUI.skin.button);
+                if (shouldPreview != isPreviewing)
+                    ToggleContentLayoutPreview(layout, shouldPreview);
+            }
 
-                if (GUILayout.Button("Preview B"))
-                    PreviewContentLayout(layout, LayoutPreviewSlot.B);
-
-                if (GUILayout.Button("Clear Preview"))
-                    LayoutWorkflow.ClearPreview();
-
+            using (new EditorGUILayout.HorizontalScope())
+            {
                 using (new EditorGUI.DisabledScope(!canApply))
                 {
                     if (GUILayout.Button("Apply"))
@@ -240,9 +244,15 @@ namespace Genix.Editor.Windows
             _layoutTargetAreaSelector.Draw("Target Area");
         }
 
-        private void PreviewContentLayout(SavedLayout layout, LayoutPreviewSlot slot)
+        private static void ToggleContentLayoutPreview(SavedLayout layout, bool show)
         {
-            if (!LayoutWorkflow.PreviewLayout(layout, slot, out string error))
+            if (!show)
+            {
+                LayoutWorkflow.ClearPreview();
+                return;
+            }
+
+            if (!LayoutWorkflow.PreviewLayout(layout, out string error))
                 Debug.LogWarning(error);
         }
 

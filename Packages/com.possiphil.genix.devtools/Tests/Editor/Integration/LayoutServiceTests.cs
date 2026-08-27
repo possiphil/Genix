@@ -27,13 +27,13 @@ namespace Genix.Tests.Integration
         {
             _rootExisted = GameObject.Find("Genix");
             _scene = new GenerationTestScene(sourceName: "Layout Test " + System.Guid.NewGuid().ToString("N"));
-            LayoutPreviewService.ClearAll();
+            LayoutPreviewService.Clear();
         }
 
         [TearDown]
         public void TearDown()
         {
-            LayoutPreviewService.ClearAll();
+            LayoutPreviewService.Clear();
             GeneratedHierarchy.Clear(_scene.AreaSource);
             _scene.Dispose();
 
@@ -86,7 +86,7 @@ namespace Genix.Tests.Integration
             Object[] previousSelection = { _scene.AreaRoot };
             Selection.objects = previousSelection;
 
-            bool shown = LayoutPreviewService.Show(layout, LayoutPreviewSlot.A, out string error);
+            bool shown = LayoutPreviewService.Show(layout, out string error);
 
             Assert.That(shown, Is.True, error);
             GameObject root = GameObject.Find("Genix Layout Preview A");
@@ -95,8 +95,9 @@ namespace Genix.Tests.Integration
             Assert.That(root.GetComponentInChildren<Collider>(true).enabled, Is.False);
             Assert.That(Selection.objects, Is.EqualTo(previousSelection));
 
-            LayoutPreviewService.Clear(LayoutPreviewSlot.A);
-            Assert.That(GameObject.Find("Genix Layout Preview A"), Is.Null);
+            LayoutPreviewService.Clear();
+            Assert.That(GameObject.Find("Genix Layout Preview"), Is.Null);
+            Assert.That(LayoutPreviewService.IsShowing(layout), Is.False);
         }
 
         [Test]
