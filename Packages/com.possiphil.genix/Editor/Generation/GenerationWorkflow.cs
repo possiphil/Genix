@@ -29,7 +29,7 @@ namespace Genix.Editor.Generation
         /// <summary>Indicates whether preview plan.</summary>
         public static bool HasPreviewPlan => _lastPreviewPlan is { Count: > 0 };
 
-        /// <summary>Plans and applies a generation request to the scene.</summary>
+        /// <summary>Plans and appends a generation request without clearing existing output in the target area.</summary>
         public static void Generate(GenerationRequest request)
         {
             if (!Validate(request))
