@@ -23,6 +23,14 @@ namespace Genix.Editor.Layouts
         /// <summary>Invalidates the editor-side saved-layout catalog after project asset changes.</summary>
         public static void InvalidateLayoutCache() => LayoutRepository.InvalidateCache();
 
+        internal static LayoutBrowserSnapshot BrowseLayouts() => LayoutBrowserIndex.BrowseAll();
+
+        internal static LayoutBrowserSnapshot BrowseLayoutsForArea(IAreaSource areaSource) =>
+            LayoutBrowserIndex.BrowseArea(areaSource);
+
+        internal static LayoutBrowserSnapshot BrowseLayoutsForCurrentScene() =>
+            LayoutBrowserIndex.BrowseCurrentScene();
+
         /// <summary>Determines whether a layout was captured for the specified target area.</summary>
         public static bool MatchesArea(SavedLayout layout, IAreaSource areaSource) =>
             LayoutRepository.MatchesArea(layout, areaSource);
