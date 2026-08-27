@@ -52,19 +52,19 @@ namespace Genix.Editor.Diagnostics
                 RejectionReason.ClearanceBlocked =>
                     "The asset visual or its reserved Clearance conflicts with scene geometry, another generated object, or another reserved clearance volume. Move the conflicting object or reduce the reserved Clearance.",
                 RejectionReason.MissingAssetRelationAnchor =>
-                    "This asset requires a semantic relative-placement target, but no matching generated asset or Asset Relation Anchor is available from the selected source.",
+                    "Placement Relative to Objects requires a matching generated object or Asset Relation Anchor, but none is available from the selected Anchor Objects source.",
                 RejectionReason.OutsideAssetRelationRange =>
-                    "Matching relation anchors exist, but the candidate is outside the configured minimum/maximum 3D distance from their bounds.",
+                    "Matching relation anchors exist, but the position is outside their configured Minimum and Maximum Distance.",
                 RejectionReason.WrongAssetRelationSide =>
-                    "A matching relation anchor is in range, but the candidate is outside its required Front, Back, Left, Right, Above, or Below sector. Check the anchor direction and selected sectors.",
+                    "A matching relation anchor is in range, but the position is outside the selected Place On Sides sectors. Check the anchor direction and selected sides.",
                 RejectionReason.DifferentAssetRelationSupportSurface =>
-                    "Require Same Support Surface is enabled, but candidate and anchor do not reference the same Placement Surface Descriptor. Assign the correct descriptor to fixed Asset Relation Anchors.",
+                    "Same Support Surface is enabled, but the position and anchor use different configured surfaces. Assign the correct support surface to the fixed relation anchor.",
                 RejectionReason.AssetRelationAnchorCapacityReached =>
-                    "Every matching relation anchor near this candidate already reached this asset's Per Anchor Count maximum. Increase the count, choose At Least or Unlimited, provide more anchors, or request fewer instances.",
+                    "Every nearby matching anchor reached this asset's Instances per Anchor maximum. Increase the count, provide more anchors, or request fewer instances.",
                 RejectionReason.AssetRelationGroupCapacityReached =>
                     "The matched anchor reached a pool-level Per-Anchor Group maximum shared by this asset tag. Increase the group maximum, change the member tag, or provide another matching anchor.",
                 RejectionReason.OutsideAssetRelationBounds =>
-                    "Require Inside Anchor Bounds is enabled, but the complete asset does not fit inside the matched semantic region. Enlarge the anchor bounds, reduce the asset footprint, or provide another matching region.",
+                    "Stay Inside Anchor Area is enabled, but the complete asset does not fit. Enlarge the anchor bounds, reduce the asset footprint, or provide another matching area.",
                 RejectionReason.MissingPathReference =>
                     "This asset requires a semantic path, but the target area contains no active Path Placement Source with the selected tag.",
                 RejectionReason.OutsidePathDistance =>
