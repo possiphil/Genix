@@ -220,15 +220,15 @@ namespace Genix.SpaceFoundation.Editor
 
         private void DrawLayoutSection()
         {
-            EditorGUILayout.LabelField("Layout", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Location Setup", EditorStyles.boldLabel);
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                _layoutType = (SfsAuthoringLayoutType)EditorGUILayout.EnumPopup(
-                    new GUIContent("Layout Type", GetLayoutTooltip(_layoutType)),
-                    _layoutType);
                 _layoutName = EditorGUILayout.TextField(
-                    new GUIContent("Name", "Name of the generated scene hierarchy."),
+                    new GUIContent("Location Name", "Name the generated scene hierarchy."),
                     _layoutName);
+                _layoutType = (SfsAuthoringLayoutType)EditorGUILayout.EnumPopup(
+                    new GUIContent("Setup Type", GetLayoutTooltip(_layoutType)),
+                    _layoutType);
 
                 DrawCenterFields();
                 EditorGUILayout.Space(3f);
@@ -255,7 +255,7 @@ namespace Genix.SpaceFoundation.Editor
                     if (!_automaticAnchorRange)
                     {
                         _anchorRangeOverride = EditorGUILayout.FloatField(
-                            new GUIContent("Anchor Range", "Maximum world-space distance that SFS may explore from every generated anchor."),
+                            new GUIContent("Anchor Range (units)", "Maximum distance SFS may explore from each generated anchor."),
                             _anchorRangeOverride);
                     }
 
@@ -269,28 +269,28 @@ namespace Genix.SpaceFoundation.Editor
         private void DrawCenterFields()
         {
             _centerMode = (SfsAuthoringCenterMode)EditorGUILayout.EnumPopup(
-                new GUIContent("Center Source", "Manual position, current Scene view pivot, or bounds of the selected objects."),
+                new GUIContent("Position Source", "Place the setup manually, at the Scene view pivot, or around the selected objects."),
                 _centerMode);
 
             if (_centerMode == SfsAuthoringCenterMode.Manual)
             {
-                _manualCenter = EditorGUILayout.Vector3Field("Center", _manualCenter);
+                _manualCenter = EditorGUILayout.Vector3Field("Position", _manualCenter);
             }
             else
             {
                 using (new EditorGUI.DisabledScope(true))
-                    EditorGUILayout.Vector3Field("Resolved Center", ResolveCenter());
+                    EditorGUILayout.Vector3Field("Resolved Position", ResolveCenter());
             }
         }
 
         private void DrawBoundedFields()
         {
             _sizeMode = (SfsAuthoringSizeMode)EditorGUILayout.EnumPopup(
-                new GUIContent("Size Input", "World units round up to full cells; voxel counts specify exact free cells; Fit Selection uses selected geometry bounds."),
+                new GUIContent("Size Input", "World size rounds up to complete cells. Cell count is exact. Fit Selection uses selected geometry."),
                 _sizeMode);
 
             if (_sizeMode == SfsAuthoringSizeMode.WorldUnits)
-                _worldSize = EditorGUILayout.Vector3Field("Requested Size", _worldSize);
+                _worldSize = EditorGUILayout.Vector3Field("Requested Size (units)", _worldSize);
             else if (_sizeMode == SfsAuthoringSizeMode.VoxelCounts)
                 _voxelCounts = EditorGUILayout.Vector3IntField("Free Voxel Cells", _voxelCounts);
             else
@@ -300,10 +300,10 @@ namespace Genix.SpaceFoundation.Editor
         private void DrawGridFields()
         {
             _gridCounts = EditorGUILayout.Vector3IntField(
-                new GUIContent("Grid Counts", "Number of locations on X, Y, and Z. For example, 1 x 2 x 1 creates two stacked locations."),
+                new GUIContent("Location Counts", "Number of locations on X, Y, and Z. For example, 1 x 2 x 1 creates two stacked locations."),
                 _gridCounts);
             _separatorCells = EditorGUILayout.Vector3IntField(
-                new GUIContent("Separator Cells", "Blocked voxel bands between neighbouring locations. One cell is the safe default."),
+                new GUIContent("Separation (cells)", "Blocked cell bands between neighboring locations. One cell is the safe default."),
                 _separatorCells);
             _usePerAxisRoomSizes = EditorGUILayout.Toggle(
                 new GUIContent("Per-Axis Sizes", "Use a separate exact free-cell count for each X column, Y level, and Z row while keeping every row and column aligned."),
@@ -315,7 +315,7 @@ namespace Genix.SpaceFoundation.Editor
                     new GUIContent("Room Size Input", "Uniform room size in world units or exact voxel counts."),
                     _sizeMode == SfsAuthoringSizeMode.FitSelection ? SfsAuthoringSizeMode.WorldUnits : _sizeMode);
                 if (_sizeMode == SfsAuthoringSizeMode.WorldUnits)
-                    _worldSize = EditorGUILayout.Vector3Field("Room Size", _worldSize);
+                    _worldSize = EditorGUILayout.Vector3Field("Room Size (units)", _worldSize);
                 else
                     _voxelCounts = EditorGUILayout.Vector3IntField("Room Voxel Cells", _voxelCounts);
             }
@@ -336,10 +336,10 @@ namespace Genix.SpaceFoundation.Editor
                 new GUIContent("Module Grid", "Width and depth of the footprint mask in modules."),
                 _footprintDimensions);
             _footprintTileCells = EditorGUILayout.Vector2IntField(
-                new GUIContent("Cells Per Module", "Free voxel cells represented by each occupied footprint module."),
+                new GUIContent("Module Size (cells)", "Free cells represented by each occupied footprint module."),
                 _footprintTileCells);
             _footprintHeightCells = EditorGUILayout.IntField(
-                new GUIContent("Height Cells", "Free vertical voxel cells in the location."),
+                new GUIContent("Height (cells)", "Free vertical cells in the location."),
                 _footprintHeightCells);
 
             DrawFootprintMask();
@@ -440,7 +440,7 @@ namespace Genix.SpaceFoundation.Editor
                     _plan.ActualCenter);
                 EditorGUILayout.Vector3Field("Requested Size", _plan.RequestedSize);
                 EditorGUILayout.Vector3Field(new GUIContent(
-                        "Actual Voxel Size",
+                        "Actual Size",
                         _plan.InteriorVolumes.Count > PreviewVolumeLimit
                             ? $"Scene preview is limited to {PreviewVolumeLimit} of {_plan.InteriorVolumes.Count} interior volumes; creation is not limited."
                             : "Voxel-aligned size used by the generated layout."),
@@ -454,10 +454,10 @@ namespace Genix.SpaceFoundation.Editor
             {
                 using (new EditorGUI.DisabledScope(_plan == null))
                 {
-                    if (GUILayout.Button("Create Layout", GUILayout.Height(32f)))
+                    if (GUILayout.Button("Create Location", GUILayout.Height(32f)))
                         CreateLayout(computeAfterCreation: false);
 
-                    if (GUILayout.Button(new GUIContent("Create + Compute", "Creates the layout, validates the scene, then runs the installed SFS Compute Graph command."), GUILayout.Height(32f)))
+                    if (GUILayout.Button(new GUIContent("Create and Compute", "Create the location, check the scene, then run the SFS Compute Graph command."), GUILayout.Height(32f)))
                         CreateLayout(computeAfterCreation: true);
                 }
             }
