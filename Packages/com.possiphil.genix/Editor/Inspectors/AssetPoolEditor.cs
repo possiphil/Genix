@@ -98,7 +98,7 @@ namespace Genix.Editor.Inspectors
             {
                 EditorGUILayout.LabelField(new GUIContent(
                     "Per-Anchor Groups",
-                    "Constrains the combined count of an asset-tag group independently for every matching relation anchor. Member assets still use their own Asset Relation settings for distance, side, and facing."),
+                    "Set a separate combined count for a tagged asset group at every matching anchor. Member assets still use their own distance, side, and facing rules."),
                     EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
 
@@ -145,8 +145,8 @@ namespace Genix.Editor.Inspectors
                     }
 
                     EditorGUILayout.PropertyField(source, new GUIContent(
-                        "Anchor Source",
-                        "Any accepts generated output and explicit scene anchors. The narrower options limit which anchors receive this group count."));
+                        "Anchor Objects",
+                        "Choose whether generated objects, scene anchors, or both may own this group count."));
                     EditorGUILayout.PropertyField(anchorScope, new GUIContent(
                         "Anchor Match",
                         "Choose one concrete anchor asset or every anchor carrying an asset-compatible tag."));
@@ -167,7 +167,7 @@ namespace Genix.Editor.Inspectors
                     DrawAnchorGroupTagField(i, memberTag, true, "Member Tag",
                         "All dependent assets carrying this tag share the count at each matched anchor.");
                     EditorGUILayout.PropertyField(mode, new GUIContent(
-                        "Cardinality",
+                        "Count Rule",
                         "At Most only limits. At Least actively fills a minimum. Exactly enforces one value. Between enforces an inclusive range."));
 
                     AssetRelativeCardinalityMode cardinality =
@@ -271,7 +271,7 @@ namespace Genix.Editor.Inspectors
             {
                 EditorGUILayout.LabelField(new GUIContent(
                     "Shared Tag Counts",
-                    "Set a combined minimum and maximum for all existing and newly generated assets carrying a tag. Counts apply across prefab variants sharing the tag and include existing generated output. Use 1 to 1 for exactly one variant; 0 to 0 blocks all variants."),
+                    "Set one combined count range for every asset carrying a tag, including existing generated output. Use 1 to 1 for exactly one variant."),
                     EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
 
