@@ -66,13 +66,13 @@ namespace Genix.Editor.Diagnostics
                 RejectionReason.OutsideAssetRelationBounds =>
                     "Stay Inside Anchor Area is enabled, but the complete asset does not fit. Enlarge the anchor bounds, reduce the asset footprint, or provide another matching area.",
                 RejectionReason.MissingPathReference =>
-                    "This asset requires a semantic path, but the target area contains no active Path Placement Source with the selected tag.",
+                    "This asset requires a semantic path, but the target area contains no active Genix path with the selected tag. Add or enable a matching Path Placement Source, or change the asset's Path Tag.",
                 RejectionReason.OutsidePathDistance =>
-                    "The candidate is outside the configured minimum/maximum horizontal distance from its nearest matching path. Adjust Near Path distance or provide more room beside the path.",
+                    "The position is outside the configured Minimum and Maximum Distance from its nearest matching path. Adjust those distances or provide more room beside the path.",
                 RejectionReason.TooCloseToPathEndpoint =>
-                    "The candidate lies inside the Path Placement Endpoint Margin. Reduce the margin or provide a longer matching path.",
+                    "The position lies inside the path's End Margin. Reduce End Margin or provide a longer matching path.",
                 RejectionReason.WrongPathSide =>
-                    "The candidate lies on the opposite side of the nearest matching path. Change Path Side or reverse the authored path direction.",
+                    "The position lies on the opposite side of the nearest matching path. Change Side or reverse the authored path direction.",
                 _ => string.Empty
             };
 
