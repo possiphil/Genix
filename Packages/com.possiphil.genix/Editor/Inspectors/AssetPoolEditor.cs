@@ -5,7 +5,6 @@ using Genix.Editor.Utilities;
 using Genix.Assets;
 using Genix.Editor.Assets;
 using Genix.Editor.UI;
-using Genix.Extensions;
 using Genix.Semantics;
 using UnityEditor;
 using UnityEngine;
@@ -40,10 +39,10 @@ namespace Genix.Editor.Inspectors
 
         private static readonly GUIContent[] PoolModeLabels =
         {
-            new(AssetPoolMode.Static.ToDisplayName(),
-                "Use an explicit, manually curated asset list. Best when the pool must remain stable."),
-            new(AssetPoolMode.Dynamic.ToDisplayName(),
-                "Resolve matching assets from the catalog at generation time. Best for reusable semantic rules.")
+            new(DesignerTerminology.AssetPoolMode(AssetPoolMode.Static),
+                DesignerTerminology.AssetPoolModeTooltip(AssetPoolMode.Static)),
+            new(DesignerTerminology.AssetPoolMode(AssetPoolMode.Dynamic),
+                DesignerTerminology.AssetPoolModeTooltip(AssetPoolMode.Dynamic))
         };
 
         private bool _showPreview = true;
@@ -420,7 +419,7 @@ namespace Genix.Editor.Inspectors
                 currentIndex = 0;
 
             int selectedIndex = EditorGUILayout.Popup(
-                new GUIContent("Mode", "Static stores chosen assets; Dynamic resolves assets from catalog filters."),
+                new GUIContent("Pool Type", "Manual pools contain a chosen list. Rule-based pools include matching catalog assets."),
                 currentIndex,
                 PoolModeLabels);
 
