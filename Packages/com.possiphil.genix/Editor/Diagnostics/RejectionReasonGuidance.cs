@@ -9,14 +9,32 @@ namespace Genix.Editor.Diagnostics
         public static string GetAdvice(RejectionReason reason) =>
             reason switch
             {
+                RejectionReason.OutsideTargetArea =>
+                    "The asset footprint leaves its sampled floor, wall, or ceiling surface. Use a larger matching surface, reduce the asset footprint, or use Adaptive Surface Fit where appropriate.",
+                RejectionReason.InsufficientSurfaceSupport =>
+                    "Adaptive Surface Fit found too little compatible surface below the asset footprint. Reduce Min Support, increase Max Height or Depth Difference, or provide a flatter surface.",
+                RejectionReason.OutsideTargetVolume =>
+                    "The complete asset bounds leave the target area's valid 3D volume. Use a smaller asset, enlarge the target area, or choose a roomier position.",
+                RejectionReason.ExceedsTargetHeight =>
+                    "The asset is taller than the target area's available height. Correct its placement bounds, reduce its scale, or use a taller target area.",
+                RejectionReason.OverlapsGenerated =>
+                    "The asset intersects an object already placed by Genix. Request fewer objects, use smaller assets, or provide more placement space.",
+                RejectionReason.OverlapsFixed =>
+                    "The asset intersects an existing scene object. Move the scene object, correct its collider or layer, or provide more placement space.",
+                RejectionReason.TooCloseToGenerated =>
+                    "The asset is closer to a generated object than the active style or asset spacing allows. Reduce the relevant spacing or provide more room.",
+                RejectionReason.TooCloseToFixed =>
+                    "The asset is closer to a scene object than Scene Clearance allows. Reduce Minimum Distance or provide more room.",
+                RejectionReason.OutsideRelativeRadius =>
+                    "The position is outside the configured Global Proximity distance. Increase Maximum Distance or provide more matching source objects.",
                 RejectionReason.UnsupportedSupportSurface =>
-                    "Check the asset's Required and Forbidden Support Tags and the sampled object's Placement Surface Descriptor. Each configured Required category needs one matching tag; Forbidden tags take precedence.",
+                    "The surface's support tags do not match this asset. Check Required and Blocked Support Tags; every required category needs one matching tag, and blocked tags take precedence.",
                 RejectionReason.SurfaceRejectsAsset =>
-                    "The sampled Placement Surface Descriptor rejects this asset through Allowed or Forbidden Asset Tags. Forbidden tags take precedence; an empty Allowed list accepts every asset.",
+                    "The sampled surface rejects this asset through Required or Blocked Asset Tags. Blocked tags take precedence; an empty Required list accepts every asset.",
                 RejectionReason.SupportCapacityReached =>
-                    "The sampled Placement Surface Descriptor has reached Max Capacity. Increase it, disable Limit Capacity, or provide more matching surfaces.",
+                    "The sampled surface reached Max Capacity. Increase it, disable Limit Capacity, or provide more matching surfaces.",
                 RejectionReason.SupportAssetCapacityReached =>
-                    "The sampled Placement Surface Descriptor has reached an Asset-Specific Limit matching this asset or one of its tags. Increase or remove that rule, or provide more matching surfaces.",
+                    "The sampled surface reached an asset-specific limit. Increase or remove the matching rule, or provide more matching surfaces.",
                 RejectionReason.MissingSupportDirection =>
                     "Match Support Forward requires a sampled Floor or Ceiling collider with usable local Z or X direction.",
                 RejectionReason.TooFarFromWall =>
@@ -26,13 +44,13 @@ namespace Genix.Editor.Diagnostics
                 RejectionReason.MissingWallReference =>
                     "The asset requests a wall relationship, but this area has no SFS wall regions, wall colliders, or wall-classified terrain slopes. Check the surface layers and classification angles, recompute the area, or use Any Distance.",
                 RejectionReason.InsideExclusionRegion =>
-                    "The candidate intersects a Genix Exclusion Region. Move or resize the region, or remove this placement type from Affected Targets.",
+                    "The position intersects a Genix Exclusion Region. Move or resize the region, or remove this placement target from Blocks Placement On.",
                 RejectionReason.AssetSpacingViolation =>
                     "This asset or a nearby generated asset requires a larger center-to-center distance. Adjust the Asset Spacing rules on either definition.",
                 RejectionReason.ClearanceOutsideTargetVolume =>
-                    "The asset fits, but its reserved Clearance leaves the target volume. Reduce or reposition the clearance bounds, or choose a roomier candidate.",
+                    "The asset fits, but its reserved Clearance leaves the target volume. Reduce or reposition the clearance bounds, or choose a roomier position.",
                 RejectionReason.ClearanceBlocked =>
-                    "The asset visual or its reserved Clearance conflicts with fixed geometry, another generated object, or another reserved clearance volume.",
+                    "The asset visual or its reserved Clearance conflicts with scene geometry, another generated object, or another reserved clearance volume. Move the conflicting object or reduce the reserved Clearance.",
                 RejectionReason.MissingAssetRelationAnchor =>
                     "This asset requires a semantic relative-placement target, but no matching generated asset or Asset Relation Anchor is available from the selected source.",
                 RejectionReason.OutsideAssetRelationRange =>
