@@ -68,7 +68,7 @@ namespace Genix.Editor.Generation
         {
             if (!HasPreviewPlan)
             {
-                Debug.LogWarning("No Genix preview run is available to apply. Run Preview Run first.");
+                Debug.LogWarning("No Genix preview is available to apply. Run Preview first.");
                 return false;
             }
 

@@ -92,7 +92,7 @@ namespace Genix.Tests.Integration
         [Test]
         public void ApplyPreviewReturnsFalseWithoutRetainedPlan()
         {
-            LogAssert.Expect(LogType.Warning, "No Genix preview run is available to apply. Run Preview Run first.");
+            LogAssert.Expect(LogType.Warning, "No Genix preview is available to apply. Run Preview first.");
 
             Assert.That(GenerationWorkflow.ApplyPreview(), Is.False);
         }
