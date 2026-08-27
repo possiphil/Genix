@@ -60,13 +60,35 @@ namespace Genix.Editor.Diagnostics
 
         public static string GetAdvice(string displayName)
         {
-            foreach (RejectionReason reason in System.Enum.GetValues(typeof(RejectionReason)))
-            {
-                if (reason.ToDisplayName() == displayName)
-                    return GetAdvice(reason);
-            }
+            if (TryResolveReason(displayName, out RejectionReason reason))
+                return GetAdvice(reason);
 
             return string.Empty;
+        }
+
+        public static string GetDisplayName(string storedDisplayName)
+        {
+            return TryResolveReason(storedDisplayName, out RejectionReason reason)
+                ? reason.ToDisplayName()
+                : storedDisplayName;
+        }
+
+        private static bool TryResolveReason(string displayName, out RejectionReason result)
+        {
+            foreach (RejectionReason reason in System.Enum.GetValues(typeof(RejectionReason)))
+            {
+                string currentDisplayName = reason.ToDisplayName();
+                string legacyDisplayName = EnumDisplayNameExtensions.ToDisplayName((System.Enum)reason);
+
+                if (currentDisplayName == displayName || legacyDisplayName == displayName)
+                {
+                    result = reason;
+                    return true;
+                }
+            }
+
+            result = RejectionReason.None;
+            return false;
         }
     }
 }
