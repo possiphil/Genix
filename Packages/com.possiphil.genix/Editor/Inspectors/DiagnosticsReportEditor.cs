@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Genix.Editor.Diagnostics;
+using Genix.Editor.UI;
 using Genix.Diagnostics;
 using Genix.Extensions;
 using Genix.Sampling;
@@ -14,6 +15,10 @@ namespace Genix.Editor.Inspectors
     [CustomEditor(typeof(DiagnosticsReport))]
     public sealed class DiagnosticsReportEditor : UnityEditor.Editor
     {
+        private const float MinimumStatLabelWidth = 190f;
+        private const float MaximumStatLabelWidth = 240f;
+        private const float StatLabelWidthRatio = 0.38f;
+
         private enum CandidateEntryDisplayMode
         {
             Tested,
@@ -39,12 +44,81 @@ namespace Genix.Editor.Inspectors
             DiagnosticsReport report = (DiagnosticsReport)target;
             DiagnosticsPreview.SetReport(report);
 
+            float previousLabelWidth = EditorGUIUtility.labelWidth;
+            EditorGUIUtility.labelWidth = Mathf.Clamp(
+                EditorGUIUtility.currentViewWidth * StatLabelWidthRatio,
+                MinimumStatLabelWidth,
+                MaximumStatLabelWidth);
+
+            try
+            {
+                DrawReport(report);
+            }
+            finally
+            {
+                EditorGUIUtility.labelWidth = previousLabelWidth;
+            }
+        }
+
+        private void DrawReport(DiagnosticsReport report)
+        {
             EditorGUILayout.LabelField(GetReportTitle(report), EditorStyles.boldLabel);
             EditorGUILayout.Space(4f);
 
-            DrawRunSummary(report);
-            DrawCandidateSummary(report);
-            DrawSceneViewOptions(report);
+            if (DesignerUiPreferences.IsAdvanced)
+            {
+                DrawRunSummary(report);
+                DrawCandidateSummary(report);
+
+                DrawSceneViewOptions(report);
+            }
+            else
+            {
+                DrawOutcomeSummary(report);
+            }
+        }
+
+        private void DrawOutcomeSummary(DiagnosticsReport report)
+        {
+            EditorGUILayout.LabelField("Result", EditorStyles.boldLabel);
+            bool hasRecordedIssue = !string.IsNullOrWhiteSpace(report.StopReason);
+            string outcome = report.PlacedObjectCount >= report.RequestedObjectCount
+                ? hasRecordedIssue ? "Completed with Issues" : "All Objects Placed"
+                : report.PlacedObjectCount > 0 ? "Some Objects Placed" : "No Objects Placed";
+            DrawStat("Status", outcome);
+            DrawStat("Target Area", report.TargetName);
+            DrawStat("Run", report.DryRun ? "Preview" : "Generation");
+            DrawStat("Style", report.StyleName);
+            DrawStat("Requested Objects", report.RequestedObjectCount.ToString());
+            DrawStat(report.DryRun ? "Planned Objects" : "Placed Objects", report.PlacedObjectCount.ToString());
+
+            if (report.RejectionReasons.Count > 0)
+            {
+                DiagnosticsReport.CountEntry topRejection = report.RejectionReasons[0];
+                string advice = RejectionReasonGuidance.GetAdvice(topRejection.Label);
+                string label = RejectionReasonGuidance.GetDisplayName(topRejection.Label);
+                DrawStat("Main Placement Issue", $"{label} ({topRejection.Count})", advice);
+            }
+
+            _showPlacedObjects = DrawFoldoutStat(
+                _showPlacedObjects,
+                report.DryRun ? "Planned Objects" : "Placed Objects",
+                report.PlacedObjectCount.ToString());
+            if (_showPlacedObjects)
+                DrawCountEntries(
+                    report.PlacedObjects,
+                    report.DryRun ? "No objects were planned." : "No objects were placed.");
+
+            if (hasRecordedIssue)
+                DrawDesignerIssueSummary(report);
+        }
+
+        private static void DrawDesignerIssueSummary(DiagnosticsReport report)
+        {
+            string message = report.PlacedObjectCount >= report.RequestedObjectCount
+                ? "The requested number of objects was placed, but one or more placement requirements could not be completed. Check Main Placement Issue or enable Advanced for technical details."
+                : "Genix could not place every requested object. Check Main Placement Issue or enable Advanced for technical details.";
+            EditorGUILayout.HelpBox(message, MessageType.Warning);
         }
 
         private void OnDisable()
