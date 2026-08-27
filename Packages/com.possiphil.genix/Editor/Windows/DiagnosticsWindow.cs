@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Editor.Diagnostics;
 using Genix.Editor.UI;
+using Genix.Editor.Utilities;
 using Genix.Diagnostics;
 using Genix.Extensions;
 using UnityEditor;
@@ -22,13 +23,10 @@ namespace Genix.Editor.Windows
         private Vector2 _detailsScroll;
 
         /// <summary>Opens or focuses the corresponding Genix editor window.</summary>
-        [MenuItem("Tools/Genix/Diagnostics", false, 10)]
+        [MenuItem("Tools/Genix/Diagnostics", false, 30)]
         public static void Open()
         {
-            DiagnosticsWindow window = GetWindow<DiagnosticsWindow>("Genix Diagnostics");
-
-            window.Show();
-            window.Focus();
+            GenixWindowDocking.Open<DiagnosticsWindow>("Genix Diagnostics");
         }
 
         private void OnEnable()
@@ -117,9 +115,7 @@ namespace Genix.Editor.Windows
                 _listScroll = EditorGUILayout.BeginScrollView(_listScroll);
 
                 if (reports.Count == 0)
-                {
-                    GUILayout.Space(EditorGUIUtility.singleLineHeight);
-                }
+                    DesignerTerminology.DrawEmptyState("No diagnostics reports yet.");
                 else
                 {
                     foreach (DiagnosticsReport report in reports)
@@ -227,12 +223,15 @@ namespace Genix.Editor.Windows
 
         private void DrawSelectedReport()
         {
-            EditorGUILayout.LabelField("Selected Report", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Report Details", EditorStyles.boldLabel);
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 if (!_selectedReport)
+                {
+                    DesignerTerminology.DrawEmptyState("Select a report to inspect its result.");
                     return;
+                }
 
                 _detailsScroll = EditorGUILayout.BeginScrollView(_detailsScroll);
 
@@ -272,7 +271,7 @@ namespace Genix.Editor.Windows
                 : report.CreatedAt;
 
             string target = string.IsNullOrWhiteSpace(report.TargetName)
-                ? "Unknown Target"
+                ? "Unknown Target Area"
                 : report.TargetName;
 
             return $"{createdAt} - {target}";
@@ -284,7 +283,9 @@ namespace Genix.Editor.Windows
                 ? "Unknown Style"
                 : report.StyleName;
 
-            return $"Placed: {report.PlacedObjectCount}/{report.RequestedObjectCount}    Seed: {report.RandomSeed}    Style: {style}";
+            string mode = report.IsDetailed ? "Detailed" : "Summary";
+            string resultLabel = report.DryRun ? "Planned" : "Placed";
+            return $"{mode}    {resultLabel}: {report.PlacedObjectCount}/{report.RequestedObjectCount}    Seed: {report.RandomSeed}    Style: {style}";
         }
 
         private void DestroySelectedReportEditor()
