@@ -159,8 +159,6 @@ namespace Genix.Editor.Windows
         private bool _detailedDiagnostics;
         private float _relativeRadius = 2f;
 
-        private readonly StylePreview _stylePreviewDrawer = new();
-
         private const string DefaultStylePresetName = "Natural";
         private const string DefaultAssetPoolName = "Default Pool";
 
