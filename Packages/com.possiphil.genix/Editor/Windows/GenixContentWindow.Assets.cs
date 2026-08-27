@@ -47,10 +47,10 @@ namespace Genix.Editor.Windows
             {
                 using (new EditorGUI.DisabledScope(!HasValidCreationPrefabs()))
                 {
-                    if (GUILayout.Button("Create", GUILayout.Width(60f)))
+                    if (GUILayout.Button("Create Definitions", GUILayout.Width(116f)))
                         CreatePrefabAssetsFromCreationList();
 
-                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                    if (GUILayout.Button("Reset", GUILayout.Width(60f)))
                     {
                         _prefabsToCreate.Clear();
                         NormalizePrefabCreationList();
@@ -668,11 +668,6 @@ namespace Genix.Editor.Windows
                         DeleteSelectedAsset();
                 }
 
-                using (new EditorGUI.DisabledScope(assets.Count == 0))
-                {
-                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
-                        ClearAssets();
-                }
             });
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.Height(ListHeight)))
@@ -680,9 +675,7 @@ namespace Genix.Editor.Windows
                 _listScroll = EditorGUILayout.BeginScrollView(_listScroll);
 
                 if (assets.Count == 0)
-                {
-                    GUILayout.Space(EditorGUIUtility.singleLineHeight);
-                }
+                    DesignerTerminology.DrawEmptyState("No assets match the current filters.");
                 else
                 {
                     foreach (AssetDefinition asset in assets)
@@ -731,7 +724,7 @@ namespace Genix.Editor.Windows
             selectedIndex = EditorGUILayout.Popup(
                 selectedIndex,
                 labels,
-                GUILayout.Width(width));
+                GUILayout.Width(Mathf.Clamp(EditorGUIUtility.currentViewWidth - 230f, 86f, width)));
 
             return modes[selectedIndex];
         }
