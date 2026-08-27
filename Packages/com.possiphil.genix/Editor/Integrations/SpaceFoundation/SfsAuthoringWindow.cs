@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Editor.UI;
+using Genix.Editor.Utilities;
 using SpaceFoundationSystem;
 using UnityEditor;
 using UnityEngine;
@@ -45,12 +46,11 @@ namespace Genix.SpaceFoundation.Editor
         private string _planError = string.Empty;
         private List<SfsAuthoringValidationMessage> _sceneMessages = new();
 
-        [MenuItem("Tools/Genix/SFS Authoring", false, 40)]
+        [MenuItem("Tools/Genix/SFS Authoring", false, 20)]
         public static void Open()
         {
-            SfsAuthoringWindow window = GetWindow<SfsAuthoringWindow>("SFS Authoring");
+            SfsAuthoringWindow window = GenixWindowDocking.Open<SfsAuthoringWindow>("Genix SFS Authoring");
             window.minSize = new Vector2(520f, 600f);
-            window.Show();
         }
 
         private void OnEnable()
@@ -88,12 +88,18 @@ namespace Genix.SpaceFoundation.Editor
             DrawElementActions();
             EditorGUILayout.Space(8f);
             DrawLayoutSection();
-            EditorGUILayout.Space(8f);
-            DrawPlanSummary();
+            if (DesignerUiPreferences.IsAdvanced)
+            {
+                EditorGUILayout.Space(8f);
+                DrawPlanSummary();
+            }
+            else if (_plan == null)
+            {
+                EditorGUILayout.Space(8f);
+                EditorGUILayout.HelpBox(_planError, MessageType.Error);
+            }
             EditorGUILayout.Space(8f);
             DrawCreateActions();
-            EditorGUILayout.Space(8f);
-            DrawValidation();
 
             EditorGUILayout.EndScrollView();
             if (EditorGUI.EndChangeCheck())
