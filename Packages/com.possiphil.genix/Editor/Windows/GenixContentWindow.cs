@@ -49,26 +49,6 @@ namespace Genix.Editor.Windows
             TagCountAscending
         }
 
-        private enum CategorySortMode
-        {
-            AlphabeticalAscending,
-            TagCountAscending,
-            Mode
-        }
-
-        private enum TagSortMode
-        {
-            AlphabeticalAscending,
-            CategoryAscending
-        }
-
-        private enum PoolSortMode
-        {
-            AlphabeticalAscending,
-            AssetCountDescending,
-            Mode
-        }
-
         private enum LayoutSortMode
         {
             NewestFirst,
