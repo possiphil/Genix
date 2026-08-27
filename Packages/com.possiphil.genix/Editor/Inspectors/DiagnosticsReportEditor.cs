@@ -178,40 +178,40 @@ namespace Genix.Editor.Inspectors
 
         private void DrawSummaryCandidateSummary(DiagnosticsReport report)
         {
-            DrawStat("Generated Positions", report.GeneratedCandidates.ToString());
+            DrawStat("Candidate Positions", report.GeneratedCandidates.ToString());
             DrawSupportCandidateSummary(report);
-            DrawStat("Tested Positions", report.TestedCandidateSeeds.ToString());
+            DrawStat("Evaluated Positions", report.TestedCandidateSeeds.ToString());
             DrawStat("Accepted Positions", report.AcceptedPositions > 0
                 ? report.AcceptedPositions.ToString()
                 : report.AcceptedCandidates.ToString());
-            DrawStat("Rejected Positions", "-");
             DrawStat("Asset Attempts", report.CandidateAttempts.ToString());
             DrawStat("Accepted Attempts", report.AcceptedCandidates.ToString());
             DrawStat("Rejected Attempts", report.RejectedCandidates.ToString());
             if (report.SupportPrefilterSkips > 0)
-                DrawStat("Support Prefilter Skips", report.SupportPrefilterSkips.ToString());
+                DrawStat("Attempts Skipped by Support Rules", report.SupportPrefilterSkips.ToString());
             DrawStat("Unused Positions", report.UnusedCandidates.ToString());
 
             if (report.RejectionReasons.Count > 0)
             {
                 DiagnosticsReport.CountEntry topRejection = report.RejectionReasons[0];
                 string advice = RejectionReasonGuidance.GetAdvice(topRejection.Label);
-                DrawStat("Top Rejection", $"{topRejection.Label} ({topRejection.Count})", advice);
+                string label = RejectionReasonGuidance.GetDisplayName(topRejection.Label);
+                DrawStat("Primary Rejection Reason", $"{label} ({topRejection.Count})", advice);
             }
         }
 
         private void DrawDetailedCandidateSummary(DiagnosticsReport report)
         {
-            DrawStat("Tested Positions", report.TestedCandidateSeeds.ToString());
+            DrawStat("Evaluated Positions", report.TestedCandidateSeeds.ToString());
             DrawStat("Accepted Positions", report.AcceptedPositions.ToString());
             DrawStat("Rejected Positions", report.RejectedPositions.ToString());
             DrawSupportCandidateSummary(report);
             if (report.SupportPrefilterSkips > 0)
-                DrawStat("Support Prefilter Skips", report.SupportPrefilterSkips.ToString());
+                DrawStat("Attempts Skipped by Support Rules", report.SupportPrefilterSkips.ToString());
 
             _showGeneratedCandidates = DrawFoldoutStat(
                 _showGeneratedCandidates,
-                "Generated Positions",
+                "Candidate Positions",
                 report.GeneratedCandidates.ToString());
 
             if (_showGeneratedCandidates)
@@ -238,7 +238,7 @@ namespace Genix.Editor.Inspectors
                 DrawCandidateEntries(
                     report.CandidateDetails,
                     candidate => candidate.Accepted,
-                    "No accepted candidates.",
+                    "No accepted asset attempts.",
                     CandidateEntryDisplayMode.Accepted);
 
             _showRejectedCandidates = DrawFoldoutStat(
@@ -250,7 +250,7 @@ namespace Genix.Editor.Inspectors
                 DrawCandidateEntries(
                     report.CandidateDetails,
                     candidate => !candidate.Accepted,
-                    "No rejected candidates.",
+                    "No rejected asset attempts.",
                     CandidateEntryDisplayMode.Rejected);
 
             _showUnusedCandidates = DrawFoldoutStat(
@@ -280,7 +280,7 @@ namespace Genix.Editor.Inspectors
                     EditorGUILayout.Space(2f);
                 }
 
-                EditorGUILayout.LabelField("Candidate Positions", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("All Candidate Positions", EditorStyles.boldLabel);
                 DrawVector3Entries(report.CandidateSeeds, "No candidate positions.");
             }
         }
@@ -298,7 +298,7 @@ namespace Genix.Editor.Inspectors
                     report.CandidateSeeds,
                     firstUnusedIndex,
                     report.CandidateSeeds.Count,
-                    "No unused candidates.");
+                    "No unused positions.");
             }
         }
 
@@ -370,13 +370,13 @@ namespace Genix.Editor.Inspectors
                 if (!string.IsNullOrWhiteSpace(entry.ObjectName))
                     DrawStat("Asset", entry.AssetId);
 
-                DrawStat("Position", FormatVector3(entry.Position));
-                DrawStat("Rotation", FormatVector3(entry.Rotation.eulerAngles));
-                DrawStat("Bounds Center", FormatVector3(entry.Bounds.center));
-                DrawStat("Bounds Size", FormatVector3(entry.Bounds.size));
+                DrawStat("World Position", FormatVector3(entry.Position));
+                DrawStat("World Rotation", FormatVector3(entry.Rotation.eulerAngles));
+                DrawStat("World Bounds Center", FormatVector3(entry.Bounds.center));
+                DrawStat("World Bounds Size", FormatVector3(entry.Bounds.size));
 
                 if (!string.IsNullOrWhiteSpace(entry.PlacementType))
-                    DrawStat("Placement", entry.PlacementType);
+                    DrawStat("Placement Target", entry.PlacementType);
 
                 DrawCandidateResult(entry, displayMode);
             }
@@ -395,7 +395,7 @@ namespace Genix.Editor.Inspectors
 
                     if (!entry.Accepted)
                     {
-                        DrawStat("Reason", entry.RejectionReason);
+                        DrawStat("Rejection Reason", RejectionReasonGuidance.GetDisplayName(entry.RejectionReason));
                         DrawRelatedObject(entry);
                     }
 
@@ -405,7 +405,7 @@ namespace Genix.Editor.Inspectors
                     break;
 
                 case CandidateEntryDisplayMode.Rejected:
-                    DrawStat("Reason", entry.RejectionReason);
+                    DrawStat("Rejection Reason", RejectionReasonGuidance.GetDisplayName(entry.RejectionReason));
                     DrawRelatedObject(entry);
                     break;
             }
@@ -416,7 +416,7 @@ namespace Genix.Editor.Inspectors
             if (string.IsNullOrWhiteSpace(entry.RelatedObjectName))
                 return;
 
-            DrawStat("Object", entry.RelatedObjectName);
+            DrawStat("Related Object", entry.RelatedObjectName);
         }
 
         private void DrawSceneViewOptions(DiagnosticsReport report)
@@ -581,7 +581,8 @@ namespace Genix.Editor.Inspectors
 
         private static void DrawCountEntries(
             IReadOnlyList<DiagnosticsReport.CountEntry> entries,
-            string emptyMessage)
+            string emptyMessage,
+            Func<string, string> formatLabel = null)
         {
             using (new EditorGUI.IndentLevelScope())
             {
@@ -592,7 +593,7 @@ namespace Genix.Editor.Inspectors
                 }
 
                 foreach (DiagnosticsReport.CountEntry entry in entries)
-                    DrawStat(entry.Label, entry.Count.ToString());
+                    DrawStat(formatLabel?.Invoke(entry.Label) ?? entry.Label, entry.Count.ToString());
             }
         }
 
@@ -619,8 +620,8 @@ namespace Genix.Editor.Inspectors
         private static string GetReportTitle(DiagnosticsReport report)
         {
             return report.IsDetailed
-                ? "Genix Diagnostics Detailed Report"
-                : "Genix Diagnostics Summary";
+                ? "Detailed Diagnostics"
+                : "Diagnostics Summary";
         }
 
         private static string ShortenRunId(string runId)
