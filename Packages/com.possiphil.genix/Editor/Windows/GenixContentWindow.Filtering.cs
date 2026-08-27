@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
+using Genix.Editor.UI;
 using Genix.Extensions;
 using Genix.Semantics;
 using UnityEngine;
@@ -12,13 +13,17 @@ namespace Genix.Editor.Windows
     {
         private List<AssetDefinition> GetFilteredAssets(AssetCatalog catalog)
         {
-            List<AssetDefinition> assets = catalog.Assets
+            IEnumerable<AssetDefinition> assets = catalog.Assets
                 .Where(asset => asset)
                 .Where(MatchesAssetSearch)
-                .Where(MatchesAssetPlacementTypeFilter)
-                .Where(MatchesAssetOrientationModeFilter)
-                .Where(MatchesAssetCategoryFilters)
-                .ToList();
+                .Where(MatchesAssetPlacementTypeFilter);
+
+            if (DesignerUiPreferences.IsAdvanced)
+            {
+                assets = assets
+                    .Where(MatchesAssetOrientationModeFilter)
+                    .Where(MatchesAssetCategoryFilters);
+            }
 
             return SortAssets(catalog, assets);
         }

@@ -5,6 +5,7 @@ using Genix.Assets;
 using Genix.Editor.Assets;
 using Genix.Editor.Common;
 using Genix.Editor.Infrastructure;
+using Genix.Editor.UI;
 using Genix.Editor.Utilities;
 using Genix.Extensions;
 using Genix.Orientation;
@@ -446,7 +447,11 @@ namespace Genix.Editor.Windows
         {
             DrawSectionHeader("Filters", () =>
             {
-                if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                bool hasFilters = !string.IsNullOrWhiteSpace(_assetSearch) ||
+                                  _filterByPlacementType ||
+                                  _filterByOrientationMode ||
+                                  _assetCategoryFilters.Values.Any(tags => tags.Count > 0);
+                if (hasFilters && GUILayout.Button("Reset", GUILayout.Width(60f)))
                     ClearAssetFilters();
             });
 
@@ -456,32 +461,52 @@ namespace Genix.Editor.Windows
                     new GUIContent("Search", "Filter assets by display name."),
                     _assetSearch);
 
-                _filterByPlacementType = EditorGUILayout.Toggle(
-                    new GUIContent("Filter By Placement Type", "Show assets assigned to one surface or volume target."),
-                    _filterByPlacementType);
+                DrawPlacementTypeFilter();
 
-                if (_filterByPlacementType)
+                if (DesignerUiPreferences.IsAdvanced)
                 {
-                    using (new EditorGUI.IndentLevelScope())
-                        _placementTypeFilter = (PlacementType)EditorGUILayout.EnumPopup(
-                            new GUIContent("Placement Type", "Placement target assets must match."),
-                            _placementTypeFilter);
+                    DrawOrientationFilter();
+                    DrawCategoryAssetFilters(catalog);
                 }
-
-                _filterByOrientationMode = EditorGUILayout.Toggle(
-                    new GUIContent("Filter By Orientation", "Show assets with one relative-orientation behavior."),
-                    _filterByOrientationMode);
-
-                if (_filterByOrientationMode)
-                {
-                    using (new EditorGUI.IndentLevelScope())
-                        _orientationModeFilter = (OrientationMode)EditorGUILayout.EnumPopup(
-                            new GUIContent("Orientation", "Orientation behavior assets must match."),
-                            _orientationModeFilter);
-                }
-
-                DrawCategoryAssetFilters(catalog);
             }
+        }
+
+        private void DrawPlacementTypeFilter()
+        {
+            PlacementType[] values = (PlacementType[])Enum.GetValues(typeof(PlacementType));
+            string[] labels = new[] { "Any" }
+                .Concat(values.Select(value => value.ToDisplayName()))
+                .ToArray();
+            int selected = _filterByPlacementType
+                ? Array.IndexOf(values, _placementTypeFilter) + 1
+                : 0;
+            selected = EditorGUILayout.Popup(
+                new GUIContent("Placement Type", "Show assets for one placement target, or choose Any."),
+                Mathf.Max(0, selected),
+                labels);
+            _filterByPlacementType = selected > 0;
+
+            if (_filterByPlacementType)
+                _placementTypeFilter = values[selected - 1];
+        }
+
+        private void DrawOrientationFilter()
+        {
+            OrientationMode[] values = (OrientationMode[])Enum.GetValues(typeof(OrientationMode));
+            string[] labels = new[] { "Any" }
+                .Concat(values.Select(value => value.ToDisplayName()))
+                .ToArray();
+            int selected = _filterByOrientationMode
+                ? Array.IndexOf(values, _orientationModeFilter) + 1
+                : 0;
+            selected = EditorGUILayout.Popup(
+                new GUIContent("Orientation", "Show assets with one contextual facing behavior, or choose Any."),
+                Mathf.Max(0, selected),
+                labels);
+            _filterByOrientationMode = selected > 0;
+
+            if (_filterByOrientationMode)
+                _orientationModeFilter = values[selected - 1];
         }
 
         private void DrawCategoryAssetFilters(AssetCatalog catalog)
