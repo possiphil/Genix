@@ -131,26 +131,30 @@ namespace Genix.Editor.Inspectors
 
         private void DrawRunSummary(DiagnosticsReport report)
         {
-            DrawStat("Created At", report.CreatedAt);
+            DrawStat("Created", report.CreatedAt);
             DrawStat("Run ID", ShortenRunId(report.RunId));
-            DrawStat("Target", report.TargetName);
-            DrawStat("Best Effort", report.BestEffort ? "Enabled" : "Disabled");
-            DrawStat("Run Type", report.DryRun ? "Preview Run" : "Generation");
-            DrawStat("Seed", report.RandomSeed.ToString());
+            DrawStat("Target Area", report.TargetName);
+            DrawStat("Allow Partial Results", report.BestEffort ? "Enabled" : "Disabled");
+            DrawStat("Run", report.DryRun ? "Preview" : "Generation");
+            DrawStat("Random Seed", report.RandomSeed.ToString());
 
             if (!string.IsNullOrWhiteSpace(report.PlacementTargets) &&
                 !string.Equals(report.PlacementTargets, "None", StringComparison.OrdinalIgnoreCase))
             {
-                DrawStat("Targets", report.PlacementTargets);
-                DrawStat("Distribution", report.TargetDistributionMode);
+                DrawStat("Placement Targets", report.PlacementTargets);
+                DrawStat("Target Distribution", report.TargetDistributionMode);
 
                 if (string.Equals(report.TargetDistributionMode, "Weighted", StringComparison.OrdinalIgnoreCase))
-                    DrawStat("Weights", report.TargetDistributionWeights);
+                    DrawStat("Target Weights", report.TargetDistributionWeights);
 
                 if (!string.IsNullOrWhiteSpace(report.RelativeSource))
                 {
-                    DrawStat("Relative To", report.RelativeSource);
-                    DrawStat("Relative Radius", report.RelativeRadius.ToString("0.##"));
+                    EditorGUILayout.LabelField("Global Proximity", EditorStyles.miniBoldLabel);
+                    using (new EditorGUI.IndentLevelScope())
+                    {
+                        DrawStat("Place Near", report.RelativeSource);
+                        DrawStat("Maximum Distance", report.RelativeRadius.ToString("0.##"));
+                    }
                 }
 
                 DrawTargetBudgetEntries(report.TargetBudgets);
@@ -159,7 +163,7 @@ namespace Genix.Editor.Inspectors
 
             _showStyleSettings = DrawFoldoutStat(
                 _showStyleSettings,
-                "Style",
+                "Generation Style",
                 report.StyleName);
 
             if (_showStyleSettings)
@@ -177,17 +181,20 @@ namespace Genix.Editor.Inspectors
 
             _showRejectedObjects = DrawFoldoutStat(
                 _showRejectedObjects,
-                "Rejected Attempts",
+                "Rejected Asset Attempts",
                 report.RejectedCandidates.ToString());
 
             if (_showRejectedObjects)
-                DrawCountEntries(report.RejectionReasons, "No rejected attempts.");
+                DrawCountEntries(
+                    report.RejectionReasons,
+                    "No rejected attempts.",
+                    RejectionReasonGuidance.GetDisplayName);
         }
 
         private void DrawCandidateSummary(DiagnosticsReport report)
         {
             EditorGUILayout.Space(4f);
-            EditorGUILayout.LabelField("Candidates", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Placement Search", EditorStyles.boldLabel);
 
             if (report.IsDetailed)
             {
@@ -199,7 +206,10 @@ namespace Genix.Editor.Inspectors
             }
 
             if (!string.IsNullOrWhiteSpace(report.StopReason))
+            {
+                EditorGUILayout.LabelField("Technical Stop Reason", EditorStyles.miniBoldLabel);
                 EditorGUILayout.HelpBox(report.StopReason, MessageType.Warning);
+            }
         }
 
         private void DrawSupportCandidateSummary(DiagnosticsReport report)
