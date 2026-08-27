@@ -13,6 +13,7 @@ using Genix.Editor.Validation;
 using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
+using Genix.Diagnostics;
 using Genix.Extensions;
 using Genix.Layouts;
 using Genix.Placement;
@@ -168,7 +169,6 @@ namespace Genix.Editor.Windows
         private AssetPool[] _assetPools = Array.Empty<AssetPool>();
         private string[] _assetPoolOptions = Array.Empty<string>();
 
-        private readonly DiagnosticsPanel _diagnosticsPanelDrawer = new();
         private SceneSetupReport _lastSceneSetupReport;
         private SavedLayout[] _generatedLayouts = Array.Empty<SavedLayout>();
         private bool _showGeneratedLayouts = true;
@@ -248,9 +248,7 @@ namespace Genix.Editor.Windows
 
             DrawGenerationButtons();
 
-            DrawGeneratedLayoutsSection();
-
-            _diagnosticsPanelDrawer.Draw();
+            DrawLastRunSummary();
 
             EditorGUILayout.EndScrollView();
         }
@@ -521,6 +519,40 @@ namespace Genix.Editor.Windows
             DrawSceneSetupReport();
         }
 
+
+        private static void DrawLastRunSummary()
+        {
+            GenerationDiagnostics diagnostics = DiagnosticsStore.LastDiagnostics;
+            if (diagnostics == null)
+                return;
+
+            EditorGUILayout.Space(10f);
+            EditorGUILayout.LabelField("Last Run", EditorStyles.boldLabel);
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                string result = diagnostics.PlacedObjectCount >= diagnostics.RequestedObjectCount
+                    ? "Complete"
+                    : diagnostics.PlacedObjectCount > 0 ? "Partial" : "No placements";
+                EditorGUILayout.LabelField("Result", result);
+                EditorGUILayout.LabelField("Target Area", diagnostics.TargetName);
+                EditorGUILayout.LabelField(
+                    diagnostics.DryRun ? "Planned" : "Placed",
+                    $"{diagnostics.PlacedObjectCount}/{diagnostics.RequestedObjectCount}");
+
+                if (!string.IsNullOrWhiteSpace(diagnostics.TopRejectionReason))
+                    EditorGUILayout.LabelField("Top Rejection", diagnostics.TopRejectionReason);
+
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button(new GUIContent("Save Report", "Save the richest diagnostics data recorded for this run.")))
+                        DiagnosticsReportSaver.SaveReport(diagnostics);
+
+                    if (GUILayout.Button(new GUIContent("Open Reports", "Browse saved diagnostics reports.")))
+                        DiagnosticsWindow.Open();
+                }
+            }
+        }
         private bool CreateRequest(out GenerationRequest request)
         {
             request = null;
