@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Editor.Diagnostics;
+using Genix.Editor.UI;
 using Genix.Diagnostics;
 using Genix.Extensions;
 using UnityEditor;
@@ -75,58 +76,40 @@ namespace Genix.Editor.Windows
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                _filter = (ReportFilter)DrawToolbarTabsWithRightBorder(
-                    (int)_filter,
-                    new[] { "Summary", "Detailed" },
-                    180f);
-
                 GUILayout.FlexibleSpace();
 
-                if (GUILayout.Button("Clear Catalog", EditorStyles.toolbarButton, GUILayout.Width(110f)))
-                    ClearCatalog();
+                if (GUILayout.Button(
+                        new GUIContent("Actions", "Delete saved diagnostics reports."),
+                        EditorStyles.toolbarDropDown,
+                        GUILayout.Width(72f)))
+                    ShowDiagnosticsActionsMenu();
+
+                DesignerUiPreferences.DrawToolbarSelector();
             }
         }
 
-        private static int DrawToolbarTabsWithRightBorder(
-            int selectedIndex,
-            string[] labels,
-            float width)
+        private void ShowDiagnosticsActionsMenu()
         {
-            Rect toolbarRect = GUILayoutUtility.GetRect(
-                width,
-                width,
-                EditorGUIUtility.singleLineHeight,
-                EditorGUIUtility.singleLineHeight,
-                EditorStyles.toolbarButton);
-
-            selectedIndex = GUI.Toolbar(
-                toolbarRect,
-                selectedIndex,
-                labels,
-                EditorStyles.toolbarButton);
-
-            DrawToolbarRightBorder(toolbarRect);
-
-            return selectedIndex;
-        }
-
-        private static void DrawToolbarRightBorder(Rect toolbarRect)
-        {
-            Rect lineRect = new(
-                toolbarRect.xMax - 1f,
-                toolbarRect.y - 1f,
-                1f,
-                toolbarRect.height + 3f);
-
-            EditorGUI.DrawRect(lineRect, new Color(0f, 0f, 0f, 0.55f));
+            GenericMenu menu = new();
+            menu.AddItem(
+                new GUIContent("Delete All Summary Reports…"),
+                false,
+                () => ClearReports(DiagnosticsMode.Summary));
+            menu.AddItem(
+                new GUIContent("Delete All Detailed Reports…"),
+                false,
+                () => ClearReports(DiagnosticsMode.Detailed));
+            menu.AddSeparator(string.Empty);
+            menu.AddItem(new GUIContent("Delete All Reports…"), false, ClearCatalog);
+            menu.ShowAsContext();
         }
 
         private void ClearCatalog()
         {
             bool confirmed = EditorUtility.DisplayDialog(
-                "Clear Diagnostics Catalog",
+                "Delete All Diagnostics Reports",
                 "Delete all diagnostics reports?\n\nThis cannot be undone.",
-                "Clear Catalog",
+                "Delete All",
                 "Cancel");
 
             if (!confirmed)
@@ -169,71 +152,24 @@ namespace Genix.Editor.Windows
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.LabelField($"Reports ({reports.Count})", EditorStyles.boldLabel);
-
                 GUILayout.FlexibleSpace();
-
-                DrawReportSortDropdown();
 
                 using (new EditorGUI.DisabledScope(!_selectedReport))
                 {
-                    if (GUILayout.Button("Delete", GUILayout.Width(60f)))
+                    if (GUILayout.Button("Delete…", GUILayout.Width(64f)))
                         DeleteSelectedReport();
-                }
-
-                using (new EditorGUI.DisabledScope(reports.Count == 0))
-                {
-                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
-                        ClearCurrentModeReports();
                 }
             }
         }
 
-        private void DrawReportSortDropdown()
+        private void ClearReports(DiagnosticsMode mode)
         {
-            ReportSortMode[] modes =
-            {
-                ReportSortMode.NewestFirst,
-                ReportSortMode.OldestFirst,
-                ReportSortMode.TargetAscending,
-                ReportSortMode.PlacedCountAscending,
-                ReportSortMode.Style
-            };
-
-            string[] labels =
-            {
-                "Newest First",
-                "Oldest First",
-                "Target (A-Z)",
-                "Fewest Placed First",
-                "Style"
-            };
-
-            int selectedIndex = Array.IndexOf(modes, _sortMode);
-
-            if (selectedIndex < 0)
-                selectedIndex = 0;
-
-            GUILayout.Label(
-                new GUIContent("Sort by", "Choose how reports in this list are ordered."),
-                EditorStyles.label,
-                GUILayout.Width(42f));
-
-            selectedIndex = EditorGUILayout.Popup(
-                selectedIndex,
-                labels,
-                GUILayout.Width(180f));
-
-            _sortMode = modes[selectedIndex];
-        }
-
-        private void ClearCurrentModeReports()
-        {
-            DiagnosticsMode mode = GetSelectedDiagnosticsMode();
+            string label = mode == DiagnosticsMode.Detailed ? "detailed" : "summary";
 
             bool confirmed = EditorUtility.DisplayDialog(
-                "Clear Diagnostic Reports",
-                $"Delete all {_filter.ToDisplayName()} diagnostic reports?\n\nThis cannot be undone.",
-                "Clear",
+                "Delete Diagnostic Reports",
+                $"Delete all {label} diagnostic reports?\n\nThis cannot be undone.",
+                "Delete All",
                 "Cancel");
 
             if (!confirmed)
