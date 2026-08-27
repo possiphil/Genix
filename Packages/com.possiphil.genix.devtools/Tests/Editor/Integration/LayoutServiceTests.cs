@@ -110,6 +110,54 @@ namespace Genix.Tests.Integration
         }
 
         [Test]
+        public void BrowserIndexMatchesSceneWithoutLoadingUnrelatedLayouts()
+        {
+            SavedLayout layout = CreateLayout(CreateLayoutPrefab());
+            LayoutBrowserIndexEntry entry = LayoutBrowserIndexEntry.FromLayout(layout, "Assets/Test Layout.asset");
+
+            Assert.That(entry.MatchesScene(layout.ScenePath), Is.True);
+            Assert.That(entry.MatchesScene("Assets/Scenes/Another Scene.unity"), Is.False);
+        }
+
+        [Test]
+        public void BrowserIndexPrefersStableAreaIdAndFallsBackToAreaName()
+        {
+            SavedLayout layout = CreateLayout(CreateLayoutPrefab());
+            LayoutBrowserIndexEntry entry = LayoutBrowserIndexEntry.FromLayout(layout, "Assets/Test Layout.asset");
+
+            Assert.That(
+                entry.MatchesArea(layout.ScenePath, layout.TargetAreaId, "Different Display Name"),
+                Is.True);
+            Assert.That(
+                entry.MatchesArea(layout.ScenePath, "different-id", layout.TargetAreaName),
+                Is.False);
+            Assert.That(
+                entry.MatchesArea(layout.ScenePath, string.Empty, layout.TargetAreaName.ToUpperInvariant()),
+                Is.True);
+        }
+
+        [Test]
+        public void BrowserIndexCopiesListMetadataWithoutKeepingLayoutReference()
+        {
+            SavedLayout layout = CreateLayout(CreateLayoutPrefab());
+            layout.SetDesignerMetadata("Readable Layout", "Searchable notes", true, true);
+
+            LayoutBrowserIndexEntry entry = LayoutBrowserIndexEntry.FromLayout(
+                layout,
+                "Assets/Test Layout.asset");
+
+            Assert.That(entry.DisplayName, Is.EqualTo("Readable Layout"));
+            Assert.That(entry.Notes, Is.EqualTo("Searchable notes"));
+            Assert.That(entry.Favorite, Is.True);
+            Assert.That(entry.Locked, Is.True);
+            Assert.That(entry.SceneName, Is.EqualTo(layout.SceneName));
+            Assert.That(entry.TargetAreaName, Is.EqualTo(layout.TargetAreaName));
+            Assert.That(entry.StyleName, Is.EqualTo(layout.StyleName));
+            Assert.That(entry.ObjectCount, Is.EqualTo(layout.ObjectCount));
+            Assert.That(entry.CreatedAt, Is.EqualTo(layout.CreatedAt));
+        }
+
+        [Test]
         public void CaptureRejectsAreaWithoutGeneratedObjects()
         {
             bool saved = LayoutCaptureService.Save(
