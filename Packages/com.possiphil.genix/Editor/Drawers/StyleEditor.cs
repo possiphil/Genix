@@ -66,11 +66,11 @@ namespace Genix.Editor.Drawers
 
         private bool DrawPlacementSettings(StyleEditState state, Action<string, string, string> onInvalid)
         {
-            return DrawSettingsGroup(ref _showPlacementSettings, EditorGui.ChangedLabel("Placement Settings", state.HasPlacementSettingsChanged()),
+            return DrawSettingsGroup(ref _showPlacementSettings, EditorGui.ChangedLabel("Scene Clearance", state.HasPlacementSettingsChanged()),
                 () => {
                     state.EditingSettings.placement.useFixedObjectClearance = EditorGUILayout.Toggle(
-                        Explain(EditorGui.ChangedLabel("Fixed Clearance", state.HasPlacementUseFixedObjectClearanceChanged()),
-                            "Keep generated objects away from existing non-Genix scene colliders."),
+                        Explain(EditorGui.ChangedLabel("Avoid Existing Scene Objects", state.HasPlacementUseFixedObjectClearanceChanged()),
+                            "Keep generated objects away from existing non-Genix colliders."),
                         state.EditingSettings.placement.useFixedObjectClearance);
 
                     if (state.EditingSettings.placement is { useFixedObjectClearance: true, fixedObjectDistance: <= 0f })
@@ -78,7 +78,7 @@ namespace Genix.Editor.Drawers
 
                     if (state.EditingSettings.placement.useFixedObjectClearance)
                     {
-                        state.EditingSettings.placement.fixedObjectDistance = ValidatedField.DrawFloatField(Explain(EditorGui.ChangedLabel("Min Distance", state.HasPlacementFixedObjectDistanceChanged()),
+                        state.EditingSettings.placement.fixedObjectDistance = ValidatedField.DrawFloatField(Explain(EditorGui.ChangedLabel("Minimum Distance (units)", state.HasPlacementFixedObjectDistanceChanged()),
                                 "Minimum horizontal clearance from existing scene objects."),
                             state.EditingSettings.placement.fixedObjectDistance, state.SavedSettings.placement.fixedObjectDistance, "Fixed Object Distance",
                             value => value > 0f, GreaterThanZero, onInvalid);
