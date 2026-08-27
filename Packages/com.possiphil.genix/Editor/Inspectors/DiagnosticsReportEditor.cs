@@ -216,7 +216,7 @@ namespace Genix.Editor.Inspectors
         {
             _showSupportCandidates = DrawFoldoutStat(
                 _showSupportCandidates,
-                "Semantic Support Coverage",
+                "Support Surface Coverage",
                 report.SupportCandidates.Count.ToString());
 
             if (!_showSupportCandidates)
@@ -228,7 +228,7 @@ namespace Genix.Editor.Inspectors
                 {
                     DrawStat(
                         entry.Label,
-                        $"{entry.CandidateCount} candidates / {entry.SurfaceCount} surfaces");
+                        $"{entry.CandidateCount} positions / {entry.SurfaceCount} surfaces");
                 }
             }
         }
@@ -239,10 +239,14 @@ namespace Genix.Editor.Inspectors
             if (entries == null || entries.Count == 0)
                 return;
 
+            EditorGUILayout.LabelField("Objects by Placement Target", EditorStyles.miniBoldLabel);
             using (new EditorGUI.IndentLevelScope())
             {
                 foreach (DiagnosticsReport.TargetBudgetEntry entry in entries)
-                    DrawStat(entry.Target, $"{entry.PlacedCount}/{entry.TargetCount}");
+                    DrawStat(
+                        entry.Target,
+                        $"{entry.PlacedCount}/{entry.TargetCount}",
+                        "Placed or planned objects / target objects");
             }
         }
 
@@ -252,11 +256,14 @@ namespace Genix.Editor.Inspectors
             if (entries == null || entries.Count == 0)
                 return;
 
-            EditorGUILayout.LabelField("Support Distribution", EditorStyles.miniBoldLabel);
+            EditorGUILayout.LabelField("Objects by Support Surface", EditorStyles.miniBoldLabel);
             using (new EditorGUI.IndentLevelScope())
             {
                 foreach (DiagnosticsReport.SupportBudgetEntry entry in entries)
-                    DrawStat(entry.Label, $"{entry.PlacedCount}/{entry.TargetCount}");
+                    DrawStat(
+                        entry.Label,
+                        $"{entry.PlacedCount}/{entry.TargetCount}",
+                        "Placed or planned objects / target objects");
             }
         }
 
