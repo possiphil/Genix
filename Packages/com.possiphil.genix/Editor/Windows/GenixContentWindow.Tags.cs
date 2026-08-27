@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
+using Genix.Editor.UI;
 using Genix.Extensions;
 using Genix.Semantics;
 using UnityEditor;
@@ -147,7 +148,7 @@ namespace Genix.Editor.Windows
                 Rect infoRect = new(rowRect.x, rowRect.y + 18f, rowRect.width, 18f);
 
                 const float usageColumnWidth = 150f;
-                const float modeColumnWidth = 130f;
+                const float modeColumnWidth = 120f;
 
                 Rect usageRect = new(
                     infoRect.x,
@@ -168,12 +169,23 @@ namespace Genix.Editor.Windows
                     infoRect.height);
 
                 int tagCount = catalog.Tags.Count(tag => tag && tag.Category == category);
-                string mode = category.AllowMultipleTags ? "Multiple Tags" : "Single Tag";
+                string mode = category.AllowMultipleTags ? "Multiple" : "Single";
 
                 EditorGUI.LabelField(titleRect, category.DisplayName, EditorStyles.boldLabel);
-                EditorGUI.LabelField(usageRect, $"Usage: {category.Usage.ToDisplayName()}");
-                EditorGUI.LabelField(modeRect, $"Mode: {mode}");
-                EditorGUI.LabelField(tagsRect, $"Tags: {tagCount}");
+                if (infoRect.width < 390f)
+                {
+                    EditorGUI.LabelField(
+                        infoRect,
+                        $"{category.Usage.ToDisplayName()} · {mode} · {tagCount} tag(s)");
+                }
+                else
+                {
+                    EditorGUI.LabelField(usageRect, $"Available On: {category.Usage.ToDisplayName()}");
+                    EditorGUI.LabelField(
+                        modeRect,
+                        new GUIContent($"Selection: {mode}", "Whether this category allows one or multiple tags to be selected."));
+                    EditorGUI.LabelField(tagsRect, $"Tags: {tagCount}");
+                }
             }
         }
 
@@ -193,24 +205,26 @@ namespace Genix.Editor.Windows
 
             DrawSectionHeader(title, () =>
             {
-                DrawTagSortDropdown();
+                using (new EditorGUI.DisabledScope(!filterBySelectedCategory))
+                {
+                    if (GUILayout.Button(
+                            new GUIContent("Show All", "Clear the category filter and show tags from every category."),
+                            GUILayout.Width(66f)))
+                    {
+                        ClearSelection();
+                    }
+                }
 
                 using (new EditorGUI.DisabledScope(GetTargetCategoryForNewTag() == null))
                 {
-                    if (GUILayout.Button("Create", GUILayout.Width(60f)))
+                    if (GUILayout.Button("New", GUILayout.Width(48f)))
                         CreateTag();
                 }
 
                 using (new EditorGUI.DisabledScope(!_selectedSemanticTag))
                 {
-                    if (GUILayout.Button("Delete", GUILayout.Width(60f)))
+                    if (GUILayout.Button("Delete…", GUILayout.Width(64f)))
                         DeleteTag(_selectedSemanticTag);
-                }
-
-                using (new EditorGUI.DisabledScope(tags.Count == 0))
-                {
-                    if (GUILayout.Button("Clear", GUILayout.Width(60f)))
-                        ClearTags(filterBySelectedCategory ? selectedCategory : null);
                 }
             });
 
@@ -219,9 +233,7 @@ namespace Genix.Editor.Windows
             _tagScroll = EditorGUILayout.BeginScrollView(_tagScroll);
 
             if (tags.Count == 0)
-            {
-                GUILayout.Space(EditorGUIUtility.singleLineHeight);
-            }
+                DesignerTerminology.DrawEmptyState("No tags match the selected category and filters.");
             else
             {
                 foreach (SemanticTag tag in tags)
