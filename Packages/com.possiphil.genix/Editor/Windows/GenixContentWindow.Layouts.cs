@@ -187,7 +187,7 @@ namespace Genix.Editor.Windows
             if (!layout)
                 return;
 
-            EditorGUILayout.LabelField("Layout Preview", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Saved Layout", EditorStyles.boldLabel);
 
             using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
             {
@@ -248,13 +248,13 @@ namespace Genix.Editor.Windows
             {
                 using (new EditorGUI.DisabledScope(!canApply))
                 {
-                    if (GUILayout.Button("Apply"))
+                    if (GUILayout.Button("Apply Layout"))
                         ApplyContentLayout(layout, areaSource);
                 }
 
                 using (new EditorGUI.DisabledScope(layout.Locked))
                 {
-                    if (GUILayout.Button(layout.Locked ? "Locked" : "Delete"))
+                    if (GUILayout.Button(layout.Locked ? "Locked" : "Delete Layout…"))
                         DeleteSelectedLayout();
                 }
             }
