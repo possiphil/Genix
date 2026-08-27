@@ -73,8 +73,8 @@ namespace Genix.Editor.Inspectors
 
                     EditorGUI.BeginChangeCheck();
                     float value = EditorGUILayout.FloatField(new GUIContent(
-                        "Minimum Distance",
-                        "Required center-to-center distance in world units."),
+                        "Minimum Distance (units)",
+                        "Required center-to-center distance."),
                         distance.floatValue);
                     if (EditorGUI.EndChangeCheck())
                         distance.floatValue = Mathf.Max(0f, value);
