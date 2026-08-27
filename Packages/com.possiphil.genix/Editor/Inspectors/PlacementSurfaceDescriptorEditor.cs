@@ -460,7 +460,7 @@ namespace Genix.Editor.Inspectors
             serializedObject.Update();
         }
 
-        [MenuItem("GameObject/Genix/Add Placement Surface Descriptor", false, 29)]
+        [MenuItem("GameObject/Genix/Make Placement Surface", false, 29)]
         private static void AddPlacementSurfaceDescriptor(MenuCommand command)
         {
             GameObject gameObject = command.context as GameObject ?? Selection.activeGameObject;
@@ -472,14 +472,14 @@ namespace Genix.Editor.Inspectors
             Selection.activeGameObject = gameObject;
         }
 
-        [MenuItem("GameObject/Genix/Add Placement Surface Descriptor", true)]
+        [MenuItem("GameObject/Genix/Make Placement Surface", true)]
         private static bool CanAddPlacementSurfaceDescriptor()
         {
             GameObject gameObject = Selection.activeGameObject;
             return gameObject && !gameObject.GetComponent<PlacementSurfaceDescriptor>();
         }
 
-        [MenuItem("GameObject/Genix/Add Support Surface Region", false, 30)]
+        [MenuItem("GameObject/Genix/Add Support Surface", false, 30)]
         private static void AddSupportSurfaceRegion(MenuCommand command)
         {
             GameObject gameObject = command.context as GameObject ?? Selection.activeGameObject;
@@ -488,7 +488,7 @@ namespace Genix.Editor.Inspectors
                 GenixEditorWindow.GetConfiguredSurfaceLayerMask());
         }
 
-        [MenuItem("GameObject/Genix/Add Support Surface Region", true)]
+        [MenuItem("GameObject/Genix/Add Support Surface", true)]
         private static bool CanAddSupportSurfaceRegion() =>
             SupportSurfaceRegionAuthoring.CanCreate(Selection.activeGameObject);
     }
