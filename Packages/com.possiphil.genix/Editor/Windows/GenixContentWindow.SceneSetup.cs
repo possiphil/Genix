@@ -53,19 +53,31 @@ namespace Genix.Editor.Windows
 
             DrawSectionHeader($"Scene Objects ({visibleEntries.Count})", () =>
             {
-                using (new EditorGUI.DisabledScope(visibleEntries.Count == 0))
+                if (position.width < SceneSetupMinimumTableWidth)
                 {
-                    if (GUILayout.Button("Select Visible", GUILayout.Width(94f)))
-                        SelectVisibleSceneObjects(visibleEntries);
+                    if (GUILayout.Button(
+                            new GUIContent("Actions", "Open scene-setup authoring and refresh actions."),
+                            GUILayout.Width(72f)))
+                    {
+                        ShowSceneSetupActionsMenu(
+                            catalog,
+                            visibleEntries,
+                            missingDescriptorCount,
+                            selectedAnchorTargets,
+                            selectedSupportTarget,
+                            configuredLayers);
+                    }
+
+                    return;
                 }
 
                 using (new EditorGUI.DisabledScope(missingDescriptorCount == 0))
                 {
                     if (GUILayout.Button(
                             new GUIContent(
-                                $"Add Descriptors ({missingDescriptorCount})",
-                                "Add an empty Placement Surface Descriptor to each visible surface that does not inherit one."),
-                            GUILayout.Width(132f)))
+                                $"Configure Surfaces ({missingDescriptorCount})",
+                                "Add default surface settings to every visible surface that does not inherit them."),
+                            GUILayout.Width(154f)))
                     {
                         AddMissingSurfaceDescriptors(visibleEntries);
                     }
@@ -79,7 +91,7 @@ namespace Genix.Editor.Windows
                     if (GUILayout.Button(
                             new GUIContent(
                                 label,
-                                "Add Asset Relation Anchors to the selected scene objects and optionally assign their represented asset."),
+                                "Mark the selected scene objects as fixed anchors for object-relative placement."),
                             GUILayout.Width(selectedAnchorTargets.Count == 1 ? 88f : 116f)))
                     {
                         ShowAddRelationAnchorMenu(catalog, selectedAnchorTargets);
@@ -91,9 +103,9 @@ namespace Genix.Editor.Windows
                 {
                     if (GUILayout.Button(
                             new GUIContent(
-                                "Add Support",
-                                "Create a thin, editable support-surface child under the selected object. Use this for internal shelf boards or other levels hidden inside one combined collider."),
-                            GUILayout.Width(88f)))
+                                "Add Support Surface",
+                                "Create an editable support surface under the selected object for an internal shelf or raised level."),
+                            GUILayout.Width(126f)))
                     {
                         SupportSurfaceRegionAuthoring.Create(
                             selectedSupportTarget,
@@ -102,8 +114,18 @@ namespace Genix.Editor.Windows
                     }
                 }
 
-                if (GUILayout.Button("Refresh", GUILayout.Width(68f)))
-                    RefreshSceneSetupEntries();
+                if (GUILayout.Button(
+                        new GUIContent("Actions", "Open scene-setup visualization and maintenance actions."),
+                        GUILayout.Width(72f)))
+                {
+                    ShowSceneSetupActionsMenu(
+                        catalog,
+                        visibleEntries,
+                        missingDescriptorCount,
+                        selectedAnchorTargets,
+                        selectedSupportTarget,
+                        configuredLayers);
+                }
             });
 
             if (issueCount > 0)
@@ -120,7 +142,10 @@ namespace Genix.Editor.Windows
         {
             DrawSectionHeader("Scene Filters", () =>
             {
-                if (GUILayout.Button("Clear", GUILayout.Width(60f)))
+                if ((!string.IsNullOrWhiteSpace(_sceneSetupSearch) ||
+                     _sceneSetupTypeFilter != SceneSetupTypeFilter.All ||
+                     _sceneSetupIssuesOnly) &&
+                    GUILayout.Button("Reset", GUILayout.Width(60f)))
                 {
                     _sceneSetupSearch = string.Empty;
                     _sceneSetupTypeFilter = SceneSetupTypeFilter.All;
@@ -335,6 +360,54 @@ namespace Genix.Editor.Windows
                 ? GetCapacitySummary(entry.SurfaceDescriptor)
                 : "Unlimited";
             return $"Surface · {layer} · {tags} · Max {capacity}";
+        }
+
+        private void ShowSceneSetupActionsMenu(
+            AssetCatalog catalog,
+            IReadOnlyList<SceneSetupObjectEntry> visibleEntries,
+            int missingDescriptorCount,
+            IReadOnlyList<GameObject> selectedAnchorTargets,
+            GameObject selectedSupportTarget,
+            LayerMask configuredLayers)
+        {
+            GenericMenu menu = new();
+            menu.AddItem(
+                new GUIContent("Show Authoring Guides"),
+                DesignerUiPreferences.ShowAuthoringGuides,
+                () => DesignerUiPreferences.ShowAuthoringGuides = !DesignerUiPreferences.ShowAuthoringGuides);
+            menu.AddSeparator(string.Empty);
+
+            if (visibleEntries.Count > 0)
+                menu.AddItem(new GUIContent("Select Visible Objects"), false, () => SelectVisibleSceneObjects(visibleEntries));
+            else
+                menu.AddDisabledItem(new GUIContent("Select Visible Objects"));
+
+            if (missingDescriptorCount > 0)
+                menu.AddItem(new GUIContent($"Configure Surfaces ({missingDescriptorCount})"), false, () => AddMissingSurfaceDescriptors(visibleEntries));
+            else
+                menu.AddDisabledItem(new GUIContent("Configure Surfaces"));
+
+            if (selectedAnchorTargets.Count > 0)
+                menu.AddItem(new GUIContent("Add Relation Anchor"), false, () => ShowAddRelationAnchorMenu(catalog, selectedAnchorTargets));
+            else
+                menu.AddDisabledItem(new GUIContent("Add Relation Anchor"));
+
+            if (SupportSurfaceRegionAuthoring.CanCreate(selectedSupportTarget))
+            {
+                menu.AddItem(new GUIContent("Add Support Surface"), false, () =>
+                {
+                    SupportSurfaceRegionAuthoring.Create(selectedSupportTarget, configuredLayers);
+                    MarkSceneSetupDirty();
+                });
+            }
+            else
+            {
+                menu.AddDisabledItem(new GUIContent("Add Support Surface"));
+            }
+
+            menu.AddSeparator(string.Empty);
+            menu.AddItem(new GUIContent("Refresh"), false, RefreshSceneSetupEntries);
+            menu.ShowAsContext();
         }
 
         private List<SceneSetupObjectEntry> GetVisibleSceneSetupEntries(LayerMask configuredLayers)
