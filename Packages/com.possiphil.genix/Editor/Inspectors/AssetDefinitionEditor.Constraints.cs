@@ -327,11 +327,11 @@ namespace Genix.Editor.Inspectors
         private void DrawPathPlacement()
         {
             EditorGUILayout.Space(4f);
-            EditorGUILayout.LabelField("Path Placement", EditorStyles.miniBoldLabel);
+            EditorGUILayout.LabelField("Placement Along Paths", EditorStyles.miniBoldLabel);
             SerializedProperty enabled = _pathPlacement.FindPropertyRelative("enabled");
             EditorGUILayout.PropertyField(enabled, new GUIContent(
-                "Enabled",
-                "Constrain this asset by horizontal distance, side, and facing relative to the nearest matching Path Placement Source. This composes with Asset-Relative Placement and semantic regions."));
+                "Use Path Relationship",
+                "Constrain distance, side, and facing relative to the nearest matching Genix path."));
             if (!enabled.boolValue)
                 return;
 
@@ -351,10 +351,10 @@ namespace Genix.Editor.Inspectors
                     "Only Path Placement Sources carrying this asset-compatible semantic tag are considered.");
                 EditorGUI.BeginChangeCheck();
                 float minValue = EditorGUILayout.FloatField(new GUIContent(
-                    "Minimum Distance",
+                    "Minimum Distance (units)",
                     "Minimum horizontal center distance from the nearest path centerline."), minimum.floatValue);
                 float maxValue = EditorGUILayout.FloatField(new GUIContent(
-                    "Maximum Distance",
+                    "Maximum Distance (units)",
                     "Maximum horizontal center distance from the nearest path centerline."), maximum.floatValue);
                 if (EditorGUI.EndChangeCheck())
                 {
@@ -362,8 +362,8 @@ namespace Genix.Editor.Inspectors
                     maximum.floatValue = Mathf.Max(minimum.floatValue, maxValue);
                 }
                 endpointMargin.floatValue = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent(
-                    "Endpoint Margin",
-                    "Path length excluded at both ends. Use this to keep objects away from path entrances, exits, junctions, or transitions."),
+                    "End Margin (units)",
+                    "Ignore this distance at both path ends."),
                     endpointMargin.floatValue));
 
                 DrawPathConstraintSide(side);
@@ -373,7 +373,7 @@ namespace Genix.Editor.Inspectors
                 if ((PathPlacementFacing)facing.enumValueIndex != PathPlacementFacing.Any)
                 {
                     variation.floatValue = Mathf.Clamp(EditorGUILayout.FloatField(new GUIContent(
-                        "Max Facing Deviation",
+                        "Facing Variation (deg)",
                         "Maximum deterministic yaw variation in either direction from the path-relative direction."),
                         variation.floatValue), 0f, 180f);
                 }
