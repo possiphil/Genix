@@ -554,26 +554,42 @@ namespace Genix.Editor.Windows
 
         private void DrawStaticPoolAddSection(IReadOnlyList<AssetDefinition> filteredAssets)
         {
-            EditorGUILayout.LabelField("Add To Static Asset Pool", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Add to Manual Pool", EditorStyles.boldLabel);
 
-            using (new EditorGUILayout.HorizontalScope())
+            if (position.width < 520f)
             {
                 DrawStaticPoolTargetSelector();
 
-                using (new EditorGUI.DisabledScope(!_targetStaticPool || !_selectedAsset))
+                using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button("Add Selected", GUILayout.Width(110f)))
-                        AddSelectedAssetToTargetPool();
+                    DrawStaticPoolAddButtons(filteredAssets);
                 }
-
-                using (new EditorGUI.DisabledScope(!_targetStaticPool || filteredAssets.Count == 0))
+            }
+            else
+            {
+                using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button("Add Filtered", GUILayout.Width(100f)))
-                        AddFilteredAssetsToTargetPool(filteredAssets);
+                    DrawStaticPoolTargetSelector();
+                    DrawStaticPoolAddButtons(filteredAssets);
                 }
             }
 
             DrawStaticPoolMessage();
+        }
+
+        private void DrawStaticPoolAddButtons(IReadOnlyList<AssetDefinition> filteredAssets)
+        {
+            using (new EditorGUI.DisabledScope(!_targetStaticPool || !_selectedAsset))
+            {
+                if (GUILayout.Button("Add Selected", GUILayout.Width(110f)))
+                    AddSelectedAssetToTargetPool();
+            }
+
+            using (new EditorGUI.DisabledScope(!_targetStaticPool || filteredAssets.Count == 0))
+            {
+                if (GUILayout.Button("Add Filtered", GUILayout.Width(100f)))
+                    AddFilteredAssetsToTargetPool(filteredAssets);
+            }
         }
 
         private void ShowStaticPoolMessage(string message, MessageType messageType)
@@ -610,7 +626,7 @@ namespace Genix.Editor.Windows
             if (staticAssetPools.Count == 0)
             {
                 using (new EditorGUI.DisabledScope(true))
-                    EditorGUILayout.Popup(0, new[] { "No static asset pools available" }, GUILayout.Width(220f));
+                    EditorGUILayout.Popup(0, new[] { "No manual pools available" }, GUILayout.Width(220f));
 
                 _targetStaticPool = null;
                 return;
