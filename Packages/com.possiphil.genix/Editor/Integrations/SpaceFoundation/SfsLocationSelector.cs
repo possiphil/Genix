@@ -11,7 +11,7 @@ using SfsSpace = SpaceFoundationSystem.Space;
 namespace Genix.SpaceFoundation.Editor
 {
     /// <summary>Draws and maintains the editor selection of a Space Foundation System space.</summary>
-    public sealed class SfsLocationSelector : ITargetAreaSelector
+    public sealed class SfsLocationSelector : ITargetAreaSelector, ITargetAreaSelectorStatus
     {
         private SfsSpace[] _locations = Array.Empty<SfsSpace>();
         private string[] _options = Array.Empty<string>();
