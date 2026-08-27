@@ -58,11 +58,6 @@ namespace Genix.Editor.Windows
             ValidateSelectedAssets();
         }
 
-        private void RefreshGeneratedLayouts()
-        {
-            _generatedLayouts = LayoutWorkflow.LoadLayouts();
-        }
-
         private void ValidateSelectedAssets()
         {
             if (_selectedStylePreset && !EditorAssets.ContainsAsset(_stylePresets, _selectedStylePreset))

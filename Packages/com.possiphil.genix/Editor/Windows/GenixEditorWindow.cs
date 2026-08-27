@@ -193,7 +193,6 @@ namespace Genix.Editor.Windows
             LoadGenerationWorkflowSettings();
             RefreshSelectableAssets();
             LoadDefaultGenerationPreset();
-            RefreshGeneratedLayouts();
             AssignDefaultReferencesIfMissing();
         }
 
@@ -202,7 +201,6 @@ namespace Genix.Editor.Windows
             DiagnosticsPreview.ClearCurrentReport();
 
             RefreshSelectableAssets();
-            RefreshGeneratedLayouts();
             AssignDefaultReferencesIfMissing();
             Repaint();
         }
@@ -212,7 +210,6 @@ namespace Genix.Editor.Windows
             PlacementSolver.ClearCandidateCache();
             PlacementSolver.ClearSceneObjectCache();
             RefreshSelectableAssets();
-            RefreshGeneratedLayouts();
             AssignDefaultReferencesIfMissing();
             Repaint();
         }
@@ -222,7 +219,6 @@ namespace Genix.Editor.Windows
             PlacementSolver.ClearCandidateCache();
             PlacementSolver.ClearSceneObjectCache();
             RefreshSelectableAssets();
-            RefreshGeneratedLayouts();
             AssignDefaultReferencesIfMissing();
             Repaint();
         }
