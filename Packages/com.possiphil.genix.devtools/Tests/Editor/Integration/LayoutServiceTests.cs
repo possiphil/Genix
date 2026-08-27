@@ -78,7 +78,7 @@ namespace Genix.Tests.Integration
         }
 
         [Test]
-        public void PreviewCreatesIsolatedNonPersistentSlotAndDisablesPhysics()
+        public void PreviewCreatesNonPersistentScenePreviewAndDisablesPhysics()
         {
             GameObject prefab = CreateLayoutPrefab();
             prefab.transform.GetChild(0).gameObject.AddComponent<BoxCollider>();
@@ -89,11 +89,12 @@ namespace Genix.Tests.Integration
             bool shown = LayoutPreviewService.Show(layout, out string error);
 
             Assert.That(shown, Is.True, error);
-            GameObject root = GameObject.Find("Genix Layout Preview A");
+            GameObject root = GameObject.Find("Genix Layout Preview");
             Assert.That(root, Is.Not.Null);
             Assert.That((root.hideFlags & HideFlags.DontSave) != 0, Is.True);
             Assert.That(root.GetComponentInChildren<Collider>(true).enabled, Is.False);
             Assert.That(Selection.objects, Is.EqualTo(previousSelection));
+            Assert.That(LayoutPreviewService.IsShowing(layout), Is.True);
 
             LayoutPreviewService.Clear();
             Assert.That(GameObject.Find("Genix Layout Preview"), Is.Null);
