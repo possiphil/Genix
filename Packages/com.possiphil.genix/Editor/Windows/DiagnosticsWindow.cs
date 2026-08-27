@@ -13,25 +13,8 @@ namespace Genix.Editor.Windows
     /// <summary>Provides the diagnostics editor window.</summary>
     public sealed class DiagnosticsWindow : EditorWindow
     {
-        private enum ReportFilter
-        {
-            Summary,
-            Detailed
-        }
-
-        private enum ReportSortMode
-        {
-            NewestFirst,
-            OldestFirst,
-            TargetAscending,
-            PlacedCountAscending,
-            Style
-        }
-
         private const float ReportListHeight = 180f;
 
-        private ReportFilter _filter = ReportFilter.Summary;
-        private ReportSortMode _sortMode = ReportSortMode.NewestFirst;
         private DiagnosticsReport _selectedReport;
         private UnityEditor.Editor _selectedReportEditor;
 
@@ -125,7 +108,7 @@ namespace Genix.Editor.Windows
         private void DrawReportList()
         {
             DiagnosticsCatalog catalog = DiagnosticsCatalogService.GetOrCreate();
-            List<DiagnosticsReport> reports = GetFilteredReports(catalog);
+            List<DiagnosticsReport> reports = GetReports(catalog);
 
             DrawReportsHeader(reports);
 
@@ -182,13 +165,6 @@ namespace Genix.Editor.Windows
             DiagnosticsCatalogService.Refresh();
 
             Repaint();
-        }
-
-        private DiagnosticsMode GetSelectedDiagnosticsMode()
-        {
-            return _filter == ReportFilter.Summary
-                ? DiagnosticsMode.Summary
-                : DiagnosticsMode.Detailed;
         }
 
         private void DeleteSelectedReport()
@@ -281,46 +257,12 @@ namespace Genix.Editor.Windows
             Repaint();
         }
 
-        private List<DiagnosticsReport> GetFilteredReports(DiagnosticsCatalog catalog)
+        private static List<DiagnosticsReport> GetReports(DiagnosticsCatalog catalog)
         {
-            DiagnosticsMode mode = _filter == ReportFilter.Summary
-                ? DiagnosticsMode.Summary
-                : DiagnosticsMode.Detailed;
-
-            IEnumerable<DiagnosticsReport> reports = catalog.Reports
-                .Where(report => report && report.Mode == mode)
+            return catalog.Reports
+                .Where(report => report)
+                .OrderByDescending(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-
-            return SortReports(reports);
-        }
-
-        private List<DiagnosticsReport> SortReports(IEnumerable<DiagnosticsReport> reports)
-        {
-            return _sortMode switch
-            {
-                ReportSortMode.OldestFirst => reports
-                    .OrderBy(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
-                ReportSortMode.TargetAscending => reports
-                    .OrderBy(report => report.TargetName, StringComparer.OrdinalIgnoreCase)
-                    .ThenByDescending(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
-                ReportSortMode.PlacedCountAscending => reports
-                    .OrderBy(report => report.PlacedObjectCount)
-                    .ThenByDescending(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
-                ReportSortMode.Style => reports
-                    .OrderBy(report => report.StyleName, StringComparer.OrdinalIgnoreCase)
-                    .ThenByDescending(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-
-                _ => reports
-                    .OrderByDescending(report => report.CreatedAt, StringComparer.OrdinalIgnoreCase)
-                    .ToList()
-            };
         }
 
         private static string GetReportListTitle(DiagnosticsReport report)
