@@ -23,21 +23,21 @@ namespace Genix.Editor.Windows
         private enum ContentTab
         {
             Assets,
+            AssetPools,
             Tags,
             Locations,
-            AssetPools,
-            Layouts,
-            SceneSetup
+            SceneSetup,
+            Layouts
         }
 
         private static readonly GUIContent[] ContentTabOptions =
         {
             new("Assets", "Author prefab placement definitions."),
-            new("Tags", "Author semantic categories and tags."),
-            new("Locations", "Inspect and tag available target areas."),
-            new("Pools", "Build static or dynamic asset pools."),
-            new("Layouts", "Review, apply, and manage captured layouts."),
-            new("Scene", "Configure placement surfaces, anchors, paths, and exclusion regions in the current scene.")
+            new("Pools", "Choose assets manually or include them with reusable rules."),
+            new("Tags", "Define semantic categories and tags."),
+            new("Target Areas", "Inspect and tag available generation areas."),
+            new("Scene Setup", "Configure surfaces, anchors, paths, and exclusion regions in the current scene."),
+            new("Layouts", "Review, preview, and apply saved results.")
         };
 
         private enum AssetSortMode
@@ -123,10 +123,10 @@ namespace Genix.Editor.Windows
         private readonly TargetAreaSelectorHost _layoutTargetAreaSelector = new();
 
         /// <summary>Opens or focuses the corresponding Genix editor window.</summary>
-        [MenuItem("Tools/Genix/Assets", false, 20)]
+        [MenuItem("Tools/Genix/Content", false, 10)]
         public static void Open()
         {
-            GenixWindowDocking.Open<GenixContentWindow>("Genix Assets");
+            GenixWindowDocking.Open<GenixContentWindow>("Genix Content");
         }
 
         private void OnEnable()
