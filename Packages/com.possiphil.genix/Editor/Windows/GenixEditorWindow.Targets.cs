@@ -20,21 +20,16 @@ namespace Genix.Editor.Windows
             if (_placementTargets == PlacementTarget.None)
                 EditorGUILayout.HelpBox("Select at least one placement target: Floor, Wall, Ceiling, or Inside Space.", MessageType.Warning);
 
-            if (GetSelectedTargetCount(_placementTargets) > 1)
-            {
-                if (DesignerUiPreferences.IsAdvanced)
-                    DrawTargetDistributionSection();
-            }
-            else
-            {
+            if (GetSelectedTargetCount(_placementTargets) <= 1)
                 _targetDistributionMode = TargetDistributionMode.Random;
-            }
+        }
 
-            if (DesignerUiPreferences.IsAdvanced)
-            {
-                DrawSupportDistributionSection();
-                DrawRelativePlacementSection();
-            }
+        private void DrawAdvancedDistributionSettings()
+        {
+            if (GetSelectedTargetCount(_placementTargets) > 1)
+                DrawTargetDistributionSection();
+
+            DrawSupportDistributionSection();
         }
 
         private PlacementTarget GetEffectivePlacementTargets()
@@ -80,8 +75,8 @@ namespace Genix.Editor.Windows
             if (selectedIndex < 0)
                 selectedIndex = 0;
 
-            selectedIndex = EditorGUILayout.Popup(
-                new GUIContent("Target Distribution", "Controls how the requested object count is shared across the selected placement targets."),
+            selectedIndex = EditorGui.Popup(
+                new GUIContent("Target Distribution", "Choose how the requested count is divided across Floor, Wall, Ceiling, and Inside Space."),
                 selectedIndex,
                 TargetDistributionOptions);
             _targetDistributionMode = TargetDistributionModes[Mathf.Clamp(selectedIndex, 0, TargetDistributionModes.Length - 1)];
@@ -370,8 +365,8 @@ namespace Genix.Editor.Windows
             if (sourceIndex < 0)
                 sourceIndex = 0;
 
-            sourceIndex = EditorGUILayout.Popup(
-                new GUIContent("Relative To", "Optionally require each placement to be within a 3D radius of an anchor object's bounds."),
+            sourceIndex = EditorGui.Popup(
+                new GUIContent("Place Near", "Require every placement to stay near an eligible object's bounds."),
                 sourceIndex,
                 RelativeSourceOptions);
             _relativeSource = RelativeSources[Mathf.Clamp(sourceIndex, 0, RelativeSources.Length - 1)];
@@ -382,7 +377,7 @@ namespace Genix.Editor.Windows
             EditorGUI.indentLevel++;
 
             _relativeRadius = Mathf.Max(0.1f, EditorGUILayout.FloatField(
-                new GUIContent("Radius", "Maximum 3D world-space distance from the nearest point on an eligible anchor's bounds."),
+                new GUIContent("Maximum Distance", "Maximum 3D distance from the nearest point on an eligible object's bounds."),
                 _relativeRadius));
 
             if (_relativeSource is RelativePlacementSource.SceneObjects or RelativePlacementSource.Any)
@@ -437,9 +432,14 @@ namespace Genix.Editor.Windows
             Rect controlRect = EditorGUILayout.GetControlRect();
             Rect dropdownRect = EditorGUI.PrefixLabel(
                 controlRect,
-                new GUIContent("Placement Targets", "Surface and volume types that Genix may use. Assets must have a matching placement type."));
+                new GUIContent("Placement Targets", "Choose the surface and volume types Genix may use. Assets must support a selected target."));
 
-            if (!EditorGUI.DropdownButton(dropdownRect, new GUIContent(GetPlacementTargetLabel(_placementTargets)), FocusType.Keyboard))
+            string selectionLabel = GetPlacementTargetLabel(_placementTargets);
+            if (!EditorGUI.DropdownButton(
+                    dropdownRect,
+                    new GUIContent(selectionLabel, selectionLabel),
+                    FocusType.Keyboard,
+                    EditorGui.EllipsizedPopupStyle))
                 return;
 
             PlacementTargetSelectionField.Show(
