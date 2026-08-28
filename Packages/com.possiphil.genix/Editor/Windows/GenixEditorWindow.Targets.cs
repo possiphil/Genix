@@ -154,11 +154,26 @@ namespace Genix.Editor.Windows
         private void DrawSupportDistributionSection()
         {
             EditorGUILayout.Space(2f);
-            _supportDistributionEnabled = EditorGUILayout.Toggle(
-                new GUIContent(
-                    "Support Distribution",
-                    "Optionally allocate accepted placements across explicitly listed semantic support tags. Add only the support kinds you want to control. Exact counts are allocated first; the remaining object count is divided among weighted rules and Default / Other Surfaces. Every unlisted surface is handled by Default / Other Surfaces."),
-                _supportDistributionEnabled);
+            bool canAddSupportRule = GetFirstUnusedSupportTag();
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                _supportDistributionEnabled = EditorGUILayout.Toggle(
+                    new GUIContent(
+                        "Support Distribution",
+                        "Divide accepted placements across tagged support surfaces. Unlisted surfaces use the fallback weight below."),
+                    _supportDistributionEnabled);
+
+                using (new EditorGUI.DisabledScope(!_supportDistributionEnabled || !canAddSupportRule))
+                {
+                    if (GUILayout.Button(
+                            new GUIContent("Add Rule", "Control one tagged kind of support surface."),
+                            EditorStyles.miniButton,
+                            GUILayout.Width(70f)))
+                    {
+                        AddSupportDistributionRule();
+                    }
+                }
+            }
 
             if (!_supportDistributionEnabled)
                 return;
@@ -168,33 +183,57 @@ namespace Genix.Editor.Windows
             for (int i = 0; i < _supportDistributionRules.Count; i++)
             {
                 SupportDistributionRule rule = _supportDistributionRules[i];
-                using (new EditorGUILayout.HorizontalScope())
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
-                    SemanticTag selectedTag = DrawSupportRuleTag(rule?.SupportTag);
-                    SupportDistributionRuleMode mode = (SupportDistributionRuleMode)EditorGUILayout.EnumPopup(
-                        rule?.Mode ?? SupportDistributionRuleMode.Weight,
-                        GUILayout.Width(94f));
-                    int value = Mathf.Max(0, EditorGUILayout.IntField(
-                        rule?.Value ?? 1,
-                        GUILayout.Width(48f)));
+                    SemanticTag selectedTag;
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        selectedTag = DrawSupportRuleTag(rule?.SupportTag);
+                        if (GUILayout.Button(new GUIContent("×", "Remove this support rule."), EditorStyles.miniButton, GUILayout.Width(22f)))
+                            removeIndex = i;
+                    }
+
+                    if (!selectedTag)
+                    {
+                        EditorGUILayout.HelpBox(
+                            "Missing Support Tag. Remove this rule and add a replacement after creating an eligible support tag.",
+                            MessageType.Warning);
+                    }
+
+                    SupportDistributionRuleMode mode = rule?.Mode ?? SupportDistributionRuleMode.Weight;
+                    int value = rule?.Value ?? 1;
+                    int count = mode == SupportDistributionRuleMode.ExactCount ? value : 0;
+                    int weight = mode == SupportDistributionRuleMode.Weight ? value : 0;
+
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        EditorGUI.BeginChangeCheck();
+                        count = Mathf.Max(0, EditorGUILayout.IntField(
+                            new GUIContent("Count", "Reserve this exact number of placements for the selected support tag. Setting Count resets Weight."),
+                            count));
+                        if (EditorGUI.EndChangeCheck())
+                        {
+                            mode = SupportDistributionRuleMode.ExactCount;
+                            value = count;
+                            weight = 0;
+                        }
+
+                        EditorGUI.BeginChangeCheck();
+                        weight = Mathf.Max(0, EditorGUILayout.IntField(
+                            new GUIContent("Weight", "Set this support tag's relative share of remaining placements. Setting Weight resets Count."),
+                            weight));
+                        if (EditorGUI.EndChangeCheck())
+                        {
+                            mode = SupportDistributionRuleMode.Weight;
+                            value = weight;
+                        }
+                    }
 
                     if (selectedTag != rule?.SupportTag || mode != rule?.Mode || value != rule?.Value)
                     {
                         rule = new SupportDistributionRule(selectedTag, mode, value);
                         _supportDistributionRules[i] = rule;
                     }
-
-                    int weightSum = GetSupportWeightSum();
-                    string share = mode == SupportDistributionRuleMode.Weight && weightSum > 0
-                        ? $"{value * 100f / weightSum:0.#}%"
-                        : mode == SupportDistributionRuleMode.ExactCount
-                            ? $"{value} obj."
-                            : "0%";
-                    GUILayout.Label(share, EditorStyles.miniLabel, GUILayout.Width(48f));
-
-                    if (GUILayout.Button(new GUIContent("×", "Remove this support rule."), EditorStyles.miniButton, GUILayout.Width(22f)))
-                        removeIndex = i;
-
                 }
             }
 
@@ -205,8 +244,8 @@ namespace Genix.Editor.Windows
             {
                 EditorGUILayout.LabelField(
                     new GUIContent(
-                        "Default / Other Surfaces",
-                        "Relative share for every support surface that does not carry a tag listed above."));
+                        "All Unlisted Surfaces",
+                        "Relative share for support surfaces without a rule above."));
                 _defaultSupportWeight = Mathf.Max(0, EditorGUILayout.IntField(
                     _defaultSupportWeight,
                     GUILayout.Width(48f)));
@@ -215,20 +254,6 @@ namespace Genix.Editor.Windows
                     currentWeightSum > 0 ? $"{_defaultSupportWeight * 100f / currentWeightSum:0.#}%" : "0%",
                     EditorStyles.miniLabel,
                     GUILayout.Width(74f));
-            }
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.FlexibleSpace();
-                if (GUILayout.Button(
-                        new GUIContent("+ Add Support Rule", "Add one explicit surface-tag allocation. Unlisted tags continue to use Default."),
-                        GUILayout.Width(132f)))
-                {
-                    _supportDistributionRules.Add(new SupportDistributionRule(
-                        GetFirstUnusedSupportTag(),
-                        SupportDistributionRuleMode.Weight,
-                        1));
-                }
             }
 
             List<SemanticTag> duplicates = _supportDistributionRules
@@ -257,7 +282,7 @@ namespace Genix.Editor.Windows
             if (GetSupportWeightSum() <= 0 && exactTotal < _objectCount)
             {
                 EditorGUILayout.HelpBox(
-                    "Increase Default Weight or one explicit Weight rule so the remaining objects have a destination.",
+                    "Increase the fallback weight or a weighted support rule so remaining objects have a destination.",
                     MessageType.Warning);
             }
 
