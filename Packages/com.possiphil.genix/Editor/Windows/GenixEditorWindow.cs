@@ -14,7 +14,6 @@ using Genix.Assets;
 using Genix.Core;
 using Genix.Diagnostics;
 using Genix.Extensions;
-using Genix.Layouts;
 using Genix.Placement;
 using Genix.Styles;
 using UnityEditor;
@@ -171,11 +170,10 @@ namespace Genix.Editor.Windows
         private string[] _assetPoolOptions = Array.Empty<string>();
 
         private SceneSetupReport _lastSceneSetupReport;
-        private SavedLayout[] _generatedLayouts = Array.Empty<SavedLayout>();
-        private bool _showGeneratedLayouts = true;
-        private static Texture2D _lockedLayoutIcon;
-        private static Texture2D _unlockedLayoutIcon;
-
+        private bool _showSurfaceSearchSettings;
+        private bool _showDistributionSettings;
+        private bool _showRelationshipSettings;
+        private bool _showRunSettings;
         private Vector2 _scrollPosition;
 
         /// <summary>Opens or focuses the corresponding Genix editor window.</summary>
@@ -233,15 +231,19 @@ namespace Genix.Editor.Windows
             StarterContentInstaller.DrawSetupButton();
 
             DrawGenerationPresetSection();
-            EditorGUILayout.Space(8);
+            EditorGUILayout.Space(6f);
 
+            EditorGUILayout.LabelField("Content", EditorStyles.boldLabel);
             DrawInputSection();
-            EditorGUILayout.Space(8);
-
             DrawPlacementSettingsSection();
-
             DrawStylePresetSection();
-            EditorGUILayout.Space(8);
+
+            if (DesignerUiPreferences.IsAdvanced)
+                DrawAdvancedGeneratorSettings();
+
+            _targetAreaSelector.DrawStatus();
+
+            EditorGUILayout.Space(10f);
 
             DrawGenerationButtons();
 
@@ -258,9 +260,29 @@ namespace Genix.Editor.Windows
                 "Target Area",
                 "Spatial area in which Genix may search for valid placement positions. The available entries come from the selected area-provider integration."));
 
-            if (DesignerUiPreferences.IsAdvanced)
+            _assetPool = AssetDropdown.DrawAssetPoolDropdownWithEditButton(
+                new GUIContent(
+                    "Asset Pool",
+                    "Choose which assets Genix may place. Manual pools use an explicit list; rule-based pools find matching catalog assets."),
+                _assetPools,
+                _assetPoolOptions,
+                _assetPool);
+            _objectCount = Mathf.Max(1, EditorGUILayout.IntField(
+                new GUIContent("Object Count", "Requested number of objects. Allow Partial Results may return fewer when valid space runs out."),
+                _objectCount));
+        }
+
+        private void DrawAdvancedGeneratorSettings()
+        {
+            EditorGUILayout.Space(12f);
+            EditorGUILayout.LabelField("Advanced Settings", EditorStyles.boldLabel);
+
+            _showSurfaceSearchSettings = EditorGUILayout.BeginFoldoutHeaderGroup(
+                _showSurfaceSearchSettings,
+                new GUIContent("Surface Search", "Control where Genix looks for floors, walls, and ceilings."));
+            if (_showSurfaceSearchSettings)
             {
-                DrawAreaCacheControls();
+                EditorGUI.indentLevel++;
                 DrawSurfaceDiscoveryModeField();
 
                 if (ShouldShowAreaDecomposition())
@@ -268,62 +290,48 @@ namespace Genix.Editor.Windows
 
                 if (_surfaceDiscoveryMode != SurfaceDiscoveryMode.SfsBoundaries)
                 {
-                    DrawSurfaceLayerField(new GUIContent("Floor Layers", "Layers that may provide upward-facing placement surfaces."), ref _floorSurfaceLayers, FloorSurfaceMaskKey);
-                    DrawSurfaceLayerField(new GUIContent("Wall Layers", "Layers that may provide near-vertical placement surfaces."), ref _wallSurfaceLayers, WallSurfaceMaskKey);
-                    DrawSurfaceLayerField(new GUIContent("Ceiling Layers", "Layers that may provide downward-facing placement surfaces."), ref _ceilingSurfaceLayers, CeilingSurfaceMaskKey);
-
+                    DrawSurfaceLayerField(new GUIContent("Floor Layers", "Use upward-facing colliders on these layers as floors."), ref _floorSurfaceLayers, FloorSurfaceMaskKey);
+                    DrawSurfaceLayerField(new GUIContent("Wall Layers", "Use near-vertical colliders on these layers as walls."), ref _wallSurfaceLayers, WallSurfaceMaskKey);
+                    DrawSurfaceLayerField(new GUIContent("Ceiling Layers", "Use downward-facing colliders on these layers as ceilings."), ref _ceilingSurfaceLayers, CeilingSurfaceMaskKey);
                     DrawSurfaceClassificationSettings();
                 }
+
+                EditorGUI.indentLevel--;
             }
+            EditorGUILayout.EndFoldoutHeaderGroup();
 
-            _assetPool = AssetDropdown.DrawAssetPoolDropdownWithEditButton(
-                new GUIContent(
-                    "Asset Pool",
-                    "Collection of prefabs eligible for this run. Static pools list assets explicitly; dynamic pools resolve assets from their filters."),
-                _assetPools,
-                _assetPoolOptions,
-                _assetPool);
-            _objectCount = Mathf.Max(1, EditorGUILayout.IntField(
-                new GUIContent("Object Count", "Number of objects to place. Best Effort may return fewer when no valid placements remain."),
-                _objectCount));
-            if (DesignerUiPreferences.IsAdvanced)
-                DrawGenerationWorkflowSettings();
-        }
-
-        private bool HasAdvancedGeneratorSettings()
-        {
-            LayerMask defaultMask = ResolveDefaultSurfaceMask();
-            bool customSurfaceLayers = _floorSurfaceLayers.value != defaultMask.value ||
-                                       _wallSurfaceLayers.value != defaultMask.value ||
-                                       _ceilingSurfaceLayers.value != defaultMask.value;
-
-            return _surfaceDiscoveryMode != DefaultSurfaceDiscoveryMode ||
-                   _areaDecompositionMode != AreaDecompositionMode.Fast ||
-                   customSurfaceLayers ||
-                   !Mathf.Approximately(_floorSurfaceAngleDegrees, DefaultSurfaceAngleDegrees) ||
-                   !Mathf.Approximately(_ceilingSurfaceAngleDegrees, DefaultSurfaceAngleDegrees) ||
-                   _targetDistributionMode != TargetDistributionMode.Random ||
-                   _supportDistributionEnabled ||
-                   _relativeSource != RelativePlacementSource.None ||
-                   _useGenerationSeed ||
-                   !_bestEffort ||
-                   _detailedDiagnostics;
-        }
-
-        private void DrawAreaCacheControls()
-        {
-            if (CreateAreaSource() is not IAreaCacheControl cacheControl)
-                return;
-
-            using (new EditorGUILayout.HorizontalScope())
+            _showDistributionSettings = EditorGUILayout.BeginFoldoutHeaderGroup(
+                _showDistributionSettings,
+                new GUIContent("Distribution", "Control how placements are divided across targets and support surfaces."));
+            if (_showDistributionSettings)
             {
-                GUILayout.Space(EditorGUIUtility.labelWidth);
-
-                GUIContent content = new(cacheControl.ClearCacheLabel, cacheControl.ClearCacheTooltip);
-
-                if (!GUILayout.Button(content, GUILayout.Width(150f)))
-                    return;
+                EditorGUI.indentLevel++;
+                DrawAdvancedDistributionSettings();
+                EditorGUI.indentLevel--;
             }
+            EditorGUILayout.EndFoldoutHeaderGroup();
+
+            _showRelationshipSettings = EditorGUILayout.BeginFoldoutHeaderGroup(
+                _showRelationshipSettings,
+                new GUIContent("Global Proximity", "Keep every generated placement near an eligible scene or generated object."));
+            if (_showRelationshipSettings)
+            {
+                EditorGUI.indentLevel++;
+                DrawRelativePlacementSection();
+                EditorGUI.indentLevel--;
+            }
+            EditorGUILayout.EndFoldoutHeaderGroup();
+
+            _showRunSettings = EditorGUILayout.BeginFoldoutHeaderGroup(
+                _showRunSettings,
+                new GUIContent("Run and Reproducibility", "Control partial results, repeatable seeds, and diagnostic capture."));
+            if (_showRunSettings)
+            {
+                EditorGUI.indentLevel++;
+                DrawGenerationWorkflowSettings();
+                EditorGUI.indentLevel--;
+            }
+            EditorGUILayout.EndFoldoutHeaderGroup();
 
         }
 
