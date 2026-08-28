@@ -78,7 +78,7 @@ Candidates per Object and Minimum Candidate Count trade additional search covera
 | Setting | Behavior |
 |---|---|
 | Placement Type | Restricts the asset to Floor, Wall, Ceiling, or Inside Space seeds. |
-| Rotation Offset | Corrects prefab-local import axes after Genix computes surface alignment. Use this instead of rotating the prefab root; wall-asset fronts should resolve to Genix local +Z. |
+| Prefab Rotation | Corrects prefab-local import axes after Genix computes surface alignment. Use this instead of rotating the prefab root; wall-asset fronts should resolve to Genix local +Z. |
 | Strict Surface Fit | Requires the asset footprint to fit the discovered surface directly. |
 | Adaptive Surface Fit | Probes the footprint and derives a supported height and normal. |
 | Align To Surface | Tilts the asset with the fitted surface normal. |
@@ -91,9 +91,9 @@ Candidates per Object and Minimum Candidate Count trade additional search covera
 | Wall Placement Height | Adds clearance between a wall asset's rotated lower bound and the wall baseline. Zero places it flush. |
 | Wall Random Roll | Tries deterministic rotations around the wall normal without tilting the asset away from the wall. |
 | Face Target | Rotates the asset toward the nearest active relative-placement anchor. |
-| Asset-Relative Placement | Constrains this asset to a semantic anchor, local side, 3D distance interval, and optional facing policy. |
+| Placement Relative to Objects | Constrains this asset to a semantic anchor, local side, 3D distance interval, and optional facing policy. |
 | Near Path | Constrains this asset by horizontal distance and side relative to a semantic path, with optional along/across-path facing. |
-| Wall Relationship | Near Wall enforces a maximum horizontal bounds gap; Away From Wall reserves a minimum gap. Scene walls and steep terrain classified with the current Floor/Ceiling Angle thresholds participate. |
+| Wall Relationship | Near Wall enforces a maximum horizontal bounds gap; Away From Wall reserves a minimum gap. Scene walls and steep terrain classified with the current Maximum Floor/Ceiling Slope thresholds participate. |
 
 Rotation Offset is an asset-specific correction, not random variation. Genix rotates the prefab
 bounds, center offset, and reserved clearance into the corrected placement frame once and caches
@@ -104,8 +104,8 @@ prefab orientation and all existing placement behavior.
 
 ## Asset pools and semantics
 
-- **Static** pools contain an explicit curated asset list. Use them when membership must remain stable.
-- **Dynamic** pools resolve current catalog assets through placement, orientation, and semantic-tag filters. Use them for reusable content rules.
+- **Manual List** pools contain an explicit curated asset list. Use them when membership must remain stable.
+- **Rule-Based** pools resolve current catalog assets through placement, orientation, and semantic-tag filters. Use them for reusable content rules.
 - **Shared Tag Counts** constrain the combined count of every pool asset carrying an asset tag. `Minimum 1 / Maximum 1` requires exactly one valid variant, such as either a standing or wall-mounted coat rack. Existing generated output participates across runs; an unmet minimum is reported when no matching variant can be placed.
 - **Per-Anchor Groups** combine several dependent assets under one tag-based count for every matching anchor. For example, a `Display` group can require one to two total monitor or laptop variants per `Desk`, while each member keeps its own distance, side, and facing rule. Minimums are planned locally, maximums are enforced during normal candidate validation, and existing generated output participates across runs.
 - Concrete target-area tags require an asset to match at least one tag in each tagged category. **Any** on an asset accepts every target tag in that category; **Any** on the area removes the concrete requirement for that category.
