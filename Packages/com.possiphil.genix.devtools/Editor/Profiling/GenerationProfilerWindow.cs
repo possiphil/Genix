@@ -4,6 +4,7 @@ using Genix.Areas;
 using Genix.Extensions;
 using Genix.Placement;
 using Genix.Profiling;
+using Genix.Editor.UI;
 using UnityEditor;
 using UnityEngine;
 
@@ -94,14 +95,35 @@ namespace Genix.Editor.Profiling
 
         private void DrawCurrentProfile()
         {
-            EditorGUILayout.LabelField("Current Profile", EditorStyles.boldLabel);
+            GenerationProfile profile = GenerationProfilerService.LastProfile;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("Current Profile", EditorStyles.boldLabel);
+                GUILayout.FlexibleSpace();
+
+                using (new EditorGUI.DisabledScope(profile == null))
+                {
+                    if (GUILayout.Button("Save", EditorStyles.miniButtonLeft, GUILayout.Width(58f)))
+                    {
+                        _selectedReport = GenerationProfileReportSaver.Save(profile);
+                        GenerationProfileCatalogService.Refresh();
+                    }
+
+                    if (GUILayout.Button("Copy CSV", EditorStyles.miniButtonMid, GUILayout.Width(72f)))
+                        CopyCsv(profile);
+
+                    if (GUILayout.Button("Clear", EditorStyles.miniButtonRight, GUILayout.Width(58f)))
+                        GenerationProfilerService.ClearLastProfile();
+                }
+            }
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                GenerationProfile profile = GenerationProfilerService.LastProfile;
-
                 if (profile == null)
+                {
+                    DesignerTerminology.DrawEmptyState("No captured profile yet.");
                     return;
+                }
 
                 _currentScroll = EditorGUILayout.BeginScrollView(_currentScroll, GUILayout.MaxHeight(280f));
                 DrawRunSummary(profile);
@@ -126,9 +148,7 @@ namespace Genix.Editor.Profiling
                 _savedListScroll = EditorGUILayout.BeginScrollView(_savedListScroll);
 
                 if (reports.Count == 0)
-                {
-                    GUILayout.Space(EditorGUIUtility.singleLineHeight);
-                }
+                    DesignerTerminology.DrawEmptyState("No saved profiles yet.");
                 else
                 {
                     foreach (GenerationProfileReport report in reports)
@@ -167,10 +187,16 @@ namespace Genix.Editor.Profiling
 
             using (new EditorGUILayout.VerticalScope(style))
             {
-                if (GUILayout.Button(GetReportListTitle(report), EditorStyles.boldLabel))
+                Rect rowRect = EditorGUILayout.GetControlRect(false, 40f);
+                string title = GetReportListTitle(report);
+
+                if (GUI.Button(rowRect, new GUIContent(string.Empty, title), GUIStyle.none))
                     SelectReport(report);
 
-                EditorGUILayout.LabelField(GetReportListInfo(report), EditorStyles.miniLabel);
+                Rect titleRect = new(rowRect.x, rowRect.y, rowRect.width, 18f);
+                Rect infoRect = new(rowRect.x, rowRect.y + 18f, rowRect.width, 18f);
+                EditorGUI.LabelField(titleRect, title, EditorStyles.boldLabel);
+                EditorGUI.LabelField(infoRect, GetReportListInfo(report), EditorStyles.miniLabel);
             }
         }
 
