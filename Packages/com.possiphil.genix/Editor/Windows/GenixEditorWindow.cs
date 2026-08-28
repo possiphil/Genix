@@ -325,10 +325,6 @@ namespace Genix.Editor.Windows
                     return;
             }
 
-            cacheControl.ClearCache();
-            PlacementSolver.ClearCandidateCache();
-            PlacementSolver.ClearSceneObjectCache();
-            Debug.Log($"Genix cache cleared via {cacheControl.ClearCacheLabel}.");
         }
 
         private void DrawGenerationWorkflowSettings()
@@ -466,51 +462,52 @@ namespace Genix.Editor.Windows
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(GenerateButtonContent) && CreateRequest(out GenerationRequest generateRequest))
-                    GenerationWorkflow.Generate(generateRequest);
+                EditorGUILayout.LabelField("Run", EditorStyles.boldLabel);
 
-                if (GUILayout.Button(ClearGeneratedButtonContent))
-                {
-                    IAreaSource areaSource = CreateAreaSource();
-
-                    if (areaSource != null)
-                        GenerationWorkflow.Clear(areaSource);
-                    else
-                        Debug.LogWarning("No target area selected. Choose a target area/location in the Genix window before clearing generated objects.");
-                }
-
-                if (GUILayout.Button(RegenerateButtonContent) && CreateRequest(out GenerationRequest regenerateRequest))
-                    GenerationWorkflow.Regenerate(regenerateRequest);
-            }
-
-            EditorGUILayout.Space(2f);
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                if (GUILayout.Button(PreviewRunButtonContent))
-                {
-                    GenerationWorkflow.ClearPreviewPlan();
-
-                    if (CreateRequest(out GenerationRequest previewRequest))
-                        GenerationWorkflow.Preview(previewRequest);
-                }
-
-                using (new EditorGUI.DisabledScope(!GenerationWorkflow.HasPreviewPlan))
-                {
-                    if (GUILayout.Button(ApplyPreviewButtonContent))
-                        GenerationWorkflow.ApplyPreview();
-                }
-            }
-
-            EditorGUILayout.Space(2f);
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                if (GUILayout.Button(ValidateSetupButtonContent))
+                if (GUILayout.Button(ValidateSetupButtonContent, EditorStyles.miniButton, GUILayout.Width(90f)))
                     ValidateSceneSetup();
 
-                if (GUILayout.Button(SaveLayoutButtonContent))
-                    SaveCurrentLayout();
+                if (GUILayout.Button(new GUIContent("More", "Open less common generation actions."), EditorStyles.miniButton, GUILayout.Width(54f)))
+                    ShowGenerationActionsMenu();
+            }
+
+            GUIStyle primaryButton = new(GUI.skin.button)
+            {
+                fontStyle = FontStyle.Bold,
+                fixedHeight = PrimaryRunButtonHeight
+            };
+
+            GetRunButtonRects(PrimaryRunButtonHeight, out Rect generateRect, out Rect regenerateRect);
+            if (GUI.Button(generateRect, GenerateButtonContent, primaryButton) &&
+                CreateRequest(out GenerationRequest generateRequest))
+            {
+                GenerationWorkflow.Generate(generateRequest);
+            }
+
+            using (new EditorGUI.DisabledScope(!HasGeneratedObjectsInSelectedArea()))
+            {
+                if (GUI.Button(regenerateRect, RegenerateButtonContent) &&
+                    CreateRequest(out GenerationRequest regenerateRequest))
+                {
+                    GenerationWorkflow.Regenerate(regenerateRequest);
+                }
+            }
+
+            EditorGUILayout.Space(2f);
+
+            GetRunButtonRects(EditorGUIUtility.singleLineHeight, out Rect previewRect, out Rect applyPreviewRect);
+            if (GUI.Button(previewRect, PreviewRunButtonContent))
+            {
+                GenerationWorkflow.ClearPreviewPlan();
+
+                if (CreateRequest(out GenerationRequest previewRequest))
+                    GenerationWorkflow.Preview(previewRequest);
+            }
+
+            using (new EditorGUI.DisabledScope(!GenerationWorkflow.HasPreviewPlan))
+            {
+                if (GUI.Button(applyPreviewRect, ApplyPreviewButtonContent))
+                    GenerationWorkflow.ApplyPreview();
             }
 
             DrawSceneSetupReport();
@@ -522,6 +519,51 @@ namespace Genix.Editor.Windows
             float columnWidth = Mathf.Max(0f, (row.width - RunButtonGap) * 0.5f);
             left = new Rect(row.x, row.y, columnWidth, row.height);
             right = new Rect(left.xMax + RunButtonGap, row.y, columnWidth, row.height);
+        }
+
+        private bool HasGeneratedObjectsInSelectedArea()
+        {
+            return GeneratedHierarchy.HasObjects(CreateAreaSource());
+        }
+
+        private void ShowGenerationActionsMenu()
+        {
+            GenericMenu menu = new();
+            menu.AddItem(SaveLayoutButtonContent, false, SaveCurrentLayout);
+
+            if (CreateAreaSource() is IAreaCacheControl cacheControl)
+            {
+                menu.AddItem(
+                    new GUIContent(cacheControl.ClearCacheLabel, cacheControl.ClearCacheTooltip),
+                    false,
+                    () => ClearAreaCache(cacheControl));
+            }
+
+            if (DiagnosticsStore.LastDiagnostics != null)
+            {
+                menu.AddItem(
+                    new GUIContent("Clear Last Run", "Clear the current diagnostics and unapplied preview plan."),
+                    false,
+                    ClearLastRun);
+            }
+
+            menu.AddSeparator(string.Empty);
+            menu.AddItem(ClearGeneratedButtonContent, false, ClearGeneratedObjects);
+            menu.ShowAsContext();
+        }
+
+        private static void ClearAreaCache(IAreaCacheControl cacheControl)
+        {
+            cacheControl.ClearCache();
+            PlacementSolver.ClearCandidateCache();
+            PlacementSolver.ClearSceneObjectCache();
+            Debug.Log($"Genix cache cleared via {cacheControl.ClearCacheLabel}.");
+        }
+
+        private static void ClearLastRun()
+        {
+            GenerationWorkflow.ClearPreviewPlan();
+            DiagnosticsStore.Clear();
         }
 
         private static void DrawLastRunSummary()
@@ -556,6 +598,28 @@ namespace Genix.Editor.Windows
                         DiagnosticsWindow.Open();
                 }
             }
+        }
+
+        private void ClearGeneratedObjects()
+        {
+            IAreaSource areaSource = CreateAreaSource();
+
+            if (areaSource == null)
+            {
+                Debug.LogWarning("No target area selected. Choose a target area before deleting generated objects.");
+                return;
+            }
+
+            if (!EditorUtility.DisplayDialog(
+                    "Delete Generated Objects",
+                    $"Delete all Genix-generated objects in '{areaSource.SourceInfo.SourceName}'?",
+                    "Delete",
+                    "Cancel"))
+            {
+                return;
+            }
+
+            GenerationWorkflow.Clear(areaSource);
         }
 
         private bool CreateRequest(out GenerationRequest request)
