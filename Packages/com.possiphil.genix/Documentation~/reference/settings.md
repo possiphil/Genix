@@ -29,9 +29,9 @@ Area and Record Detailed Diagnostics are not captured because they are scene- or
 | Near SFS Boundaries | Searches matching physics surfaces near voxel-derived boundary regions. | Spaces where only boundary-adjacent geometry should receive objects. |
 | SFS Boundaries | Uses voxel-derived SFS regions without physics projection. | Fully voxel-defined spaces or scenes without suitable surface colliders. |
 
-**Boundary Regions** appears only for boundary-based floor or ceiling generation. **Layer Bounds** is faster but approximates irregular layers. **Cell-Preserving** keeps holes and outlines more accurately.
+**Voxel Boundary Detail** appears only for boundary-based floor or ceiling generation. **Layer Bounds** is faster but approximates irregular layers. **Cell-Preserving** keeps holes and outlines more accurately.
 
-Floor and Ceiling Angle define the maximum slope from upward and downward horizontal. Normals between the thresholds are walls.
+Maximum Floor Slope and Maximum Ceiling Slope define the accepted slope from upward and downward horizontal. Normals between the thresholds are walls.
 
 ## Placement targets
 
