@@ -222,8 +222,12 @@ remain excluded.
 
 ## Workflow controls
 
-- **Best Effort** keeps a valid partial plan when the requested count cannot be reached.
-- **Use Seed** makes random decisions reproducible and enables candidate-cache reuse.
-- **Detailed Diagnostics** stores per-attempt geometry and should be enabled only while investigating a run.
+- **Generate** adds another batch to the selected target area. Existing generated objects remain and participate in overlap, spacing, relation, and count constraints.
+- **Regenerate** replaces all generated objects owned by the selected target area with one newly planned result. If replacement generation fails, Genix restores the previous result.
+- **Allow Partial Results** keeps valid placements when the requested count cannot be reached.
+- **Fixed Seed** makes random decisions reproducible and enables candidate-cache reuse.
+- **Record Detailed Diagnostics** stores per-attempt geometry and should be enabled only while investigating a run.
+- **More > Save Layout** captures the current generated hierarchy. Preview, apply, edit, and delete saved layouts under **Genix Content > Layouts**.
+- **More > Clear SFS Cache** and **Clear Last Run** keep maintenance actions out of the primary generation workflow.
 
 Profiling is intentionally not a Generator setting. Install the optional Genix DevTools package and use **Tools > Genix Developer > Profiler** when an instrumented run is required.
