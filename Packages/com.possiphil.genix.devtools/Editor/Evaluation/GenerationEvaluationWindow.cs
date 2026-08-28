@@ -90,12 +90,10 @@ namespace Genix.Editor.Evaluation
                 using (new EditorGUI.DisabledScope(GenerationEvaluationRunner.IsRunning))
                 {
                     if (GUILayout.Button(
-                            new GUIContent("Create / Refresh Thesis Suite", "Rebuilds the canonical 20-seed configuration from authored evaluation scenes and stable target IDs."),
-                            EditorStyles.toolbarButton,
-                            GUILayout.Width(178f)))
-                    {
-                        RefreshThesisSuite();
-                    }
+                            new GUIContent("Actions", "Create, refresh, or clean up evaluation content."),
+                            EditorStyles.toolbarDropDown,
+                            GUILayout.Width(72f)))
+                        ShowSuiteActionsMenu();
                 }
 
                 GUILayout.FlexibleSpace();
@@ -121,6 +119,29 @@ namespace Genix.Editor.Evaluation
                         EditorUtility.RevealInFinder(GenerationEvaluationRunner.LastOutputDirectory);
                 }
             }
+        }
+
+        private void ShowSuiteActionsMenu()
+        {
+            GenericMenu menu = new();
+            menu.AddItem(
+                new GUIContent("Create / Refresh Thesis Suite"),
+                false,
+                RefreshThesisSuite);
+
+            if (_suite && !GenerationEvaluationRunner.IsRunning)
+            {
+                menu.AddItem(
+                    new GUIContent("Clean Up Evaluation Layouts…"),
+                    false,
+                    CleanUpEvaluationLayouts);
+            }
+            else
+            {
+                menu.AddDisabledItem(new GUIContent("Clean Up Evaluation Layouts…"));
+            }
+
+            menu.ShowAsContext();
         }
 
         private void DrawRunPanel()
