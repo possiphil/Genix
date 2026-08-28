@@ -155,7 +155,7 @@ namespace Genix.Tests.Dashboard
             }
         }
 
-        private static void DrawSummary()
+        private void DrawSummary()
         {
             GenixTestDashboardState state = GenixTestDashboardState.instance;
             int passed = state.Results.Count(result => result.Passed);
@@ -164,7 +164,11 @@ namespace Genix.Tests.Dashboard
             int nunitPassed = state.Results.Count(result => !result.IsProperty && result.Passed);
             int propertyPassed = state.Results.Count(result => result.IsProperty && result.Passed);
 
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            float availableWidth = position.width - SummaryHorizontalPadding;
+            float summaryWidth = Mathf.Max(MinimumSummaryWidth, availableWidth);
+            using (new EditorGUILayout.VerticalScope(
+                       EditorStyles.helpBox,
+                       GUILayout.Width(summaryWidth)))
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
@@ -175,24 +179,64 @@ namespace Genix.Tests.Dashboard
                     GUILayout.Label($"{state.DurationSeconds * 1000d:0.0} ms", GUILayout.Width(90f));
                 }
 
-                using (new EditorGUILayout.HorizontalScope())
+                string[] stats =
                 {
-                    GUILayout.Space(22f);
-                    GUILayout.Label($"Total: {passed:N0}/{state.Results.Count:N0}", GUILayout.Width(112f));
-                    GUILayout.Label($"NUnit: {nunitPassed:N0}/{state.NUnitTestCount:N0}", GUILayout.Width(120f));
-                    GUILayout.Label($"Properties: {propertyPassed:N0}/{state.PropertyTestCount:N0}", GUILayout.Width(132f));
-                    GUILayout.Label(
-                        $"Property Cases: {state.PropertyCases:N0}/{state.ExpectedPropertyCases:N0}",
-                        EditorStyles.boldLabel,
-                        GUILayout.Width(205f));
-                    GUILayout.Label($"Failed: {failed:N0}", GUILayout.Width(82f));
-                    GUILayout.Label($"Skipped: {skipped:N0}", GUILayout.Width(88f));
-                    GUILayout.FlexibleSpace();
-                }
+                    $"Total: {passed:N0}/{state.Results.Count:N0}",
+                    $"NUnit: {nunitPassed:N0}/{state.NUnitTestCount:N0}",
+                    $"Properties: {propertyPassed:N0}/{state.PropertyTestCount:N0}",
+                    $"Property Cases: {state.PropertyCases:N0}/{state.ExpectedPropertyCases:N0}",
+                    $"Failed: {failed:N0}",
+                    $"Skipped: {skipped:N0}"
+                };
+                float[] widths = { 110f, 110f, 130f, 200f, 82f, 88f };
+                float statsWidth = summaryWidth - SummaryStatsIndent - SummaryInnerPadding;
+                DrawWrappedSummaryStats(stats, widths, statsWidth);
             }
 
             if (!string.IsNullOrWhiteSpace(state.RunMessage))
                 EditorGUILayout.HelpBox(state.RunMessage, state.Running ? MessageType.Info : MessageType.Warning);
+        }
+
+        private static void DrawWrappedSummaryStats(
+            IReadOnlyList<string> stats,
+            IReadOnlyList<float> widths,
+            float availableWidth)
+        {
+            int start = 0;
+
+            while (start < stats.Count)
+            {
+                int end = start;
+                float usedWidth = 0f;
+
+                while (end < stats.Count)
+                {
+                    float nextWidth = widths[end] + (end > start ? SummaryStatsSpacing : 0f);
+                    if (end > start && usedWidth + nextWidth > availableWidth)
+                        break;
+
+                    usedWidth += nextWidth;
+                    end++;
+                }
+
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Space(SummaryStatsIndent);
+
+                    for (int index = start; index < end; index++)
+                    {
+                        if (index > start)
+                            GUILayout.Space(SummaryStatsSpacing);
+
+                        GUIStyle style = index == 3 ? EditorStyles.boldLabel : EditorStyles.label;
+                        GUILayout.Label(stats[index], style, GUILayout.Width(widths[index]));
+                    }
+
+                    GUILayout.FlexibleSpace();
+                }
+
+                start = end;
+            }
         }
 
         private void DrawFilters()
