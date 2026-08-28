@@ -214,11 +214,21 @@ namespace Genix.Editor.Windows
             {
                 ContentTab previousTab = _tab;
 
-                _tab = (ContentTab)GUILayout.Toolbar(
-                    (int)_tab,
-                    ContentTabOptions,
-                    EditorStyles.toolbarButton,
-                    GUILayout.ExpandWidth(true));
+                if (position.width < 560f)
+                {
+                    _tab = (ContentTab)EditorGUILayout.Popup(
+                        (int)_tab,
+                        ContentTabOptions,
+                        EditorStyles.toolbarPopup);
+                }
+                else
+                {
+                    _tab = (ContentTab)GUILayout.Toolbar(
+                        (int)_tab,
+                        ContentTabOptions,
+                        EditorStyles.toolbarButton,
+                        GUILayout.ExpandWidth(true));
+                }
 
                 if (_tab != previousTab)
                 {
@@ -230,27 +240,71 @@ namespace Genix.Editor.Windows
 
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                DesignerUiPreferences.DrawToolbarSelector();
                 GUILayout.FlexibleSpace();
 
-                if (DesignerUiPreferences.IsAdvanced &&
-                    GUILayout.Button("Clear Catalog", EditorStyles.toolbarButton, GUILayout.Width(110f)))
-                {
-                    ClearCatalog();
-                }
+                if (DesignerUiPreferences.IsAdvanced && GUILayout.Button(
+                        new GUIContent("Actions", "Open content-library maintenance actions."),
+                        EditorStyles.toolbarDropDown,
+                        GUILayout.Width(72f)))
+                    ShowContentActionsMenu();
+
+                DesignerUiPreferences.DrawToolbarSelector();
             }
         }
 
-        private static void DrawSectionHeader(string title, Action drawButtons)
+        private void ShowContentActionsMenu()
+        {
+            GenericMenu menu = new();
+
+            switch (_tab)
+            {
+                case ContentTab.Assets:
+                    menu.AddItem(new GUIContent("Delete All Asset Definitions…"), false, ClearAssets);
+                    break;
+                case ContentTab.AssetPools:
+                    menu.AddItem(new GUIContent("Delete All Asset Pools…"), false, ClearAssetPools);
+                    break;
+                case ContentTab.Tags:
+                    if (_selectedTagCategory)
+                    {
+                        TagCategory category = _selectedTagCategory;
+                        menu.AddItem(
+                            new GUIContent($"Delete Tags in {category.DisplayName}…"),
+                            false,
+                            () => ClearTags(category));
+                    }
+
+                    menu.AddItem(new GUIContent("Delete All Tags…"), false, () => ClearTags(null));
+                    menu.AddItem(new GUIContent("Delete All Categories and Tags…"), false, ClearCategories);
+                    break;
+            }
+
+            if (menu.GetItemCount() > 0)
+                menu.AddSeparator(string.Empty);
+
+            menu.AddItem(new GUIContent("Delete All Genix Content…"), false, ClearCatalog);
+            menu.ShowAsContext();
+        }
+
+        private void DrawSectionHeader(string title, Action drawButtons)
         {
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.Label(title, EditorStyles.boldLabel, GUILayout.ExpandWidth(false));
 
-                GUILayout.Space(8f);
                 GUILayout.FlexibleSpace();
 
-                drawButtons?.Invoke();
+                if (position.width >= 520f)
+                    drawButtons?.Invoke();
+            }
+
+            if (position.width < 520f && drawButtons != null)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.FlexibleSpace();
+                    drawButtons.Invoke();
+                }
             }
         }
     }
