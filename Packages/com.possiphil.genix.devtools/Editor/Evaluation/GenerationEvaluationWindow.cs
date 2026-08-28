@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Genix.Areas;
 using Genix.Editor.Layouts;
+using Genix.Editor.DevTools;
 using Genix.Editor.TargetAreas;
 using Genix.Editor.Utilities;
 using Genix.Layouts;
@@ -19,7 +20,6 @@ namespace Genix.Editor.Evaluation
     {
         private const string SelectedSuiteKey = "Genix.Evaluations.SelectedSuite";
         private const string SelectedReportKey = "Genix.Evaluations.SelectedReport";
-        private const float ScenarioListWidth = 250f;
 
         private GenerationEvaluationSuite _suite;
         private SerializedObject _serializedSuite;
@@ -67,6 +67,7 @@ namespace Genix.Editor.Evaluation
             using (new EditorGUILayout.HorizontalScope())
             {
                 DrawScenarioList();
+                GUILayout.Space(6f);
                 DrawScenarioDetails();
             }
 
@@ -153,28 +154,35 @@ namespace Genix.Editor.Evaluation
                                    item is { Enabled: true, Ready: true, SaveLayouts: true }) *
                                _suite.RunsPerScenario;
 
+            if (DeveloperWindowUi.SectionHeader(
+                    new GUIContent("Campaign", "Run and validate the configured evaluation campaign."),
+                    new GUIContent("Validate", "Check the suite without running it."),
+                    !GenerationEvaluationRunner.IsRunning,
+                    72f))
+            {
+                ValidateSuite();
+            }
+
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     using (new EditorGUI.DisabledScope(GenerationEvaluationRunner.IsRunning))
                     {
-                        if (GUILayout.Button(
+                        if (DeveloperWindowUi.CommandButton(
                                 new GUIContent(
                                     "Run All",
                                     $"Runs all {ready} enabled and ready scenarios with {_suite.RunsPerScenario} deterministic seeds each ({totalRuns} runs total)."),
-                                GUILayout.Height(30f),
-                                GUILayout.Width(108f)))
+                                0,
+                                2))
                             StartEvaluation(false);
-                        if (GUILayout.Button("Run Selected", GUILayout.Height(30f), GUILayout.Width(108f)))
+                        if (DeveloperWindowUi.CommandButton(new GUIContent("Run Selected"), 1, 2))
                             StartEvaluation(true);
-                        if (GUILayout.Button("Validate", GUILayout.Height(30f), GUILayout.Width(78f)))
-                            ValidateSuite();
                     }
 
                     using (new EditorGUI.DisabledScope(!GenerationEvaluationRunner.IsRunning))
                     {
-                        if (GUILayout.Button("Stop", GUILayout.Height(30f), GUILayout.Width(64f)))
+                        if (GUILayout.Button("Stop", EditorStyles.miniButton, GUILayout.Height(28f), GUILayout.Width(64f)))
                             GenerationEvaluationRunner.RequestStop();
                     }
 
@@ -220,7 +228,8 @@ namespace Genix.Editor.Evaluation
         private void DrawScenarioList()
         {
             SerializedProperty scenarios = _serializedSuite.FindProperty("scenarios");
-            using (new EditorGUILayout.VerticalScope(GUILayout.Width(ScenarioListWidth)))
+            float listWidth = DeveloperWindowUi.ResponsiveListWidth(position.width);
+            using (new EditorGUILayout.VerticalScope(GUILayout.Width(listWidth)))
             {
                 EditorGUILayout.LabelField("Scenarios", EditorStyles.boldLabel);
                 _scenarioScroll = EditorGUILayout.BeginScrollView(_scenarioScroll, EditorStyles.helpBox);
@@ -232,8 +241,8 @@ namespace Genix.Editor.Evaluation
                     bool enabled = scenario.FindPropertyRelative("enabled").boolValue;
                     bool ready = scenario.FindPropertyRelative("ready").boolValue;
                     string marker = !ready ? "[!]" : enabled ? "[x]" : "[ ]";
-                    GUIStyle style = i == _selectedScenario ? EditorStyles.miniButtonMid : EditorStyles.miniButton;
-                    if (GUILayout.Button($"{marker} {name}", style, GUILayout.Height(24f)))
+                    GUIContent label = new($"{marker} {name}", name);
+                    if (DeveloperWindowUi.SelectableRow(i == _selectedScenario, label, 24f, listWidth - 20f))
                         _selectedScenario = i;
                 }
 
@@ -370,6 +379,7 @@ namespace Genix.Editor.Evaluation
             using (new EditorGUILayout.HorizontalScope())
             {
                 DrawRunList(filtered);
+                GUILayout.Space(6f);
                 DrawRunDetails(runs);
             }
         }
@@ -378,13 +388,14 @@ namespace Genix.Editor.Evaluation
         {
             string[] labels = { "All", "Isolated", "Integrated", "Performance" };
             int selected = _kindFilter.HasValue ? (int)_kindFilter.Value + 1 : 0;
-            int changed = EditorGUILayout.Popup(selected, labels, GUILayout.Width(110f));
+            int changed = EditorGui.Popup(selected, labels, GUILayout.Width(110f));
             _kindFilter = changed == 0 ? null : (EvaluationScenarioKind?)(changed - 1);
         }
 
         private void DrawRunList(IReadOnlyList<(GenerationEvaluationRunRecord Run, int Index)> filtered)
         {
-            _runScroll = EditorGUILayout.BeginScrollView(_runScroll, EditorStyles.helpBox, GUILayout.Width(330f), GUILayout.Height(220f));
+            float listWidth = DeveloperWindowUi.ResponsiveListWidth(position.width, 300f, 500f, 0.38f, 430f);
+            _runScroll = EditorGUILayout.BeginScrollView(_runScroll, EditorStyles.helpBox, GUILayout.Width(listWidth), GUILayout.Height(220f));
             foreach ((GenerationEvaluationRunRecord run, int index) in filtered)
             {
                 string automatic = run.AutomaticVerdict switch
@@ -398,8 +409,8 @@ namespace Genix.Editor.Evaluation
                     : run.visualRating == EvaluationVisualRating.NotReviewed
                         ? "-"
                         : run.visualRating.ToString();
-                GUIStyle style = index == _selectedRun ? EditorStyles.miniButtonMid : EditorStyles.miniButton;
-                if (GUILayout.Button($"{automatic} | {review} | {run.scenario} | {run.seed}", style, GUILayout.Height(23f)))
+                string label = $"{automatic} | {review} | {run.scenario} | {run.seed}";
+                if (DeveloperWindowUi.SelectableRow(index == _selectedRun, new GUIContent(label, label), 23f, listWidth - 20f))
                     _selectedRun = index;
             }
             EditorGUILayout.EndScrollView();
