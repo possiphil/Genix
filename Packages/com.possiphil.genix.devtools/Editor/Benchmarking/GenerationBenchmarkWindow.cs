@@ -30,9 +30,8 @@ namespace Genix.Editor.Benchmarking
         [MenuItem("Tools/Genix Developer/Benchmarks", false, 20)]
         public static void Open()
         {
-            GenerationBenchmarkWindow window = GetWindow<GenerationBenchmarkWindow>("Genix Benchmarks");
+            GenerationBenchmarkWindow window = GenixWindowDocking.Open<GenerationBenchmarkWindow>("Genix Benchmarks");
             window.minSize = new Vector2(760f, 520f);
-            window.Show();
         }
 
         private void OnEnable()
@@ -85,14 +84,11 @@ namespace Genix.Editor.Benchmarking
                 if (EditorGUI.EndChangeCheck())
                     SetSuite(selected);
 
-                if (GUILayout.Button("Create Suite", EditorStyles.toolbarButton, GUILayout.Width(88f)))
-                    CreateSuite();
-
-                using (new EditorGUI.DisabledScope(!_suite || GenerationBenchmarkRunner.IsRunning))
-                {
-                    if (GUILayout.Button("Add Evaluation Scenes", EditorStyles.toolbarButton, GUILayout.Width(145f)))
-                        AddEvaluationScenes();
-                }
+                if (GUILayout.Button(
+                        new GUIContent("Actions", "Create or populate benchmark suites."),
+                        EditorStyles.toolbarDropDown,
+                        GUILayout.Width(72f)))
+                    ShowSuiteActionsMenu();
 
                 GUILayout.FlexibleSpace();
 
@@ -102,6 +98,17 @@ namespace Genix.Editor.Benchmarking
                         EditorUtility.RevealInFinder(GenerationBenchmarkRunner.LastOutputDirectory);
                 }
             }
+        }
+
+        private void ShowSuiteActionsMenu()
+        {
+            GenericMenu menu = new();
+            menu.AddItem(new GUIContent("Create Suite"), false, CreateSuite);
+            if (_suite && !GenerationBenchmarkRunner.IsRunning)
+                menu.AddItem(new GUIContent("Add Evaluation Scenes"), false, AddEvaluationScenes);
+            else
+                menu.AddDisabledItem(new GUIContent("Add Evaluation Scenes"));
+            menu.ShowAsContext();
         }
 
         private void DrawRunPanel()
