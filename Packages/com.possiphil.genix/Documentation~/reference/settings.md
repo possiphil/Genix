@@ -202,13 +202,13 @@ entrances, exits, junctions, and geometry transitions. A value of zero leaves th
 available. Facing directions are interpolated across adjacent polyline segments so curved paths do
 not introduce abrupt orientation changes at individual authored points.
 
-**Regular Path Stations** is available on tag-based Asset-Relative Placement rules that accept
+**Create Regular Path Stations** is available on tag-based Placement Relative to Objects rules that accept
 scene anchors. Genix derives virtual anchors at the configured spacing and lateral offset; it does
 not create one scene object or semantic region per placement. **Both Sides** creates an atomic pair
 for each usable station, so an exact per-anchor count produces symmetric roadside furniture.
 Endpoint Margin omits stations near path ends, while Maximum Stations bounds both object count and
 work. Station projection, support compatibility, and exclusion checks are resolved once per asset
-and cached for the generation run. Cardinality still controls whether every station is mandatory,
+and cached for the generation run. The count rule still controls whether every station is mandatory,
 optional, or bounded.
 
 ### Exclusion regions
@@ -216,7 +216,7 @@ optional, or bounded.
 Exclusion regions reserve space independently from Unity gameplay physics. **Box** and **Sphere**
 define collider-free primitive volumes. **Child Colliders** reuses the enabled colliders below the
 region object as exact authored exclusion geometry, which is useful for curved paths and bridges.
-**Affected Targets** limits which placement types are rejected. **Exempt Asset Tags** permits
+**Blocks Placement On** limits which placement types are rejected. **Ignored Asset Tags** permits
 explicit path furniture or markers to overlap that geometry while ordinary rocks and vegetation
 remain excluded.
 
