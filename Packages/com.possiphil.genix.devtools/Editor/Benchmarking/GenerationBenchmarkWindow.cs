@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Genix.Editor.TargetAreas;
+using Genix.Editor.DevTools;
+using Genix.Editor.Utilities;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -14,7 +16,6 @@ namespace Genix.Editor.Benchmarking
     public sealed class GenerationBenchmarkWindow : EditorWindow
     {
         private const string SelectedSuiteKey = "Genix.Benchmarks.SelectedSuite";
-        private const float ScenarioListWidth = 230f;
 
         private GenerationBenchmarkSuite _suite;
         private SerializedObject _serializedSuite;
@@ -62,6 +63,7 @@ namespace Genix.Editor.Benchmarking
             using (new EditorGUILayout.HorizontalScope())
             {
                 DrawScenarioList();
+                GUILayout.Space(6f);
                 DrawScenarioDetails();
             }
 
@@ -104,25 +106,31 @@ namespace Genix.Editor.Benchmarking
 
         private void DrawRunPanel()
         {
+            if (DeveloperWindowUi.SectionHeader(
+                    new GUIContent("Campaign", "Run and validate the configured benchmark campaign."),
+                    new GUIContent("Validate", "Check the suite without running it."),
+                    !GenerationBenchmarkRunner.IsRunning,
+                    72f))
+            {
+                ValidateSuite();
+            }
+
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     using (new EditorGUI.DisabledScope(GenerationBenchmarkRunner.IsRunning))
                     {
-                        if (GUILayout.Button("Run Full Suite", GUILayout.Height(30f), GUILayout.MinWidth(150f)))
+                        if (DeveloperWindowUi.CommandButton(new GUIContent("Run Full Suite"), 0, 2, 120f))
                             StartBenchmark(selectedOnly: false);
 
-                        if (GUILayout.Button("Run Selected", GUILayout.Height(30f), GUILayout.Width(110f)))
+                        if (DeveloperWindowUi.CommandButton(new GUIContent("Run Selected"), 1, 2, 120f))
                             StartBenchmark(selectedOnly: true);
-
-                        if (GUILayout.Button("Validate", GUILayout.Height(30f), GUILayout.Width(82f)))
-                            ValidateSuite();
                     }
 
                     using (new EditorGUI.DisabledScope(!GenerationBenchmarkRunner.IsRunning))
                     {
-                        if (GUILayout.Button("Stop", GUILayout.Height(30f), GUILayout.Width(70f)))
+                        if (GUILayout.Button("Stop", EditorStyles.miniButton, GUILayout.Height(28f), GUILayout.Width(70f)))
                             GenerationBenchmarkRunner.RequestStop();
                     }
 
@@ -192,7 +200,8 @@ namespace Genix.Editor.Benchmarking
         {
             SerializedProperty scenarios = _serializedSuite.FindProperty("scenarios");
 
-            using (new EditorGUILayout.VerticalScope(GUILayout.Width(ScenarioListWidth)))
+            float listWidth = DeveloperWindowUi.ResponsiveListWidth(position.width, 240f, 500f);
+            using (new EditorGUILayout.VerticalScope(GUILayout.Width(listWidth)))
             {
                 EditorGUILayout.LabelField("Scenarios", EditorStyles.boldLabel);
                 _scenarioScroll = EditorGUILayout.BeginScrollView(_scenarioScroll, EditorStyles.helpBox);
@@ -202,10 +211,13 @@ namespace Genix.Editor.Benchmarking
                     SerializedProperty scenario = scenarios.GetArrayElementAtIndex(i);
                     string name = scenario.FindPropertyRelative("displayName").stringValue;
                     bool enabled = scenario.FindPropertyRelative("enabled").boolValue;
-                    GUIStyle style = i == _selectedScenario ? EditorStyles.miniButtonMid : EditorStyles.miniButton;
                     string label = $"{(enabled ? "[x]" : "[ ]")} {name}";
 
-                    if (GUILayout.Button(label, style, GUILayout.Height(24f)))
+                    if (DeveloperWindowUi.SelectableRow(
+                            i == _selectedScenario,
+                            new GUIContent(label, name),
+                            24f,
+                            listWidth - 20f))
                         _selectedScenario = i;
                 }
 
@@ -293,7 +305,7 @@ namespace Genix.Editor.Benchmarking
 
             if (providerNames.Length > 0)
             {
-                int newIndex = EditorGUILayout.Popup(
+                int newIndex = EditorGui.Popup(
                     new GUIContent("Area Provider", "Spatial integration used to resolve the target after each scene switch."),
                     providerIndex,
                     providerNames);
@@ -316,7 +328,7 @@ namespace Genix.Editor.Benchmarking
                 if (targets.Count > 0)
                 {
                     int targetIndex = Mathf.Max(0, targets.ToList().FindIndex(target => target.Id == targetProperty.stringValue));
-                    int newTargetIndex = EditorGUILayout.Popup(
+                    int newTargetIndex = EditorGui.Popup(
                         new GUIContent("Target Area", "Stable scene target resolved for every automated run."),
                         targetIndex,
                         targets.Select(target => target.DisplayName).ToArray());
