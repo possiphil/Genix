@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Genix.Editor.Utilities;
 using Genix.Tests.Framework;
 using UnityEditor;
 using UnityEditor.TestTools.TestRunner.Api;
@@ -28,6 +29,24 @@ namespace Genix.Tests.Dashboard
         }
 
         private const string PresetPreference = "Genix.Tests.DashboardPreset.v2";
+        private const float MinimumWindowWidth = 480f;
+        private const float MinimumWindowHeight = 420f;
+        private const float MinimumTestListWidth = 480f;
+        private const float TestListHorizontalPadding = 6f;
+        private const float MinimumSummaryWidth = 480f;
+        private const float SummaryHorizontalPadding = 6f;
+        private const float SummaryStatsIndent = 22f;
+        private const float SummaryStatsSpacing = 8f;
+        private const float SummaryInnerPadding = 12f;
+        private const float CategoryLeftPadding = 4f;
+        private const float CategoryGroupSpacing = 2f;
+        private const float TestRowHeight = 18f;
+        private const float TestActionWidth = 48f;
+        private const float TestRowRightPadding = 4f;
+        private const float TestDurationWidth = 82f;
+        private const float TestCasesWidth = 104f;
+        private const float TestTypeWidth = 54f;
+        private const float TestColumnSpacing = 4f;
         private static readonly string[] KnownTestAssemblies =
         {
             "Genix.Tests.Editor",
@@ -43,9 +62,14 @@ namespace Genix.Tests.Dashboard
         private GenixTestPreset _preset;
         private GenixTestResultRecord _selected;
         private TestRunnerApi _runner;
+        private GUIStyle _testNameStyle;
 
         [MenuItem("Tools/Genix Developer/Tests", false, 40)]
-        private static void Open() => GetWindow<GenixTestDashboardWindow>("Genix Tests");
+        private static void Open()
+        {
+            GenixTestDashboardWindow window = GenixWindowDocking.Open<GenixTestDashboardWindow>("Genix Tests");
+            window.minSize = new Vector2(MinimumWindowWidth, MinimumWindowHeight);
+        }
 
         private void OnEnable()
         {
@@ -79,8 +103,11 @@ namespace Genix.Tests.Dashboard
             DrawFilters();
 
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
-            DrawCategories();
-            DrawSelectedResult();
+            float testListWidth = Mathf.Max(
+                MinimumTestListWidth,
+                position.width - TestListHorizontalPadding);
+            using (new EditorGUILayout.VerticalScope(GUILayout.Width(testListWidth)))
+                DrawCategories();
             EditorGUILayout.EndScrollView();
         }
 
@@ -328,9 +355,6 @@ namespace Genix.Tests.Dashboard
                     if (GUILayout.Button("Run Test", GUILayout.Width(86f)))
                         RunTests(new[] { _selected.FullName }, GenixTestPresetContext.Current);
                 }
-
-                if (GUILayout.Button("Open Source", GUILayout.Width(96f)))
-                    OpenSource(_selected.FullName);
             }
 
             if (!string.IsNullOrWhiteSpace(_selected.Message))
@@ -411,7 +435,6 @@ namespace Genix.Tests.Dashboard
 
         private void Run(Filter filter, GenixTestPreset preset)
         {
-            _selected = null;
             GenixTestPresetContext.Current = preset;
             GenixTestDashboardState state = GenixTestDashboardState.instance;
             state.Begin(preset);
