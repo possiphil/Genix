@@ -44,15 +44,15 @@ When multiple targets are selected, **Random** uses any available target, **Bala
 
 ### Support distribution
 
-**Support Distribution** optionally controls how many accepted objects land on semantic support
+**Support Surface Distribution** optionally controls how many accepted objects land on semantic support
 types such as Desktop, Shelf, Path, or Rock. Add rules only for the support tags that need explicit
 control. Every surface that matches no listed rule belongs to **Default / Other Surfaces**, so an
 office setup can list only Desktop and Shelf without maintaining zero-weight entries for unrelated
-environment tags.
+environment tags. Unlisted surfaces appear as **All Unlisted Surfaces** in the Generator.
 
 - **Exact Count** reserves a concrete number of accepted placements for the selected support tag.
 - **Weight** assigns a relative share of the object count remaining after exact rules.
-- **Default / Other Surfaces Weight** assigns the corresponding share to all unlisted surfaces.
+- **All Unlisted Surfaces** assigns the corresponding weighted share to unlisted surfaces.
 
 Exact rules are allocated first. Weighted rules and the default group then divide the remainder by
 their relative weights; the displayed percentages update from the current weight sum. A weight of
