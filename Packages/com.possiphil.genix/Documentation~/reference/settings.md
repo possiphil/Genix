@@ -1,6 +1,6 @@
 # Settings reference
 
-The shared **Basic / Advanced** selector controls presentation, not behavior. Basic shows the common designer workflow. Advanced adds surface discovery and classification, deterministic seeds, distribution and relationship rules, fit and bounds overrides, candidate budgets, and other specialist controls. Values hidden by Basic remain active. A settings icon with a tooltip identifies configurations that contain hidden advanced values.
+The shared **Advanced** toggle controls presentation, not behavior. With the toggle disabled, Genix shows the common designer workflow. Enabling it adds surface discovery and classification, deterministic seeds, distribution and relationship rules, fit and bounds overrides, candidate budgets, and other specialist controls. Hidden values remain active.
 
 ## Generation presets
 
@@ -11,15 +11,15 @@ They capture the settings that define a generation request:
 - Placement Targets, target distribution, weighted shares, and optional support-surface distribution
 - Surface discovery, boundary decomposition, surface layers, and classification angles
 - Relative-placement source, radius, and scene layers
-- Use Seed, Seed, and Best Effort
+- Fixed Seed, Seed, and Allow Partial Results
 
-**Save New** creates a preset from the current fields. **Update** writes current fields back to the
-selected preset. **Reload** restores the asset. The `Custom` entry keeps the current fields without
+**Save as New** creates a preset from the current fields. **Update** writes current fields back to the
+selected preset. **Revert** restores the asset. The `Custom` entry keeps the current fields without
 binding them to an asset. A notice appears when bound settings differ from the selected preset.
 
-**Default on Startup** stores the preset asset GUID per project and editor user, so moving or
-renaming the asset does not break startup loading. Target Area and Detailed Diagnostics are not
-captured because they are scene- or run-specific.
+The Generator remembers the last selected preset asset by GUID per project and editor user, so moving
+or renaming it does not break startup loading. Choosing `Custom` clears the remembered preset. Target
+Area and Record Detailed Diagnostics are not captured because they are scene- or run-specific.
 
 ## Surface discovery
 
