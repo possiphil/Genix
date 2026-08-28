@@ -341,7 +341,7 @@ namespace Genix.Editor.Windows
 
             EditorGUI.BeginChangeCheck();
             bool bestEffort = EditorGUILayout.Toggle(
-                new GUIContent("Best Effort", "Keep the largest valid partial result when the requested count cannot be reached. Disable to require a complete plan."),
+                new GUIContent("Allow Partial Results", "Keep valid placements when Genix cannot reach the requested count. Disable to require a complete result."),
                 _bestEffort);
 
             if (EditorGUI.EndChangeCheck())
@@ -352,7 +352,7 @@ namespace Genix.Editor.Windows
 
             EditorGUI.BeginChangeCheck();
             bool useSeed = EditorGUILayout.Toggle(
-                new GUIContent("Use Seed", "Use a fixed seed for reproducible generation and candidate-cache reuse."),
+                new GUIContent("Fixed Seed", "Reuse one seed so unchanged settings produce a repeatable result."),
                 _useGenerationSeed);
 
             if (EditorGUI.EndChangeCheck())
@@ -392,8 +392,8 @@ namespace Genix.Editor.Windows
                 selectedIndex = 0;
 
             EditorGUI.BeginChangeCheck();
-            selectedIndex = EditorGUILayout.Popup(
-                new GUIContent("Surface Source", "Controls where Floor, Wall, and Ceiling candidates may be discovered."),
+            selectedIndex = EditorGui.Popup(
+                new GUIContent("Surface Search Mode", "Choose how Genix finds floor, wall, and ceiling candidates."),
                 selectedIndex,
                 SurfaceDiscoveryModeOptions);
 
@@ -420,8 +420,8 @@ namespace Genix.Editor.Windows
             if (selectedIndex < 0)
                 selectedIndex = 0;
 
-            selectedIndex = EditorGUILayout.Popup(
-                new GUIContent("Boundary Regions", "Controls how voxel floor and ceiling cells are converted into placement regions. It does not affect All Matching Surfaces or wall-only generation."),
+            selectedIndex = EditorGui.Popup(
+                new GUIContent("Voxel Boundary Detail", "Choose how closely floor and ceiling regions preserve irregular voxel boundaries."),
                 selectedIndex,
                 AreaDecompositionOptions);
             _areaDecompositionMode = AreaDecompositionModes[Mathf.Clamp(selectedIndex, 0, AreaDecompositionModes.Length - 1)];
@@ -431,7 +431,7 @@ namespace Genix.Editor.Windows
         {
             EditorGUI.BeginChangeCheck();
             bool detailedDiagnostics = EditorGUILayout.Toggle(
-                new GUIContent("Detailed Diagnostics", "Store per-attempt positions, bounds, and rejection details for debugging. Use only when needed because reports can become large."),
+                new GUIContent("Detailed Diagnostics", "Store every placement attempt for debugging. Reports become larger and generation may take longer."),
                 _detailedDiagnostics);
 
             if (!EditorGUI.EndChangeCheck())
@@ -446,12 +446,12 @@ namespace Genix.Editor.Windows
             EditorGUI.BeginChangeCheck();
 
             float floorAngle = EditorGUILayout.Slider(
-                new GUIContent("Floor Angle", "Maximum slope from upward-facing horizontal that still counts as a floor."),
+                new GUIContent("Maximum Floor Slope", "Steeper surfaces no longer count as floors."),
                 _floorSurfaceAngleDegrees,
                 0f,
                 89.9f);
             float ceilingAngle = EditorGUILayout.Slider(
-                new GUIContent("Ceiling Angle", "Maximum slope from downward-facing horizontal that still counts as a ceiling."),
+                new GUIContent("Maximum Ceiling Slope", "Steeper downward-facing surfaces no longer count as ceilings."),
                 _ceilingSurfaceAngleDegrees,
                 0f,
                 89.9f);
