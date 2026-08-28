@@ -646,6 +646,61 @@ namespace Genix.Editor.Evaluation
             EditorUtility.RevealInFinder(directory);
         }
 
+        private void CleanUpEvaluationLayouts()
+        {
+            GenerationEvaluationLayoutCleanupPlan plan =
+                GenerationEvaluationLayoutCleanupService.BuildPlan(_suite);
+            if (!plan.IsValid)
+            {
+                EditorUtility.DisplayDialog("Clean Up Evaluation Layouts", plan.Error, "OK");
+                return;
+            }
+
+            if (plan.MissingProtectedLayouts > 0)
+            {
+                EditorUtility.DisplayDialog(
+                    "Clean Up Evaluation Layouts",
+                    $"Cleanup was stopped because {plan.MissingProtectedLayouts:N0} layout(s) referenced by the retained reports are already missing. Restore them or select a valid final campaign before cleanup.",
+                    "OK");
+                return;
+            }
+
+            if (plan.DeletableLayoutPaths.Count == 0)
+            {
+                EditorUtility.DisplayDialog(
+                    "Clean Up Evaluation Layouts",
+                    $"No superseded evaluation layouts were found. {plan.ProtectedLayoutPaths.Count:N0} layout(s) referenced by the current reports remain protected.",
+                    "OK");
+                return;
+            }
+
+            string rerunSummary = plan.ProtectedReports.Count > 1
+                ? $" and {plan.ProtectedReports.Count - 1:N0} newer completed scenario rerun(s)"
+                : string.Empty;
+            bool confirmed = EditorUtility.DisplayDialog(
+                "Clean Up Evaluation Layouts",
+                $"Suite: {_suite.name}\n\n" +
+                $"Keep {plan.ProtectedLayoutPaths.Count:N0} layout(s) referenced by the latest completed full campaign{rerunSummary}.\n" +
+                $"Delete {plan.DeletableLayoutPaths.Count:N0} superseded locked evaluation layout(s) and their owned prefabs.\n\n" +
+                "Designer layouts and report assets are not deleted. This cannot be undone.",
+                $"Delete {plan.DeletableLayoutPaths.Count:N0}",
+                "Cancel");
+            if (!confirmed)
+                return;
+
+            if (!GenerationEvaluationLayoutCleanupService.Execute(plan, out int deletedCount, out string error))
+            {
+                EditorUtility.DisplayDialog("Cleanup Failed", error, "OK");
+                return;
+            }
+
+            EditorUtility.DisplayDialog(
+                "Evaluation Layouts Cleaned Up",
+                $"Deleted {deletedCount:N0} superseded evaluation layout(s). " +
+                $"Kept {plan.ProtectedLayoutPaths.Count:N0} layout(s) referenced by the current reports.",
+                "OK");
+        }
+
         private void HandleRunnerChanged()
         {
             if (!GenerationEvaluationRunner.IsRunning && GenerationEvaluationRunner.LastReport)
