@@ -4,6 +4,7 @@ using System.Linq;
 using Genix.Core;
 using Genix.Editor.Assets;
 using Genix.Editor.UI;
+using Genix.Editor.Utilities;
 using Genix.Semantics;
 using UnityEditor;
 using UnityEngine;
@@ -263,23 +264,53 @@ namespace Genix.Editor.Windows
             EditorGUI.indentLevel--;
         }
 
+        private void AddSupportDistributionRule()
+        {
+            SemanticTag supportTag = GetFirstUnusedSupportTag();
+
+            if (!supportTag)
+                return;
+
+            _supportDistributionRules.Add(new SupportDistributionRule(
+                supportTag,
+                SupportDistributionRuleMode.Weight,
+                1));
+        }
+
         private int GetSupportWeightSum() => _supportDistributionRules
             .Where(rule => rule?.IsConfigured == true && rule.Mode == SupportDistributionRuleMode.Weight)
             .Sum(rule => rule.Value) + _defaultSupportWeight;
 
         private static SemanticTag DrawSupportRuleTag(SemanticTag selected)
         {
-            List<SemanticTag> tags = AssetCatalogService.GetOrCreate().Tags
+            List<SemanticTag> tags = GetSupportTags();
+            int index = selected ? tags.IndexOf(selected) : -1;
+            GUIContent label = new(
+                "Support Tag",
+                "Choose the tagged support surfaces controlled by this rule.");
+
+            if (index < 0)
+            {
+                using (new EditorGUI.DisabledScope(true))
+                    EditorGui.Popup(label, 0, new[] { "Missing Support Tag" });
+
+                return null;
+            }
+
+            string[] options = tags
+                .Select(tag => $"{tag.Category.DisplayName} / {tag.DisplayName}")
+                .ToArray();
+            index = EditorGui.Popup(label, index, options);
+            return tags[Mathf.Clamp(index, 0, tags.Count - 1)];
+        }
+
+        private static List<SemanticTag> GetSupportTags()
+        {
+            return AssetCatalogService.GetOrCreate().Tags
                 .Where(tag => tag && tag.SupportsSurfaces)
                 .OrderBy(tag => tag.Category.DisplayName)
                 .ThenBy(tag => tag.DisplayName)
                 .ToList();
-            int index = selected ? tags.IndexOf(selected) + 1 : 0;
-            string[] options = new[] { "Select Support Tag" }
-                .Concat(tags.Select(tag => $"{tag.Category.DisplayName} / {tag.DisplayName}"))
-                .ToArray();
-            index = EditorGUILayout.Popup(Mathf.Max(0, index), options);
-            return index > 0 && index <= tags.Count ? tags[index - 1] : null;
         }
 
         private SemanticTag GetFirstUnusedSupportTag()
@@ -288,10 +319,8 @@ namespace Genix.Editor.Windows
                 .Where(rule => rule?.SupportTag)
                 .Select(rule => rule.SupportTag)
                 .ToHashSet();
-            return AssetCatalogService.GetOrCreate().Tags
-                .Where(tag => tag && tag.SupportsSurfaces && !used.Contains(tag))
-                .OrderBy(tag => tag.Category.DisplayName)
-                .ThenBy(tag => tag.DisplayName)
+            return GetSupportTags()
+                .Where(tag => !used.Contains(tag))
                 .FirstOrDefault();
         }
 
