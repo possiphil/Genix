@@ -224,8 +224,8 @@ namespace Genix.Editor.Windows
             EditorGUI.LabelField(columns.Object, "Object", EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Layer, "Layer", EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Tags, "Tags", EditorStyles.miniBoldLabel);
-            EditorGUI.LabelField(columns.Relation, "Relation Asset", EditorStyles.miniBoldLabel);
-            EditorGUI.LabelField(columns.Capacity, new GUIContent("Cap.", "Maximum placements supported by this surface."), EditorStyles.miniBoldLabel);
+            EditorGUI.LabelField(columns.Relation, "Represents", EditorStyles.miniBoldLabel);
+            EditorGUI.LabelField(columns.Capacity, new GUIContent("Max", "Maximum placements supported by this surface."), EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Status, new GUIContent("", "Validation status. Select the row for the complete message."), EditorStyles.miniBoldLabel);
         }
 
@@ -532,7 +532,7 @@ namespace Genix.Editor.Windows
             if (!entry.SurfaceDescriptor)
             {
                 messageType = MessageType.Info;
-                return "No semantic descriptor";
+                return "Default surface settings";
             }
 
             if (entry.SurfaceDescriptor.LimitCapacity && entry.SurfaceDescriptor.MaxCapacity == 0)
