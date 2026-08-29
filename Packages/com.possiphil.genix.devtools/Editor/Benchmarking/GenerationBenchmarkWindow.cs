@@ -541,6 +541,53 @@ namespace Genix.Editor.Benchmarking
             ceilingThreshold.floatValue = -AngleToNormalThreshold(ceilingAngle);
         }
 
+        private static void DrawTargetDistribution(SerializedProperty scenario, PlacementTarget targets)
+        {
+            SerializedProperty modeProperty = scenario.FindPropertyRelative("targetDistributionMode");
+            TargetDistributionMode mode = (TargetDistributionMode)modeProperty.intValue;
+            int modeIndex = Array.IndexOf(GenerationConfigurationOptions.TargetDistributionModes, mode);
+            if (modeIndex < 0)
+                modeIndex = 0;
+
+            modeIndex = EditorGui.Popup(
+                new GUIContent("Target Distribution", "Choose how the requested count is divided across Floor, Wall, Ceiling, and Inside Space."),
+                modeIndex,
+                GenerationConfigurationOptions.TargetDistributionLabels);
+            mode = GenerationConfigurationOptions.TargetDistributionModes[
+                Mathf.Clamp(modeIndex, 0, GenerationConfigurationOptions.TargetDistributionModes.Length - 1)];
+            modeProperty.intValue = (int)mode;
+
+            if (mode != TargetDistributionMode.Weighted)
+                return;
+
+            SerializedProperty weights = scenario.FindPropertyRelative("targetDistributionWeights");
+            int activeWeight = 0;
+            activeWeight += DrawTargetWeight(weights, "floor", "Floor Weight", targets, PlacementTarget.Floor);
+            activeWeight += DrawTargetWeight(weights, "wall", "Wall Weight", targets, PlacementTarget.Wall);
+            activeWeight += DrawTargetWeight(weights, "ceiling", "Ceiling Weight", targets, PlacementTarget.Ceiling);
+            activeWeight += DrawTargetWeight(weights, "insideSpace", "Inside Space Weight", targets, PlacementTarget.InsideSpace);
+
+            if (activeWeight <= 0)
+                EditorGUILayout.HelpBox("Increase at least one selected target weight.", MessageType.Warning);
+        }
+
+        private static int DrawTargetWeight(
+            SerializedProperty weights,
+            string propertyName,
+            string label,
+            PlacementTarget targets,
+            PlacementTarget target)
+        {
+            if ((targets & target) == 0)
+                return 0;
+
+            SerializedProperty weight = weights.FindPropertyRelative(propertyName);
+            weight.intValue = Mathf.Max(0, EditorGUILayout.IntField(
+                new GUIContent(label, "Relative share for this target. A weight of zero disables the target while Weighted distribution is active."),
+                weight.intValue));
+            return weight.intValue;
+        }
+
         private static int GetSelectedTargetCount(PlacementTarget targets)
         {
             int count = 0;
