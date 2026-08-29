@@ -2261,7 +2261,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void AnchorGroupMaximumCountsPersistedRelationAssignmentsAcrossRuns()
+        public void AnchorGroupMaximumIncludesPersistedAssignmentsAcrossRuns()
         {
             SemanticTag display = CreateAssetTag("Persistent Per Desk Display");
             AssetDefinition desk = CreateAsset("Persistent Quota Desk", PlacementType.Floor, Vector3.one);
@@ -2520,7 +2520,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void SupportAssetCapacityCountsExistingGeneratedMetadataAcrossRuns()
+        public void SupportCapacityCountsGeneratedMetadataAcrossRuns()
         {
             AssetDefinition monitor = CreateAsset("Persistent Monitor", PlacementType.Floor, Vector3.one);
             GameObject support = CreateGameObject("Persistent Desktop");
@@ -2833,7 +2833,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void MatchSupportForwardFallsBackToLocalRightWhenForwardIsSurfaceNormal()
+        public void SupportFacingUsesLocalRightWhenForwardMatchesNormal()
         {
             AssetDefinition asset = CreateAsset("Support Facing Axis Fallback", PlacementType.Floor, Vector3.one);
             SetSerialized(asset, "orientationMode", Genix.Orientation.OrientationMode.MatchSupportForward);
@@ -2918,7 +2918,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void ChildColliderExclusionUsesExactHierarchyAndAllowsTaggedAssets()
+        public void ChildColliderExclusionUsesHierarchyAndAllowsTaggedAssets()
         {
             SemanticTag pathFurniture = CreateAssetTag("Path Furniture");
             GameObject regionObject = CreateGameObject("Curved Path");
@@ -3045,7 +3045,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void ValidatorRejectsCandidatePenetratingFixedSurfaceBeyondTolerance()
+        public void ValidatorRejectsFixedSurfacePenetrationBeyondTolerance()
         {
             GameObject fixedSurface = CreateGameObject("Fixed Floor");
             fixedSurface.transform.position = new Vector3(0f, -0.045f, 0f);
