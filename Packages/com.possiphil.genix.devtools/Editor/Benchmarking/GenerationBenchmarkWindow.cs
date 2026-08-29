@@ -268,11 +268,11 @@ namespace Genix.Editor.Benchmarking
                     SerializedProperty scenario = scenarios.GetArrayElementAtIndex(i);
                     string name = scenario.FindPropertyRelative("displayName").stringValue;
                     bool enabled = scenario.FindPropertyRelative("enabled").boolValue;
-                    string label = $"{(enabled ? "[x]" : "[ ]")} {name}";
+                    string label = enabled ? name : $"{name} (Excluded)";
 
                     if (DeveloperWindowUi.SelectableRow(
                             i == _selectedScenario,
-                            new GUIContent(label, name),
+                            new GUIContent(label, enabled ? "Included in the benchmark suite." : "Excluded from the benchmark suite."),
                             24f,
                             listWidth - 20f))
                         _selectedScenario = i;
@@ -329,28 +329,51 @@ namespace Genix.Editor.Benchmarking
                 _selectedScenario = Mathf.Clamp(_selectedScenario, 0, scenarios.arraySize - 1);
                 SerializedProperty scenario = scenarios.GetArrayElementAtIndex(_selectedScenario);
 
-                using (new EditorGUI.DisabledScope(GenerationBenchmarkRunner.IsRunning))
+                float previousLabelWidth = EditorGUIUtility.labelWidth;
+                float detailsWidth = Mathf.Max(
+                    390f,
+                    position.width - DeveloperWindowUi.ResponsiveListWidth(position.width, 240f, 500f) - 30f);
+                EditorGUIUtility.labelWidth = Mathf.Clamp(detailsWidth * 0.38f, 170f, 220f);
+
+                try
                 {
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("enabled"));
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("displayName"), new GUIContent("Name"));
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("scene"));
-                    DrawTargetFields(scenario);
-                    EditorGUILayout.Space(4f);
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("assetPool"));
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("stylePreset"));
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("placementTargets"));
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("targetDistributionMode"));
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("targetDistributionWeights"), true);
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("areaBuildSettings"), true);
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("relativePlacement"), true);
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("bestEffort"));
-                    EditorGUILayout.PropertyField(scenario.FindPropertyRelative("objectCounts"), true);
+                    using (new EditorGUI.DisabledScope(GenerationBenchmarkRunner.IsRunning))
+                        DrawScenarioConfiguration(scenario);
+                }
+                finally
+                {
+                    EditorGUIUtility.labelWidth = previousLabelWidth;
                 }
 
                 EditorGUILayout.EndScrollView();
             }
         }
 
+        private void DrawScenarioConfiguration(SerializedProperty scenario)
+        {
+            EditorGUILayout.PropertyField(
+                scenario.FindPropertyRelative("enabled"),
+                new GUIContent("Include in Suite", "Run this scenario as part of the full benchmark suite."));
+            EditorGUILayout.PropertyField(scenario.FindPropertyRelative("displayName"), new GUIContent("Name"));
+            EditorGUILayout.PropertyField(scenario.FindPropertyRelative("scene"), new GUIContent("Scene"));
+            DrawTargetFields(scenario);
+
+            EditorGUILayout.Space(7f);
+            EditorGUILayout.LabelField("Generation", EditorStyles.boldLabel);
+            DrawAssetSelectors(scenario);
+            DrawPlacementTargets(scenario.FindPropertyRelative("placementTargets"));
+            EditorGUILayout.PropertyField(
+                scenario.FindPropertyRelative("bestEffort"),
+                new GUIContent("Allow Partial Results", "Keep valid placements when Genix cannot reach the requested count. Disable to require a complete result."));
+            EditorGUILayout.PropertyField(
+                scenario.FindPropertyRelative("objectCounts"),
+                new GUIContent("Object Counts", "Requested object counts measured as separate benchmark cases."),
+                true);
+
+            EditorGUILayout.Space(10f);
+            EditorGUILayout.LabelField("Advanced Settings", EditorStyles.boldLabel);
+            DrawAdvancedScenarioSettings(scenario);
+        }
 
         private void DrawAssetSelectors(SerializedProperty scenario)
         {
@@ -417,6 +440,53 @@ namespace Genix.Editor.Benchmarking
                 "Disable every placement target. The scenario remains invalid until at least one target is selected.",
                 "Allow Floor, Wall, Ceiling, and Inside Space assets in the same run.");
         }
+
+        private void DrawAdvancedScenarioSettings(SerializedProperty scenario)
+        {
+            SerializedProperty targetsProperty = scenario.FindPropertyRelative("placementTargets");
+            PlacementTarget targets = PlacementTargetSelectionField.Normalize((PlacementTarget)targetsProperty.intValue);
+
+            _showSurfaceSearchSettings = EditorGUILayout.BeginFoldoutHeaderGroup(
+                _showSurfaceSearchSettings,
+                new GUIContent("Surface Search", "Control where Genix looks for floors, walls, and ceilings."));
+            if (_showSurfaceSearchSettings)
+            {
+                EditorGUI.indentLevel++;
+                DrawSurfaceSearchSettings(scenario.FindPropertyRelative("areaBuildSettings"), targets);
+                EditorGUI.indentLevel--;
+            }
+            EditorGUILayout.EndFoldoutHeaderGroup();
+
+            if (GetSelectedTargetCount(targets) > 1)
+            {
+                _showDistributionSettings = EditorGUILayout.BeginFoldoutHeaderGroup(
+                    _showDistributionSettings,
+                    new GUIContent("Distribution", "Control how placements are divided across placement targets."));
+                if (_showDistributionSettings)
+                {
+                    EditorGUI.indentLevel++;
+                    DrawTargetDistribution(scenario, targets);
+                    EditorGUI.indentLevel--;
+                }
+                EditorGUILayout.EndFoldoutHeaderGroup();
+            }
+            else
+            {
+                scenario.FindPropertyRelative("targetDistributionMode").intValue = (int)TargetDistributionMode.Random;
+            }
+
+            _showProximitySettings = EditorGUILayout.BeginFoldoutHeaderGroup(
+                _showProximitySettings,
+                new GUIContent("Global Proximity", "Keep every generated placement near an eligible scene or generated object."));
+            if (_showProximitySettings)
+            {
+                EditorGUI.indentLevel++;
+                DrawRelativePlacement(scenario.FindPropertyRelative("relativePlacement"));
+                EditorGUI.indentLevel--;
+            }
+            EditorGUILayout.EndFoldoutHeaderGroup();
+        }
+
         private void DrawTargetFields(SerializedProperty scenario)
         {
             SerializedProperty sceneProperty = scenario.FindPropertyRelative("scene");
