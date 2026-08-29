@@ -92,7 +92,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void CandidateFactoryOffsetsWallByDepthHalfHeightAndPlacementHeight()
+        public void WallCandidateOffsetsByDepthHeightAndPlacementHeight()
         {
             AssetDefinition asset = CreateAsset("Wall", PlacementType.Wall, new Vector3(2f, 3f, 4f));
             SetSerialized(asset, "placementHeight", 1.5f);
@@ -283,7 +283,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void CandidateFactoryFixedWallHeightUsesAssetBottomAboveTargetMinimum()
+        public void FixedWallHeightUsesAssetBottomAboveTargetMinimum()
         {
             AssetDefinition asset = CreateAsset("Fixed Wall", PlacementType.Wall, new Vector3(2f, 2f, 0.5f));
             SetSerialized(asset, "wallVerticalPlacementMode", WallVerticalPlacementMode.FixedHeight);
@@ -309,7 +309,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void CandidateFactoryWallHeightRangeIsBoundedAndStableAcrossRotationAttempts()
+        public void WallHeightRangeStaysBoundedAcrossRotations()
         {
             AssetDefinition asset = CreateAsset("Ranged Wall", PlacementType.Wall, new Vector3(2f, 1f, 0.5f));
             SetSerialized(asset, "wallVerticalPlacementMode", WallVerticalPlacementMode.HeightRange);
@@ -592,7 +592,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void ValidatorRejectsWallCandidateWithinThreeDimensionalPoissonDistance()
+        public void ValidatorRejectsWallCandidateWithin3DPoissonDistance()
         {
             AssetDefinition asset = CreateAsset("Wall", PlacementType.Wall, Vector3.one);
             GenerationContext context = CreateContext(
