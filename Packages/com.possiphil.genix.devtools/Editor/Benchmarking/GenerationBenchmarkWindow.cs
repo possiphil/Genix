@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Genix.Areas;
 using Genix.Assets;
 using Genix.Core;
 using Genix.Editor.Drawers;
 using Genix.Editor.Infrastructure;
 using Genix.Editor.TargetAreas;
 using Genix.Editor.DevTools;
+using Genix.Editor.UI;
 using Genix.Editor.Utilities;
 using Genix.Styles;
 using UnityEditor;
@@ -469,6 +471,75 @@ namespace Genix.Editor.Benchmarking
             }
         }
 
+        private static void DrawSurfaceSearchSettings(SerializedProperty settings, PlacementTarget targets)
+        {
+            SerializedProperty discoveryProperty = settings.FindPropertyRelative("surfaceDiscoveryMode");
+            SurfaceDiscoveryMode discoveryMode = (SurfaceDiscoveryMode)discoveryProperty.intValue;
+            int discoveryIndex = Array.IndexOf(GenerationConfigurationOptions.SurfaceDiscoveryModes, discoveryMode);
+            if (discoveryIndex < 0)
+                discoveryIndex = 0;
+
+            discoveryIndex = EditorGui.Popup(
+                new GUIContent("Surface Search Mode", "Choose how Genix finds floor, wall, and ceiling candidates."),
+                discoveryIndex,
+                GenerationConfigurationOptions.SurfaceDiscoveryLabels);
+            discoveryMode = GenerationConfigurationOptions.SurfaceDiscoveryModes[
+                Mathf.Clamp(discoveryIndex, 0, GenerationConfigurationOptions.SurfaceDiscoveryModes.Length - 1)];
+            discoveryProperty.intValue = (int)discoveryMode;
+
+            if (discoveryMode != SurfaceDiscoveryMode.AllMatchingSurfacesInVolume &&
+                (targets & (PlacementTarget.Floor | PlacementTarget.Ceiling)) != 0)
+            {
+                SerializedProperty decompositionProperty = settings.FindPropertyRelative("decompositionMode");
+                AreaDecompositionMode decompositionMode = (AreaDecompositionMode)decompositionProperty.intValue;
+                int decompositionIndex = Array.IndexOf(GenerationConfigurationOptions.AreaDecompositionModes, decompositionMode);
+                if (decompositionIndex < 0)
+                    decompositionIndex = 0;
+
+                decompositionIndex = EditorGui.Popup(
+                    new GUIContent("Voxel Boundary Detail", "Choose how closely floor and ceiling regions preserve irregular voxel boundaries."),
+                    decompositionIndex,
+                    GenerationConfigurationOptions.AreaDecompositionLabels);
+                decompositionProperty.intValue = (int)GenerationConfigurationOptions.AreaDecompositionModes[
+                    Mathf.Clamp(decompositionIndex, 0, GenerationConfigurationOptions.AreaDecompositionModes.Length - 1)];
+            }
+
+            if (discoveryMode == SurfaceDiscoveryMode.SfsBoundaries)
+                return;
+
+            SerializedProperty floorLayers = settings.FindPropertyRelative("floorSurfaceLayers");
+            SerializedProperty wallLayers = settings.FindPropertyRelative("wallSurfaceLayers");
+            SerializedProperty ceilingLayers = settings.FindPropertyRelative("ceilingSurfaceLayers");
+            EditorGUILayout.PropertyField(
+                floorLayers,
+                new GUIContent("Floor Layers", "Use upward-facing colliders on these layers as floors."));
+            EditorGUILayout.PropertyField(
+                wallLayers,
+                new GUIContent("Wall Layers", "Use near-vertical colliders on these layers as walls."));
+            EditorGUILayout.PropertyField(
+                ceilingLayers,
+                new GUIContent("Ceiling Layers", "Use downward-facing colliders on these layers as ceilings."));
+
+            settings.FindPropertyRelative("placementSurfaceLayers").intValue =
+                floorLayers.intValue | wallLayers.intValue | ceilingLayers.intValue;
+
+            SerializedProperty floorThreshold = settings.FindPropertyRelative("floorNormalYThreshold");
+            SerializedProperty ceilingThreshold = settings.FindPropertyRelative("ceilingNormalYThreshold");
+            float floorAngle = NormalThresholdToAngle(floorThreshold.floatValue);
+            float ceilingAngle = NormalThresholdToAngle(ceilingThreshold.floatValue);
+            floorAngle = EditorGUILayout.Slider(
+                new GUIContent("Maximum Floor Slope", "Steeper surfaces no longer count as floors."),
+                floorAngle,
+                0f,
+                89.9f);
+            ceilingAngle = EditorGUILayout.Slider(
+                new GUIContent("Maximum Ceiling Slope", "Steeper downward-facing surfaces no longer count as ceilings."),
+                ceilingAngle,
+                0f,
+                89.9f);
+            floorThreshold.floatValue = AngleToNormalThreshold(floorAngle);
+            ceilingThreshold.floatValue = -AngleToNormalThreshold(ceilingAngle);
+        }
 
         private static int GetSelectedTargetCount(PlacementTarget targets)
         {
@@ -483,6 +554,16 @@ namespace Genix.Editor.Benchmarking
                 count++;
             return count;
         }
+
+        private static float NormalThresholdToAngle(float threshold) =>
+            Mathf.Acos(Mathf.Clamp01(Mathf.Abs(threshold))) * Mathf.Rad2Deg;
+
+        private static float AngleToNormalThreshold(float angleDegrees)
+        {
+            angleDegrees = Mathf.Clamp(angleDegrees, 0f, 89.9f);
+            return Mathf.Max(0f, Mathf.Cos(angleDegrees * Mathf.Deg2Rad));
+        }
+
         private void DrawResults()
         {
             IReadOnlyList<GenerationBenchmarkRunRecord> records = GenerationBenchmarkRunner.RunRecords;
