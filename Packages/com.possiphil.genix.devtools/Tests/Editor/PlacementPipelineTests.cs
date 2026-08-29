@@ -829,7 +829,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void RelativePlacementUsesThreeDimensionalDistanceToSelectedAnchor()
+        public void RelativePlacementUses3DDistanceToSelectedAnchor()
         {
             GameObject selectedAnchor = CreateGameObject("Selected Anchor");
             selectedAnchor.transform.position = new Vector3(1f, 100f, 0f);
@@ -879,7 +879,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void AssetRelativePlacementMatchesGeneratedAssetWithinLocalFrontSector()
+        public void RelativePlacementMatchesAssetInLocalFrontSector()
         {
             AssetDefinition desk = CreateAsset("Desk", PlacementType.Floor, Vector3.one);
             AssetDefinition chair = CreateAsset("Chair", PlacementType.Floor, Vector3.one);
@@ -915,7 +915,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void AssetRelativePlacementReportsWrongSideForRotatedGeneratedAnchor()
+        public void RelativePlacementReportsWrongSideForRotatedAnchor()
         {
             AssetDefinition desk = CreateAsset("Side Desk", PlacementType.Floor, Vector3.one);
             AssetDefinition chair = CreateAsset("Side Chair", PlacementType.Floor, Vector3.one);
@@ -1077,7 +1077,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void AssetRelativePlacementLimitsDependentsPerNearestGeneratedAnchor()
+        public void RelativePlacementLimitsDependentsPerNearestAnchor()
         {
             AssetDefinition desk = CreateAsset("Capacity Desk", PlacementType.Floor, Vector3.one);
             AssetDefinition bin = CreateAsset("Capacity Bin", PlacementType.Floor, Vector3.one);
@@ -1429,7 +1429,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void AssetRelativePlacementDistinguishesMissingAndOutOfRangeAnchors()
+        public void RelativePlacementDistinguishesMissingAndDistantAnchors()
         {
             AssetDefinition desk = CreateAsset("Distance Desk", PlacementType.Floor, Vector3.one);
             AssetDefinition chair = CreateAsset("Distance Chair", PlacementType.Floor, Vector3.one);
@@ -1466,7 +1466,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void AssetRelativeValidationAndAnchorResolutionUseTheSameBoundsDistance()
+        public void RelativeValidationAndAnchorLookupUseSameBoundsDistance()
         {
             AssetDefinition desk = CreateAsset("Bounds Distance Desk", PlacementType.Floor, new Vector3(4f, 1f, 2f));
             AssetDefinition chair = CreateAsset("Bounds Distance Chair", PlacementType.Floor, new Vector3(0.4f, 1f, 2f));
@@ -1583,7 +1583,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void AssetRelativeFacingVariationStaysWithinConfiguredAngleAndIsDeterministic()
+        public void RelativeFacingVariationIsBoundedAndDeterministic()
         {
             AssetDefinition desk = CreateAsset("Varied Facing Desk", PlacementType.Floor, Vector3.one);
             AssetDefinition chair = CreateAsset("Varied Facing Chair", PlacementType.Floor, Vector3.one);
@@ -1678,7 +1678,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void AssetRelativeFacingRebindsAfterAdaptiveFitChangesCandidateHeight()
+        public void RelativeFacingUpdatesAfterAdaptiveHeightFit()
         {
             AssetDefinition marker = CreateAsset(
                 "Adaptive Direction Marker",
@@ -1730,7 +1730,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void AssetRelativeFacingPrefersNearestCenterWhenBoundsDistancesAreEffectivelyTied()
+        public void RelativeFacingUsesNearestCenterWhenBoundsDistancesTie()
         {
             AssetDefinition desk = CreateAsset("Ambiguous Desk", PlacementType.Floor, Vector3.one);
             AssetDefinition chair = CreateAsset("Ambiguous Chair", PlacementType.Floor, Vector3.one);
@@ -1769,7 +1769,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void RequiredRelationSeedBelongsToNearestMatchingAnchorWhenRangesOverlap()
+        public void OverlappingRelationRangesUseNearestMatchingAnchor()
         {
             AssetDefinition desk = CreateAsset("Overlapping Desk", PlacementType.Floor, Vector3.one);
             AssetDefinition chair = CreateAsset("Overlapping Chair", PlacementType.Floor, Vector3.one);
@@ -1829,7 +1829,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void AssetRelativePlacementUsesExplicitSceneAnchorIdentityAndBounds()
+        public void RelativePlacementUsesExplicitSceneAnchorIdentityAndBounds()
         {
             SemanticTag workstation = CreateAssetTag("Scene Workstation");
             GameObject supportObject = CreateGameObject("Scene Desktop");
