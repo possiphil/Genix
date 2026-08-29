@@ -26,16 +26,19 @@ namespace Genix.Editor.Benchmarking
         Diagnostic = 2
     }
 
-    /// <summary>Serializable relative-placement subset supported by unattended scene benchmarks.</summary>
-    [Serializable]
-    public sealed class BenchmarkRelativePlacement
+    internal static class BenchmarkMeasurementDisplay
     {
-        [SerializeField] private RelativePlacementSource source = RelativePlacementSource.None;
-        [SerializeField, Min(0.01f)] private float radius = 2f;
-        [SerializeField] private LayerMask sceneLayers = ~0;
+        public static string Name(BenchmarkMeasurementKind measurement) => measurement switch
+        {
+            BenchmarkMeasurementKind.Primary => "Runtime",
+            BenchmarkMeasurementKind.Diagnostic => "Phase breakdown",
+            _ => measurement.ToString()
+        };
 
-        /// <summary>Creates immutable runtime relative-placement settings.</summary>
-        public RelativePlacementSettings CreateSettings() => new(source, radius, sceneLayers, Array.Empty<Transform>());
+        public static string Name(string serializedMeasurement) =>
+            Enum.TryParse(serializedMeasurement, out BenchmarkMeasurementKind measurement)
+                ? Name(measurement)
+                : serializedMeasurement ?? string.Empty;
     }
 
     /// <summary>One scene and generation configuration expanded across counts, seeds, and cache states.</summary>
@@ -50,7 +53,7 @@ namespace Genix.Editor.Benchmarking
         [SerializeField] private GenerationPreset generationPreset;
         [SerializeField] private List<int> objectCounts = new() { 100, 1000, 10000 };
 
-        /// <summary>Indicates whether the scenario participates in Run All Enabled.</summary>
+        /// <summary>Indicates whether the full suite includes this scenario.</summary>
         public bool Enabled => enabled;
         /// <summary>Gets the scenario label.</summary>
         public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? "Unnamed Scenario" : displayName.Trim();

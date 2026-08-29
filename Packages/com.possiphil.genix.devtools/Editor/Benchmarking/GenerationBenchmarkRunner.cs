@@ -172,7 +172,7 @@ namespace Genix.Editor.Benchmarking
             if (CompilationPipeline.codeOptimization != CodeOptimization.Release)
                 errors.Add("Unity Code Optimization must be set to Release before performance measurement.");
             if (Profiler.enabled)
-                errors.Add("Disable the Unity Profiler before running Primary benchmarks.");
+                errors.Add("Disable the Unity Profiler before measuring runtime.");
             if (EditorApplication.isCompiling || EditorApplication.isUpdating)
                 errors.Add("Wait until Unity has finished compiling and importing assets.");
             if ((suite.CacheConditions & (BenchmarkCacheCondition.Cold | BenchmarkCacheCondition.Warm)) == 0)
@@ -182,7 +182,7 @@ namespace Genix.Editor.Benchmarking
             if ((suite.Measurements & BenchmarkMeasurementKind.Diagnostic) != 0 &&
                 (suite.Measurements & BenchmarkMeasurementKind.Primary) == 0)
             {
-                errors.Add("Diagnostic measurement requires Primary so instrumented plans can be checked against the authoritative run.");
+                errors.Add("Phase breakdown requires Runtime so the instrumented plan can be checked against the authoritative run.");
             }
 
             IReadOnlyList<IBenchmarkAreaResolver> resolvers = BenchmarkAreaResolverRegistry.CreateResolvers();
@@ -382,7 +382,8 @@ namespace Genix.Editor.Benchmarking
             Records.Add(record);
             _campaign.runs.Add(record);
             _workIndex++;
-            _status = $"{Records.Count:N0}/{WorkItems.Count:N0} runs, {item.Scenario.DisplayName}, {item.CacheCondition}, {item.Measurement}";
+            _status = $"{Records.Count:N0}/{WorkItems.Count:N0} runs, {item.Scenario.DisplayName}, " +
+                      $"{item.CacheCondition}, {BenchmarkMeasurementDisplay.Name(item.Measurement)}";
 
             if (_workIndex >= WorkItems.Count)
                 _state = RunnerState.RestoreScene;
