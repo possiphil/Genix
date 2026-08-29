@@ -27,6 +27,8 @@ namespace Genix.Editor.Benchmarking
         private string _validationMessage = string.Empty;
         private MessageType _validationMessageType = MessageType.None;
 
+        private GenerationBenchmarkSuite[] _benchmarkSuites = Array.Empty<GenerationBenchmarkSuite>();
+        private string[] _benchmarkSuiteOptions = Array.Empty<string>();
         [MenuItem("Tools/Genix Developer/Benchmarks", false, 20)]
         public static void Open()
         {
@@ -74,21 +76,15 @@ namespace Genix.Editor.Benchmarking
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                EditorGUI.BeginChangeCheck();
-                GenerationBenchmarkSuite selected = (GenerationBenchmarkSuite)EditorGUILayout.ObjectField(
-                    _suite,
-                    typeof(GenerationBenchmarkSuite),
-                    false,
-                    GUILayout.MinWidth(220f));
-
-                if (EditorGUI.EndChangeCheck())
-                    SetSuite(selected);
+                DrawSuiteDropdown();
 
                 if (GUILayout.Button(
-                        new GUIContent("Actions", "Create or populate benchmark suites."),
-                        EditorStyles.toolbarDropDown,
-                        GUILayout.Width(72f)))
-                    ShowSuiteActionsMenu();
+                        new GUIContent("Create", "Create and select a new benchmark suite."),
+                        EditorStyles.toolbarButton,
+                        GUILayout.Width(56f)))
+                {
+                    CreateSuite();
+                }
 
                 GUILayout.FlexibleSpace();
 
@@ -100,15 +96,35 @@ namespace Genix.Editor.Benchmarking
             }
         }
 
-        private void ShowSuiteActionsMenu()
+        private void DrawSuiteDropdown()
         {
-            GenericMenu menu = new();
-            menu.AddItem(new GUIContent("Create Suite"), false, CreateSuite);
-            if (_suite && !GenerationBenchmarkRunner.IsRunning)
-                menu.AddItem(new GUIContent("Add Evaluation Scenes"), false, AddEvaluationScenes);
-            else
-                menu.AddDisabledItem(new GUIContent("Add Evaluation Scenes"));
-            menu.ShowAsContext();
+            if (_benchmarkSuites.Length == 0)
+            {
+                using (new EditorGUI.DisabledScope(true))
+                {
+                    EditorGUILayout.Popup(
+                        0,
+                        new[] { "No Benchmark Suites" },
+                        EditorStyles.toolbarPopup,
+                        GUILayout.MinWidth(220f),
+                        GUILayout.MaxWidth(420f));
+                }
+                return;
+            }
+
+            int selectedIndex = Array.IndexOf(_benchmarkSuites, _suite);
+            if (selectedIndex < 0)
+                selectedIndex = 0;
+
+            EditorGUI.BeginChangeCheck();
+            selectedIndex = EditorGUILayout.Popup(
+                selectedIndex,
+                _benchmarkSuiteOptions,
+                EditorStyles.toolbarPopup,
+                GUILayout.MinWidth(220f),
+                GUILayout.MaxWidth(420f));
+            if (EditorGUI.EndChangeCheck())
+                SetSuite(_benchmarkSuites[Mathf.Clamp(selectedIndex, 0, _benchmarkSuites.Length - 1)]);
         }
 
         private void DrawRunPanel()
@@ -408,44 +424,12 @@ namespace Genix.Editor.Benchmarking
             const string folder = "Assets/Genix/Benchmarks";
             EnsureFolder("Assets", "Genix");
             EnsureFolder(root, "Benchmarks");
-            string path = AssetDatabase.GenerateUniqueAssetPath($"{folder}/ThesisPerformanceSuite.asset");
+            string path = AssetDatabase.GenerateUniqueAssetPath($"{folder}/GenerationBenchmarkSuite.asset");
             GenerationBenchmarkSuite suite = CreateInstance<GenerationBenchmarkSuite>();
             AssetDatabase.CreateAsset(suite, path);
             AssetDatabase.SaveAssets();
             SetSuite(suite);
             Selection.activeObject = suite;
-        }
-
-        private void AddEvaluationScenes()
-        {
-            _serializedSuite.ApplyModifiedProperties();
-            HashSet<SceneAsset> existing = _suite.Scenarios
-                .Where(scenario => scenario?.Scene)
-                .Select(scenario => scenario.Scene)
-                .Aggregate(new HashSet<SceneAsset>(), (set, scene) =>
-                {
-                    set.Add(scene);
-                    return set;
-                });
-            string[] guids = AssetDatabase.FindAssets("t:SceneAsset");
-            List<SceneAsset> scenes = guids
-                .Select(AssetDatabase.GUIDToAssetPath)
-                .Where(path => path.IndexOf("/Evaluation/Scenes/Performance/", StringComparison.Ordinal) >= 0 ||
-                               path.IndexOf("/Evaluation/Scenes/RealWorld/", StringComparison.Ordinal) >= 0)
-                .Select(AssetDatabase.LoadAssetAtPath<SceneAsset>)
-                .Where(scene => scene && !existing.Contains(scene))
-                .OrderBy(scene => AssetDatabase.GetAssetPath(scene), StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            Undo.RecordObject(_suite, "Added Evaluation Benchmark Scenes");
-
-            foreach (SceneAsset scene in scenes)
-                _suite.AddScenario(ObjectNames.NicifyVariableName(scene.name), scene);
-
-            EditorUtility.SetDirty(_suite);
-            EnsureSerializedSuite(force: true);
-            _validationMessage = string.Empty;
-            _validationMessageType = MessageType.None;
         }
 
         private void SetSuite(GenerationBenchmarkSuite suite)
