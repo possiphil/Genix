@@ -2,12 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Genix.Assets;
 using Genix.Core;
+using Genix.Editor.Drawers;
+using Genix.Editor.Infrastructure;
 using Genix.Editor.TargetAreas;
 using Genix.Editor.DevTools;
 using Genix.Editor.Utilities;
+using Genix.Styles;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -25,11 +28,19 @@ namespace Genix.Editor.Benchmarking
         private Vector2 _detailsScroll;
         private Vector2 _resultsScroll;
         private bool _showCampaignSettings;
+        private bool _showSurfaceSearchSettings;
+        private bool _showDistributionSettings;
+        private bool _showProximitySettings;
         private string _validationMessage = string.Empty;
         private MessageType _validationMessageType = MessageType.None;
 
+        private AssetPool[] _assetPools = Array.Empty<AssetPool>();
+        private string[] _assetPoolOptions = Array.Empty<string>();
+        private StylePreset[] _stylePresets = Array.Empty<StylePreset>();
+        private string[] _stylePresetOptions = Array.Empty<string>();
         private GenerationBenchmarkSuite[] _benchmarkSuites = Array.Empty<GenerationBenchmarkSuite>();
         private string[] _benchmarkSuiteOptions = Array.Empty<string>();
+
         [MenuItem("Tools/Genix Developer/Benchmarks", false, 20)]
         public static void Open()
         {
@@ -319,6 +330,41 @@ namespace Genix.Editor.Benchmarking
         }
 
 
+        private void DrawAssetSelectors(SerializedProperty scenario)
+        {
+            SerializedProperty assetPoolProperty = scenario.FindPropertyRelative("assetPool");
+            AssetPool selectedPool = assetPoolProperty.objectReferenceValue as AssetPool;
+            AssetPool newPool = AssetDropdown.DrawAssetPoolDropdownWithEditButton(
+                new GUIContent(
+                    "Asset Pool",
+                    "Choose which assets Genix may place. Manual pools use an explicit list; rule-based pools find matching catalog assets."),
+                _assetPools,
+                _assetPoolOptions,
+                selectedPool);
+            if (newPool != selectedPool)
+                assetPoolProperty.objectReferenceValue = newPool;
+
+            SerializedProperty styleProperty = scenario.FindPropertyRelative("stylePreset");
+            StylePreset selectedStyle = styleProperty.objectReferenceValue as StylePreset;
+            StylePreset newStyle = AssetDropdown.DrawStylePresetDropdownWithEditButton(
+                CreateGenerationStyleLabel(selectedStyle),
+                _stylePresets,
+                _stylePresetOptions,
+                selectedStyle);
+            if (newStyle != selectedStyle)
+                styleProperty.objectReferenceValue = newStyle;
+        }
+
+        private static GUIContent CreateGenerationStyleLabel(StylePreset style)
+        {
+            const string guidance = "Choose the overall spacing and distribution behavior for this run.";
+            string description = style ? style.Settings.description : string.Empty;
+            string tooltip = string.IsNullOrWhiteSpace(description)
+                ? guidance
+                : $"{guidance}\n\n{style.name}: {description}";
+            return new GUIContent("Generation Style", tooltip);
+        }
+
         private void DrawPlacementTargets(SerializedProperty targetsProperty)
         {
             PlacementTarget targets = PlacementTargetSelectionField.Normalize((PlacementTarget)targetsProperty.intValue);
@@ -508,6 +554,34 @@ namespace Genix.Editor.Benchmarking
             {
                 EditorPrefs.DeleteKey(SelectedSuiteKey);
             }
+        }
+
+        private void RefreshSelectableAssets()
+        {
+            _benchmarkSuites = AssetDatabase.FindAssets("t:GenerationBenchmarkSuite")
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Select(AssetDatabase.LoadAssetAtPath<GenerationBenchmarkSuite>)
+                .Where(suite => suite)
+                .OrderBy(suite => suite.name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            _benchmarkSuiteOptions = EditorAssets.CreateAssetOptions(_benchmarkSuites);
+            _assetPools = EditorAssets.LoadAssetsFromFolder<AssetPool>(
+                ProjectContentPaths.AssetPools,
+                (a, b) => string.Compare(a.name, b.name, StringComparison.OrdinalIgnoreCase));
+            _assetPoolOptions = EditorAssets.CreateAssetOptions(_assetPools);
+            _stylePresets = EditorAssets.LoadAssetsFromFolder<StylePreset>(
+                ProjectContentPaths.StylePresets,
+                (a, b) => string.Compare(a.name, b.name, StringComparison.OrdinalIgnoreCase));
+            _stylePresetOptions = EditorAssets.CreateAssetOptions(_stylePresets);
+            Repaint();
+        }
+
+        private void HandleProjectChanged()
+        {
+            RefreshSelectableAssets();
+
+            if (!_suite || !_benchmarkSuites.Contains(_suite))
+                SetSuite(_benchmarkSuites.FirstOrDefault());
         }
 
         private void EnsureSerializedSuite(bool force = false)
