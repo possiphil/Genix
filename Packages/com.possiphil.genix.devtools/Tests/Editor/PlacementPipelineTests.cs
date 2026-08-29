@@ -639,7 +639,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void ValidatorRejectsInsideSpaceCandidateWithinThreeDimensionalPoissonDistance()
+        public void ValidatorRejectsInsideSpaceCandidateWithin3DPoissonDistance()
         {
             AssetDefinition asset = CreateAsset("Volume", PlacementType.InsideSpace, Vector3.one);
             GenerationContext context = CreateContext(
@@ -663,7 +663,7 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void GeneratedSceneSpacingUsesThreeDimensionalDistanceForInsideSpace()
+        public void InsideSpaceSpacingUses3DDistance()
         {
             GameObject generated = GameObject.CreatePrimitive(PrimitiveType.Cube);
             generated.name = "Previous Volume Object";
