@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Genix.Areas;
-using Genix.Assets;
 using Genix.Core;
-using Genix.Styles;
 using UnityEditor;
 using UnityEngine;
 
