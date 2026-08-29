@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Genix.Core;
 using Genix.Editor.TargetAreas;
 using Genix.Editor.DevTools;
 using Genix.Editor.Utilities;
@@ -317,27 +318,64 @@ namespace Genix.Editor.Benchmarking
             }
         }
 
+
+        private void DrawPlacementTargets(SerializedProperty targetsProperty)
+        {
+            PlacementTarget targets = PlacementTargetSelectionField.Normalize((PlacementTarget)targetsProperty.intValue);
+            targetsProperty.intValue = (int)targets;
+
+            Rect controlRect = EditorGUILayout.GetControlRect();
+            Rect dropdownRect = EditorGUI.PrefixLabel(
+                controlRect,
+                new GUIContent("Placement Targets", "Choose the surface and volume types Genix may use. Assets must support a selected target."));
+            string selectionLabel = PlacementTargetSelectionField.GetLabel(targets, "Select Target");
+
+            if (!EditorGUI.DropdownButton(
+                    dropdownRect,
+                    new GUIContent(selectionLabel, selectionLabel),
+                    FocusType.Keyboard,
+                    EditorGui.EllipsizedPopupStyle))
+                return;
+
+            PlacementTargetSelectionField.Show(
+                dropdownRect,
+                targets,
+                updatedTargets =>
+                {
+                    targetsProperty.intValue = (int)PlacementTargetSelectionField.Normalize(updatedTargets);
+                    targetsProperty.serializedObject.ApplyModifiedProperties();
+                    Repaint();
+                },
+                "Disable every placement target. The scenario remains invalid until at least one target is selected.",
+                "Allow Floor, Wall, Ceiling, and Inside Space assets in the same run.");
+        }
         private void DrawTargetFields(SerializedProperty scenario)
         {
             SerializedProperty sceneProperty = scenario.FindPropertyRelative("scene");
             SerializedProperty providerProperty = scenario.FindPropertyRelative("areaProviderId");
             SerializedProperty targetProperty = scenario.FindPropertyRelative("targetId");
             IReadOnlyList<IBenchmarkAreaResolver> resolvers = BenchmarkAreaResolverRegistry.CreateResolvers();
-            string[] providerNames = resolvers.Select(resolver => resolver.DisplayName).ToArray();
-            int providerIndex = Mathf.Max(0, resolvers.ToList().FindIndex(resolver => resolver.ProviderId == providerProperty.stringValue));
 
-            if (providerNames.Length > 0)
+            if (resolvers.Count == 0)
+            {
+                EditorGUILayout.HelpBox("No benchmark target provider is installed.", MessageType.Error);
+                return;
+            }
+
+            int providerIndex = resolvers.ToList().FindIndex(resolver => resolver.ProviderId == providerProperty.stringValue);
+            if (providerIndex < 0)
+                providerIndex = 0;
+
+            if (resolvers.Count > 1)
             {
                 int newIndex = EditorGui.Popup(
                     new GUIContent("Area Provider", "Spatial integration used to resolve the target after each scene switch."),
                     providerIndex,
-                    providerNames);
-                providerProperty.stringValue = resolvers[Mathf.Clamp(newIndex, 0, resolvers.Count - 1)].ProviderId;
+                    resolvers.Select(resolver => resolver.DisplayName).ToArray());
+                providerIndex = Mathf.Clamp(newIndex, 0, resolvers.Count - 1);
             }
-            else
-            {
-                EditorGUILayout.HelpBox("No benchmark target provider is installed.", MessageType.Error);
-            }
+
+            providerProperty.stringValue = resolvers[providerIndex].ProviderId;
 
             SceneAsset sceneAsset = sceneProperty.objectReferenceValue as SceneAsset;
             string scenePath = sceneAsset ? AssetDatabase.GetAssetPath(sceneAsset) : string.Empty;
@@ -345,33 +383,56 @@ namespace Genix.Editor.Benchmarking
 
             if (sceneAsset && string.Equals(activeScene.path, scenePath, StringComparison.Ordinal))
             {
-                IBenchmarkAreaResolver resolver = resolvers.FirstOrDefault(item => item.ProviderId == providerProperty.stringValue);
+                IBenchmarkAreaResolver resolver = resolvers[providerIndex];
                 IReadOnlyList<BenchmarkAreaTarget> targets = resolver?.FindTargets(activeScene) ?? Array.Empty<BenchmarkAreaTarget>();
 
                 if (targets.Count > 0)
                 {
-                    int targetIndex = Mathf.Max(0, targets.ToList().FindIndex(target => target.Id == targetProperty.stringValue));
+                    int targetIndex = targets.ToList().FindIndex(target => target.Id == targetProperty.stringValue);
+                    if (targetIndex < 0)
+                        targetIndex = 0;
                     int newTargetIndex = EditorGui.Popup(
-                        new GUIContent("Target Area", "Stable scene target resolved for every automated run."),
+                        new GUIContent("Target Area", "Area used for every automated run of this scenario."),
                         targetIndex,
                         targets.Select(target => target.DisplayName).ToArray());
                     targetProperty.stringValue = targets[Mathf.Clamp(newTargetIndex, 0, targets.Count - 1)].Id;
                     return;
                 }
+
+                EditorGUILayout.HelpBox("No target areas were found in the selected scene.", MessageType.Warning);
+                return;
             }
 
-            EditorGUILayout.PropertyField(targetProperty, new GUIContent("Target ID"));
-
-            using (new EditorGUI.DisabledScope(!sceneAsset))
+            string status = !sceneAsset
+                ? "Select a scene first"
+                : string.IsNullOrWhiteSpace(targetProperty.stringValue)
+                    ? "Open scene to select"
+                    : "Saved in scene";
+            using (new EditorGUI.DisabledScope(true))
             {
-                if (GUILayout.Button("Open Scene to Select Target", GUILayout.Width(190f)) &&
-                    EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                {
-                    EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
-                }
+                EditorGUILayout.TextField(
+                    new GUIContent(
+                        "Target Area",
+                        "The saved target is resolved automatically after the benchmark opens this scene. " +
+                        "Open the scene to change the target."),
+                    status);
             }
         }
 
+
+        private static int GetSelectedTargetCount(PlacementTarget targets)
+        {
+            int count = 0;
+            if ((targets & PlacementTarget.Floor) != 0)
+                count++;
+            if ((targets & PlacementTarget.Wall) != 0)
+                count++;
+            if ((targets & PlacementTarget.Ceiling) != 0)
+                count++;
+            if ((targets & PlacementTarget.InsideSpace) != 0)
+                count++;
+            return count;
+        }
         private void DrawResults()
         {
             IReadOnlyList<GenerationBenchmarkRunRecord> records = GenerationBenchmarkRunner.RunRecords;
