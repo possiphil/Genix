@@ -51,14 +51,18 @@ namespace Genix.Editor.Benchmarking
         private void OnEnable()
         {
             GenerationBenchmarkRunner.Changed += Repaint;
+            EditorApplication.projectChanged += HandleProjectChanged;
             string suiteGuid = EditorPrefs.GetString(SelectedSuiteKey, string.Empty);
             string path = AssetDatabase.GUIDToAssetPath(suiteGuid);
-            SetSuite(AssetDatabase.LoadAssetAtPath<GenerationBenchmarkSuite>(path));
+            GenerationBenchmarkSuite rememberedSuite = AssetDatabase.LoadAssetAtPath<GenerationBenchmarkSuite>(path);
+            RefreshSelectableAssets();
+            SetSuite(rememberedSuite ? rememberedSuite : _benchmarkSuites.FirstOrDefault());
         }
 
         private void OnDisable()
         {
             GenerationBenchmarkRunner.Changed -= Repaint;
+            EditorApplication.projectChanged -= HandleProjectChanged;
         }
 
         private void OnGUI()
@@ -535,6 +539,7 @@ namespace Genix.Editor.Benchmarking
             GenerationBenchmarkSuite suite = CreateInstance<GenerationBenchmarkSuite>();
             AssetDatabase.CreateAsset(suite, path);
             AssetDatabase.SaveAssets();
+            RefreshSelectableAssets();
             SetSuite(suite);
             Selection.activeObject = suite;
         }
