@@ -93,7 +93,10 @@ namespace Genix.Editor.Benchmarking
         public IReadOnlyList<int> ObjectCounts => objectCounts;
 
         /// <summary>Creates a scenario initialized for an evaluation scene.</summary>
-        public static GenerationBenchmarkScenario Create(string name, SceneAsset sceneAsset)
+        public static GenerationBenchmarkScenario Create(
+            string name,
+            SceneAsset sceneAsset,
+            GenerationPreset preset = null)
         {
             GenerationBenchmarkScenario scenario = new()
             {
@@ -164,9 +167,12 @@ namespace Genix.Editor.Benchmarking
         public IReadOnlyList<GenerationBenchmarkScenario> Scenarios => scenarios;
 
         /// <summary>Adds a benchmark scenario for the supplied scene.</summary>
-        public void AddScenario(string scenarioName, SceneAsset sceneAsset)
+        public void AddScenario(
+            string scenarioName,
+            SceneAsset sceneAsset,
+            GenerationPreset generationPreset = null)
         {
-            scenarios.Add(GenerationBenchmarkScenario.Create(scenarioName, sceneAsset));
+            scenarios.Add(GenerationBenchmarkScenario.Create(scenarioName, sceneAsset, generationPreset));
         }
 
         /// <summary>Removes a benchmark scenario by index.</summary>
@@ -176,13 +182,7 @@ namespace Genix.Editor.Benchmarking
                 scenarios.RemoveAt(index);
         }
 
-        private void OnEnable()
-        {
-            EnsureSeeds();
-
-            foreach (GenerationBenchmarkScenario scenario in scenarios)
-                scenario?.EnsureSurfaceLayerDefaults();
-        }
+        private void OnEnable() => EnsureSeeds();
 
         private void OnValidate()
         {
