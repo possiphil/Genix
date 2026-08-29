@@ -1,3 +1,4 @@
+using System;
 using UnityEditor;
 using UnityEngine;
 
@@ -9,6 +10,59 @@ namespace Genix.Editor.DevTools
         private const float HorizontalChrome = 12f;
 
         private static GUIStyle _selectableRowStyle;
+        private static GUIStyle _paneStyle;
+
+        /// <summary>Gets a HelpBox-style frame without implicit outer margins.</summary>
+        public static GUIStyle PaneStyle
+        {
+            get
+            {
+                _paneStyle ??= new GUIStyle(EditorStyles.helpBox)
+                {
+                    margin = new RectOffset()
+                };
+                return _paneStyle;
+            }
+        }
+
+        /// <summary>Creates a framed list whose contents are clipped inside the frame and only scroll vertically.</summary>
+        public static VerticalScrollViewScope VerticalScrollView(
+            Vector2 scrollPosition,
+            GUIStyle background,
+            params GUILayoutOption[] options)
+        {
+            return new VerticalScrollViewScope(scrollPosition, background, options);
+        }
+
+        internal sealed class VerticalScrollViewScope : GUI.Scope
+        {
+            private readonly EditorGUILayout.VerticalScope _backgroundScope;
+
+            public Vector2 ScrollPosition { get; }
+
+            public VerticalScrollViewScope(
+                Vector2 scrollPosition,
+                GUIStyle background,
+                params GUILayoutOption[] options)
+            {
+                _backgroundScope = new EditorGUILayout.VerticalScope(background, options);
+                ScrollPosition = EditorGUILayout.BeginScrollView(
+                    scrollPosition,
+                    false,
+                    false,
+                    GUIStyle.none,
+                    GUI.skin.verticalScrollbar,
+                    GUIStyle.none,
+                    GUILayout.ExpandWidth(true),
+                    GUILayout.ExpandHeight(true));
+            }
+
+            protected override void CloseScope()
+            {
+                EditorGUILayout.EndScrollView();
+                _backgroundScope.Dispose();
+            }
+        }
 
         /// <summary>Calculates a list width that grows with the window while preserving useful detail space.</summary>
         public static float ResponsiveListWidth(
