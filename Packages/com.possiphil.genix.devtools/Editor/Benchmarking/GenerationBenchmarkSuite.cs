@@ -50,18 +50,8 @@ namespace Genix.Editor.Benchmarking
         [SerializeField] private SceneAsset scene;
         [SerializeField] private string areaProviderId = "space-foundation";
         [SerializeField] private string targetId = string.Empty;
-        [SerializeField] private AssetPool assetPool = null;
-        [SerializeField] private StylePreset stylePreset = null;
-        [SerializeField] private PlacementTarget placementTargets = PlacementTarget.InsideSpace;
-        [SerializeField] private TargetDistributionMode targetDistributionMode = TargetDistributionMode.Random;
-        [SerializeField] private TargetDistributionWeights targetDistributionWeights = new(1, 1, 1, 1);
-        [SerializeField] private AreaBuildSettings areaBuildSettings = new(
-            AreaDecompositionMode.Fast,
-            0,
-            surfaceDiscoveryMode: SurfaceDiscoveryMode.AllMatchingSurfacesInVolume);
-        [SerializeField] private BenchmarkRelativePlacement relativePlacement = new();
-        [SerializeField] private bool bestEffort = true;
-        [SerializeField] private List<int> objectCounts = new() { 100, 1000, 5000, 10000 };
+        [SerializeField] private GenerationPreset generationPreset;
+        [SerializeField] private List<int> objectCounts = new() { 100, 1000, 10000 };
 
         /// <summary>Indicates whether the scenario participates in Run All Enabled.</summary>
         public bool Enabled => enabled;
@@ -73,22 +63,8 @@ namespace Genix.Editor.Benchmarking
         public string AreaProviderId => areaProviderId ?? string.Empty;
         /// <summary>Gets the stable target identifier, or an empty value when the scene has exactly one target.</summary>
         public string TargetId => targetId ?? string.Empty;
-        /// <summary>Gets the configured asset pool.</summary>
-        public AssetPool AssetPool => assetPool;
-        /// <summary>Gets the configured style preset.</summary>
-        public StylePreset StylePreset => stylePreset;
-        /// <summary>Gets the selected placement targets.</summary>
-        public PlacementTarget PlacementTargets => placementTargets & PlacementTarget.All;
-        /// <summary>Gets target distribution mode.</summary>
-        public TargetDistributionMode TargetDistributionMode => targetDistributionMode;
-        /// <summary>Gets target distribution weights.</summary>
-        public TargetDistributionWeights TargetDistributionWeights => targetDistributionWeights;
-        /// <summary>Gets area construction settings.</summary>
-        public AreaBuildSettings AreaBuildSettings => areaBuildSettings;
-        /// <summary>Gets relative placement settings.</summary>
-        public RelativePlacementSettings RelativePlacement => relativePlacement?.CreateSettings() ?? RelativePlacementSettings.Disabled;
-        /// <summary>Indicates whether valid partial plans are retained.</summary>
-        public bool BestEffort => bestEffort;
+        /// <summary>Gets the complete designer configuration measured by this scenario.</summary>
+        public GenerationPreset GenerationPreset => generationPreset;
         /// <summary>Gets requested object-count variants.</summary>
         public IReadOnlyList<int> ObjectCounts => objectCounts;
 
@@ -102,34 +78,9 @@ namespace Genix.Editor.Benchmarking
             {
                 displayName = string.IsNullOrWhiteSpace(name) ? "Benchmark Scenario" : name.Trim(),
                 scene = sceneAsset,
-                targetDistributionWeights = TargetDistributionWeights.Default,
-                areaBuildSettings = CreateDefaultAreaBuildSettings()
+                generationPreset = preset
             };
             return scenario;
-        }
-
-        internal void EnsureSurfaceLayerDefaults()
-        {
-            int combinedLayers = areaBuildSettings.floorSurfaceLayers.value |
-                                 areaBuildSettings.wallSurfaceLayers.value |
-                                 areaBuildSettings.ceilingSurfaceLayers.value;
-            if (combinedLayers != 0)
-                return;
-
-            areaBuildSettings = CreateDefaultAreaBuildSettings();
-        }
-
-        private static AreaBuildSettings CreateDefaultAreaBuildSettings()
-        {
-            int placementSurfaceLayer = LayerMask.NameToLayer("Placement Surface");
-            LayerMask surfaceLayers = placementSurfaceLayer >= 0 ? 1 << placementSurfaceLayer : 0;
-            return new AreaBuildSettings(
-                AreaDecompositionMode.Fast,
-                surfaceLayers,
-                floorSurfaceLayers: surfaceLayers,
-                wallSurfaceLayers: surfaceLayers,
-                ceilingSurfaceLayers: surfaceLayers,
-                surfaceDiscoveryMode: SurfaceDiscoveryMode.AllMatchingSurfacesInVolume);
         }
     }
 
