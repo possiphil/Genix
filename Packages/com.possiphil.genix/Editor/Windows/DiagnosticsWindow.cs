@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Genix.Editor.Diagnostics;
+using Genix.Editor.Inspectors;
 using Genix.Editor.UI;
 using Genix.Editor.Utilities;
 using Genix.Diagnostics;
@@ -21,6 +22,7 @@ namespace Genix.Editor.Windows
 
         private Vector2 _listScroll;
         private Vector2 _detailsScroll;
+        private bool _showTechnicalDetails;
 
         /// <summary>Opens or focuses the corresponding Genix editor window.</summary>
         [MenuItem("Tools/Genix/Diagnostics", false, 30)]
@@ -235,7 +237,24 @@ namespace Genix.Editor.Windows
 
         private void DrawSelectedReport()
         {
-            EditorGUILayout.LabelField("Report Details", EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("Report Details", EditorStyles.boldLabel);
+                GUILayout.FlexibleSpace();
+
+                using (new EditorGUI.DisabledScope(!_selectedReport))
+                {
+                    _showTechnicalDetails = GUILayout.Toggle(
+                        _showTechnicalDetails,
+                        new GUIContent(
+                            "Technical Details",
+                            "Show run configuration, placement-search statistics, candidate data, and Scene View options. Available detail depends on how the report was recorded."),
+                        EditorStyles.miniButton,
+                        GUILayout.Width(112f));
+                }
+
+                GUILayout.Space(2f);
+            }
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
@@ -248,6 +267,8 @@ namespace Genix.Editor.Windows
                 _detailsScroll = EditorGUILayout.BeginScrollView(_detailsScroll);
 
                 _selectedReportEditor ??= UnityEditor.Editor.CreateEditor(_selectedReport);
+                if (_selectedReportEditor is DiagnosticsReportEditor reportEditor)
+                    reportEditor.TechnicalDetailsOverride = _showTechnicalDetails;
                 _selectedReportEditor.OnInspectorGUI();
 
                 EditorGUILayout.EndScrollView();
