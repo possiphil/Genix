@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Genix.Areas;
+using Genix.Core;
+using Genix.Editor.Drawers;
 using Genix.Editor.Layouts;
 using Genix.Editor.DevTools;
 using Genix.Editor.TargetAreas;
@@ -40,6 +42,8 @@ namespace Genix.Editor.Evaluation
 
         private GenerationEvaluationReport[] _evaluationReports = Array.Empty<GenerationEvaluationReport>();
         private string[] _evaluationReportOptions = Array.Empty<string>();
+        private GenerationPreset[] _generationPresets = Array.Empty<GenerationPreset>();
+        private string[] _generationPresetOptions = Array.Empty<string>();
 
         private sealed class ScenarioCoverageSnapshot
         {
@@ -307,6 +311,20 @@ namespace Genix.Editor.Evaluation
             }
         }
 
+
+        private void DrawGenerationPreset(SerializedProperty presetProperty)
+        {
+            GenerationPreset selectedPreset = presetProperty.objectReferenceValue as GenerationPreset;
+            GenerationPreset newPreset = AssetDropdown.DrawGenerationPresetDropdownWithEditButton(
+                new GUIContent(
+                    "Generation Preset",
+                    "Choose the complete generator configuration used for every seed in this scenario."),
+                _generationPresets,
+                _generationPresetOptions,
+                selectedPreset);
+            if (newPreset != selectedPreset)
+                presetProperty.objectReferenceValue = newPreset;
+        }
         private void DrawOutdoorSetupAction(SerializedProperty scenario)
         {
             SerializedProperty sceneProperty = scenario.FindPropertyRelative("scene");
