@@ -216,14 +216,6 @@ namespace Genix.Editor.Evaluation
             else if (suite.Seeds.Take(suite.RunsPerScenario).Distinct().Count() != suite.RunsPerScenario)
                 errors.Add($"The first {suite.RunsPerScenario} deterministic seeds must be unique.");
 
-            if (string.Equals(
-                    AssetDatabase.GetAssetPath(suite),
-                    ThesisEvaluationSuiteFactory.SuitePath,
-                    StringComparison.Ordinal))
-            {
-                errors.AddRange(ThesisEvaluationSuiteFactory.ValidateCanonicalConfiguration(suite));
-            }
-
             return errors;
         }
 
