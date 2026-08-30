@@ -18,7 +18,7 @@ using UnityEngine.SceneManagement;
 
 namespace Genix.Editor.Evaluation
 {
-    /// <summary>Runs thesis quality campaigns and supports systematic visual review of every saved result.</summary>
+    /// <summary>Runs quality-evaluation campaigns and supports systematic visual review of saved results.</summary>
     public sealed class GenerationEvaluationWindow : EditorWindow
     {
         private const string SelectedSuiteKey = "Genix.Evaluations.SelectedSuite";
@@ -612,6 +612,7 @@ namespace Genix.Editor.Evaluation
             EditorGUILayout.Space(5f);
             using (new EditorGUILayout.HorizontalScope())
             {
+                GUILayout.Space(SectionHorizontalPadding);
                 EditorGUILayout.LabelField("Evaluation Report", EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
                 DrawReportFilters();
@@ -620,19 +621,27 @@ namespace Genix.Editor.Evaluation
 
             IReadOnlyList<(GenerationEvaluationRunRecord Run, int Index)> filtered = runs
                 .Select((run, index) => (run, index))
-                .Where(item => !_kindFilter.HasValue || item.run.scenarioKind == _kindFilter.Value.ToString())
+                .Where(item => MatchesReportFilters(item.run))
                 .ToArray();
-            int automaticFailures = runs.Count(run => run.AutomaticVerdict == EvaluationAutomaticVerdict.Failed);
-            int automaticIncomplete = runs.Count(run => run.AutomaticVerdict == EvaluationAutomaticVerdict.Incomplete);
-            int reviewable = runs.Count(run => run.HasLayoutReference);
-            int reviewed = runs.Count(run => run.VisualReviewCompleted);
-            EditorGUILayout.LabelField(
-                $"Runs {runs.Count:N0} | Automatic failures {automaticFailures:N0} | Incomplete evidence {automaticIncomplete:N0} | Saved layouts reviewed {reviewed:N0}/{reviewable:N0}",
-                EditorStyles.miniLabel);
-            if (_report)
+            if (filtered.Count > 0 && filtered.All(item => item.Index != _selectedRun))
             {
+                _selectedRun = filtered[0].Index;
+                _runScroll = Vector2.zero;
+            }
+            GenerationEvaluationRunRecord[] visibleRuns = filtered
+                .Select(item => item.Run)
+                .ToArray();
+            int automaticFailures = visibleRuns.Count(
+                run => run.AutomaticVerdict == EvaluationAutomaticVerdict.Failed);
+            int automaticIncomplete = visibleRuns.Count(
+                run => run.AutomaticVerdict == EvaluationAutomaticVerdict.Incomplete);
+            int reviewable = visibleRuns.Count(run => run.HasLayoutReference);
+            int reviewed = visibleRuns.Count(run => run.VisualReviewCompleted);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Space(SectionHorizontalPadding);
                 EditorGUILayout.LabelField(
-                    $"Campaign scope {_report.RunScope} | Completed runs {runs.Count:N0}/{_report.ExpectedRunCount:N0} | Cancelled {_report.CampaignCancelled}",
+                    $"Showing {visibleRuns.Length:N0}/{runs.Count:N0} runs | Automatic failures {automaticFailures:N0} | Incomplete evidence {automaticIncomplete:N0} | Saved layouts reviewed {reviewed:N0}/{reviewable:N0}",
                     EditorStyles.miniLabel);
                 GUILayout.Space(SectionHorizontalPadding);
             }
@@ -817,7 +826,9 @@ namespace Genix.Editor.Evaluation
                 bool hasLayoutReference = run.HasLayoutReference;
                 bool missingLayoutAsset = run.HasMissingLayoutAsset;
                 EditorGUILayout.LabelField(run.scenario, EditorStyles.boldLabel);
-                EditorGUILayout.LabelField($"Seed {run.seed} | Placed {run.placedCount}/{run.requestedCount} | {run.scene}", EditorStyles.miniLabel);
+                EditorGUILayout.LabelField(
+                    $"Seed {run.seed} | Placed {run.placedCount}/{run.requestedCount}",
+                    EditorStyles.miniLabel);
 
                 _reportDetailsScroll = EditorGUILayout.BeginScrollView(
                     _reportDetailsScroll,
@@ -828,9 +839,14 @@ namespace Genix.Editor.Evaluation
                 DrawAssetCounts(run.assetCounts);
                 EditorGUILayout.Space(2f);
                 foreach (GenerationEvaluationCheckRecord check in run.checks)
+                {
+                    string violationCount = check.status == EvaluationCheckStatus.Failed
+                        ? $" ({check.violations})"
+                        : string.Empty;
                     EditorGUILayout.LabelField(
-                        new GUIContent($"{check.status}: {check.name} ({check.violations})", check.message),
+                        new GUIContent($"{check.status}: {check.name}{violationCount}", check.message),
                         EditorStyles.miniLabel);
+                }
                 EditorGUILayout.EndScrollView();
 
                 if (_report && !hasLayoutReference)
@@ -851,7 +867,7 @@ namespace Genix.Editor.Evaluation
                 {
                     EditorGUI.BeginChangeCheck();
                     run.visualRating = (EvaluationVisualRating)EditorGUILayout.EnumPopup(
-                        new GUIContent("Visual Rating", "Pass = no evaluation-relevant visible defect under the frozen rubric; Acceptable = one or more minor visible defects, no major defect, and a valid tested configuration; Fail = at least one major visible defect that invalidates the tested condition."),
+                        new GUIContent("Visual Rating", "Pass = no evaluation-relevant visible defect; Acceptable = one or more minor visible defects without invalidating the tested configuration; Fail = at least one major visible defect that invalidates the tested condition."),
                         run.visualRating);
                     run.visualNotes = EditorGUILayout.TextField(
                         new GUIContent("Review Notes", "For Acceptable or Fail, name the rubric category, affected object(s), and observable defect."),
@@ -1069,7 +1085,7 @@ namespace Genix.Editor.Evaluation
             int reviewable = _report.Runs.Count(run => run.HasLayoutReference);
             int valid = _report.Runs.Count(run => run.VisualReviewEvidenceValid);
             _validationMessage = invalid > 0
-                ? $"Export retained {invalid:N0} run(s) with invalid visual-review evidence. See runs.csv and summary.csv before using the export as final evidence."
+                ? $"Export retained {invalid:N0} run(s) with invalid visual-review evidence. Review runs.csv and summary.csv before using the export."
                 : valid < reviewable
                     ? $"Export retained {reviewable - valid:N0} saved layout(s) without complete valid visual-review evidence."
                     : string.Empty;
@@ -1090,7 +1106,7 @@ namespace Genix.Editor.Evaluation
             {
                 EditorUtility.DisplayDialog(
                     "Clean Up Evaluation Layouts",
-                    $"Cleanup was stopped because {plan.MissingProtectedLayouts:N0} layout(s) referenced by the retained reports are already missing. Restore them or select a valid final campaign before cleanup.",
+                    $"Cleanup was stopped because {plan.MissingProtectedLayouts:N0} layout(s) referenced by the retained reports are already missing. Restore them or select a valid completed full-suite report before cleanup.",
                     "OK");
                 return;
             }
@@ -1133,8 +1149,12 @@ namespace Genix.Editor.Evaluation
 
         private void HandleRunnerChanged()
         {
+            _coverageByScenario.Clear();
             if (!GenerationEvaluationRunner.IsRunning && GenerationEvaluationRunner.LastReport)
+            {
+                RefreshSelectableAssets();
                 SetReport(GenerationEvaluationRunner.LastReport);
+            }
             Repaint();
         }
 
