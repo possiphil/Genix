@@ -11,7 +11,6 @@ using Genix.Editor.TargetAreas;
 using Genix.Editor.DevTools;
 using Genix.Editor.UI;
 using Genix.Editor.Utilities;
-using Genix.Styles;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -30,16 +29,11 @@ namespace Genix.Editor.Benchmarking
         private Vector2 _detailsScroll;
         private Vector2 _resultsScroll;
         private bool _showCampaignSettings;
-        private bool _showSurfaceSearchSettings;
-        private bool _showDistributionSettings;
-        private bool _showProximitySettings;
         private string _validationMessage = string.Empty;
         private MessageType _validationMessageType = MessageType.None;
 
-        private AssetPool[] _assetPools = Array.Empty<AssetPool>();
-        private string[] _assetPoolOptions = Array.Empty<string>();
-        private StylePreset[] _stylePresets = Array.Empty<StylePreset>();
-        private string[] _stylePresetOptions = Array.Empty<string>();
+        private GenerationPreset[] _generationPresets = Array.Empty<GenerationPreset>();
+        private string[] _generationPresetOptions = Array.Empty<string>();
         private GenerationBenchmarkSuite[] _benchmarkSuites = Array.Empty<GenerationBenchmarkSuite>();
         private string[] _benchmarkSuiteOptions = Array.Empty<string>();
 
@@ -360,131 +354,27 @@ namespace Genix.Editor.Benchmarking
 
             EditorGUILayout.Space(7f);
             EditorGUILayout.LabelField("Generation", EditorStyles.boldLabel);
-            DrawAssetSelectors(scenario);
-            DrawPlacementTargets(scenario.FindPropertyRelative("placementTargets"));
-            EditorGUILayout.PropertyField(
-                scenario.FindPropertyRelative("bestEffort"),
-                new GUIContent("Allow Partial Results", "Keep valid placements when Genix cannot reach the requested count. Disable to require a complete result."));
+            DrawGenerationPreset(scenario.FindPropertyRelative("generationPreset"));
             EditorGUILayout.PropertyField(
                 scenario.FindPropertyRelative("objectCounts"),
-                new GUIContent("Object Counts", "Requested object counts measured as separate benchmark cases."),
-                true);
-
-            EditorGUILayout.Space(10f);
-            EditorGUILayout.LabelField("Advanced Settings", EditorStyles.boldLabel);
-            DrawAdvancedScenarioSettings(scenario);
-        }
-
-        private void DrawAssetSelectors(SerializedProperty scenario)
-        {
-            SerializedProperty assetPoolProperty = scenario.FindPropertyRelative("assetPool");
-            AssetPool selectedPool = assetPoolProperty.objectReferenceValue as AssetPool;
-            AssetPool newPool = AssetDropdown.DrawAssetPoolDropdownWithEditButton(
                 new GUIContent(
-                    "Asset Pool",
-                    "Choose which assets Genix may place. Manual pools use an explicit list; rule-based pools find matching catalog assets."),
-                _assetPools,
-                _assetPoolOptions,
-                selectedPool);
-            if (newPool != selectedPool)
-                assetPoolProperty.objectReferenceValue = newPool;
-
-            SerializedProperty styleProperty = scenario.FindPropertyRelative("stylePreset");
-            StylePreset selectedStyle = styleProperty.objectReferenceValue as StylePreset;
-            StylePreset newStyle = AssetDropdown.DrawStylePresetDropdownWithEditButton(
-                CreateGenerationStyleLabel(selectedStyle),
-                _stylePresets,
-                _stylePresetOptions,
-                selectedStyle);
-            if (newStyle != selectedStyle)
-                styleProperty.objectReferenceValue = newStyle;
+                    "Object Counts",
+                    "Requested counts measured as separate benchmark cases. These override the preset's Object Count."),
+                true);
         }
 
-        private static GUIContent CreateGenerationStyleLabel(StylePreset style)
+        private void DrawGenerationPreset(SerializedProperty presetProperty)
         {
-            const string guidance = "Choose the overall spacing and distribution behavior for this run.";
-            string description = style ? style.Settings.description : string.Empty;
-            string tooltip = string.IsNullOrWhiteSpace(description)
-                ? guidance
-                : $"{guidance}\n\n{style.name}: {description}";
-            return new GUIContent("Generation Style", tooltip);
-        }
-
-        private void DrawPlacementTargets(SerializedProperty targetsProperty)
-        {
-            PlacementTarget targets = PlacementTargetSelectionField.Normalize((PlacementTarget)targetsProperty.intValue);
-            targetsProperty.intValue = (int)targets;
-
-            Rect controlRect = EditorGUILayout.GetControlRect();
-            Rect dropdownRect = EditorGUI.PrefixLabel(
-                controlRect,
-                new GUIContent("Placement Targets", "Choose the surface and volume types Genix may use. Assets must support a selected target."));
-            string selectionLabel = PlacementTargetSelectionField.GetLabel(targets, "Select Target");
-
-            if (!EditorGUI.DropdownButton(
-                    dropdownRect,
-                    new GUIContent(selectionLabel, selectionLabel),
-                    FocusType.Keyboard,
-                    EditorGui.EllipsizedPopupStyle))
-                return;
-
-            PlacementTargetSelectionField.Show(
-                dropdownRect,
-                targets,
-                updatedTargets =>
-                {
-                    targetsProperty.intValue = (int)PlacementTargetSelectionField.Normalize(updatedTargets);
-                    targetsProperty.serializedObject.ApplyModifiedProperties();
-                    Repaint();
-                },
-                "Disable every placement target. The scenario remains invalid until at least one target is selected.",
-                "Allow Floor, Wall, Ceiling, and Inside Space assets in the same run.");
-        }
-
-        private void DrawAdvancedScenarioSettings(SerializedProperty scenario)
-        {
-            SerializedProperty targetsProperty = scenario.FindPropertyRelative("placementTargets");
-            PlacementTarget targets = PlacementTargetSelectionField.Normalize((PlacementTarget)targetsProperty.intValue);
-
-            _showSurfaceSearchSettings = EditorGUILayout.BeginFoldoutHeaderGroup(
-                _showSurfaceSearchSettings,
-                new GUIContent("Surface Search", "Control where Genix looks for floors, walls, and ceilings."));
-            if (_showSurfaceSearchSettings)
-            {
-                EditorGUI.indentLevel++;
-                DrawSurfaceSearchSettings(scenario.FindPropertyRelative("areaBuildSettings"), targets);
-                EditorGUI.indentLevel--;
-            }
-            EditorGUILayout.EndFoldoutHeaderGroup();
-
-            if (GetSelectedTargetCount(targets) > 1)
-            {
-                _showDistributionSettings = EditorGUILayout.BeginFoldoutHeaderGroup(
-                    _showDistributionSettings,
-                    new GUIContent("Distribution", "Control how placements are divided across placement targets."));
-                if (_showDistributionSettings)
-                {
-                    EditorGUI.indentLevel++;
-                    DrawTargetDistribution(scenario, targets);
-                    EditorGUI.indentLevel--;
-                }
-                EditorGUILayout.EndFoldoutHeaderGroup();
-            }
-            else
-            {
-                scenario.FindPropertyRelative("targetDistributionMode").intValue = (int)TargetDistributionMode.Random;
-            }
-
-            _showProximitySettings = EditorGUILayout.BeginFoldoutHeaderGroup(
-                _showProximitySettings,
-                new GUIContent("Global Proximity", "Keep every generated placement near an eligible scene or generated object."));
-            if (_showProximitySettings)
-            {
-                EditorGUI.indentLevel++;
-                DrawRelativePlacement(scenario.FindPropertyRelative("relativePlacement"));
-                EditorGUI.indentLevel--;
-            }
-            EditorGUILayout.EndFoldoutHeaderGroup();
+            GenerationPreset selectedPreset = presetProperty.objectReferenceValue as GenerationPreset;
+            GenerationPreset newPreset = AssetDropdown.DrawGenerationPresetDropdownWithEditButton(
+                new GUIContent(
+                    "Generation Preset",
+                    "Choose the complete designer configuration measured by this scenario."),
+                _generationPresets,
+                _generationPresetOptions,
+                selectedPreset);
+            if (newPreset != selectedPreset)
+                presetProperty.objectReferenceValue = newPreset;
         }
 
         private void DrawTargetFields(SerializedProperty scenario)
@@ -815,15 +705,18 @@ namespace Genix.Editor.Benchmarking
                 .OrderBy(suite => suite.name, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             _benchmarkSuiteOptions = EditorAssets.CreateAssetOptions(_benchmarkSuites);
-            _assetPools = EditorAssets.LoadAssetsFromFolder<AssetPool>(
-                ProjectContentPaths.AssetPools,
+            _generationPresets = EditorAssets.LoadAssetsFromFolder<GenerationPreset>(
+                ProjectContentPaths.GenerationPresets,
                 (a, b) => string.Compare(a.name, b.name, StringComparison.OrdinalIgnoreCase));
-            _assetPoolOptions = EditorAssets.CreateAssetOptions(_assetPools);
-            _stylePresets = EditorAssets.LoadAssetsFromFolder<StylePreset>(
-                ProjectContentPaths.StylePresets,
-                (a, b) => string.Compare(a.name, b.name, StringComparison.OrdinalIgnoreCase));
-            _stylePresetOptions = EditorAssets.CreateAssetOptions(_stylePresets);
+            _generationPresetOptions = EditorAssets.CreateAssetOptions(_generationPresets);
             Repaint();
+        }
+
+        private GenerationPreset GetDefaultGenerationPreset()
+        {
+            return _generationPresets.FirstOrDefault(preset =>
+                       string.Equals(preset.name, "Performance Benchmark", StringComparison.OrdinalIgnoreCase)) ??
+                   _generationPresets.FirstOrDefault();
         }
 
         private void HandleProjectChanged()
