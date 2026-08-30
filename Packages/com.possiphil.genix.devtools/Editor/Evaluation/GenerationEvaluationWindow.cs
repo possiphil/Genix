@@ -104,11 +104,20 @@ namespace Genix.Editor.Evaluation
         private void OnEnable()
         {
             GenerationEvaluationRunner.Changed += HandleRunnerChanged;
-            SetSuite(LoadRemembered<GenerationEvaluationSuite>(SelectedSuiteKey));
-            SetReport(LoadRemembered<GenerationEvaluationReport>(SelectedReportKey));
+            EditorApplication.projectChanged += HandleProjectChanged;
+            RefreshSelectableAssets();
+
+            GenerationEvaluationSuite rememberedSuite = LoadRemembered<GenerationEvaluationSuite>(SelectedSuiteKey);
+            GenerationEvaluationReport rememberedReport = LoadRemembered<GenerationEvaluationReport>(SelectedReportKey);
+            SetSuite(rememberedSuite ? rememberedSuite : _evaluationSuites.FirstOrDefault());
+            SetReport(rememberedReport ? rememberedReport : _evaluationReports.FirstOrDefault());
         }
 
-        private void OnDisable() => GenerationEvaluationRunner.Changed -= HandleRunnerChanged;
+        private void OnDisable()
+        {
+            GenerationEvaluationRunner.Changed -= HandleRunnerChanged;
+            EditorApplication.projectChanged -= HandleProjectChanged;
+        }
 
         private void OnGUI()
         {
@@ -122,12 +131,7 @@ namespace Genix.Editor.Evaluation
             DrawRunPanel();
             EditorGUILayout.Space(5f);
 
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                DrawScenarioList();
-                GUILayout.Space(6f);
-                DrawScenarioDetails();
-            }
+            DrawScenarioSection();
 
             DrawReport();
             _serializedSuite.ApplyModifiedProperties();
@@ -137,50 +141,39 @@ namespace Genix.Editor.Evaluation
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                EditorGUI.BeginChangeCheck();
-                GenerationEvaluationSuite selected = (GenerationEvaluationSuite)EditorGUILayout.ObjectField(
-                    _suite,
-                    typeof(GenerationEvaluationSuite),
-                    false,
-                    GUILayout.MinWidth(210f));
-                if (EditorGUI.EndChangeCheck())
-                    SetSuite(selected);
+                DrawSuiteDropdown();
 
                 using (new EditorGUI.DisabledScope(GenerationEvaluationRunner.IsRunning))
                 {
                     if (GUILayout.Button(
-                            new GUIContent("Actions", "Create, refresh, or clean up evaluation content."),
-                            EditorStyles.toolbarDropDown,
-                            GUILayout.Width(72f)))
-                        ShowSuiteActionsMenu();
+                            new GUIContent("Create", "Create and select a new evaluation suite."),
+                            EditorStyles.toolbarButton,
+                            GUILayout.Width(56f)))
+                        CreateSuite();
+
+                    using (new EditorGUI.DisabledScope(!_suite))
+                    {
+                        if (GUILayout.Button(
+                                new GUIContent("Clean Up", "Delete superseded evaluation layouts while retaining layouts referenced by current reports."),
+                                EditorStyles.toolbarButton,
+                                GUILayout.Width(66f)))
+                            CleanUpEvaluationLayouts();
+                    }
                 }
 
                 GUILayout.FlexibleSpace();
 
-                EditorGUI.BeginChangeCheck();
-                GenerationEvaluationReport report = (GenerationEvaluationReport)EditorGUILayout.ObjectField(
-                    _report,
-                    typeof(GenerationEvaluationReport),
-                    false,
-                    GUILayout.Width(190f));
-                if (EditorGUI.EndChangeCheck())
-                    SetReport(report);
+                DrawReportDropdown();
 
                 using (new EditorGUI.DisabledScope(!_report))
                 {
-                    if (GUILayout.Button(new GUIContent("Export", "Writes JSON plus run, check, and aggregate CSV files including current visual ratings."), EditorStyles.toolbarButton, GUILayout.Width(54f)))
+                    if (GUILayout.Button(new GUIContent("Export", "Export the selected report as JSON plus run, check, and aggregate CSV files including current visual ratings."), EditorStyles.toolbarButton, GUILayout.Width(54f)))
                         ExportReport();
-                }
-
-                using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(GenerationEvaluationRunner.LastOutputDirectory)))
-                {
-                    if (GUILayout.Button("Files", EditorStyles.toolbarButton, GUILayout.Width(45f)))
-                        EditorUtility.RevealInFinder(GenerationEvaluationRunner.LastOutputDirectory);
                 }
             }
         }
 
-        private void ShowSuiteActionsMenu()
+        private void DrawSuiteDropdown()
         {
             if (_evaluationSuites.Length == 0)
             {
@@ -241,11 +234,10 @@ namespace Genix.Editor.Evaluation
 
         private void DrawRunPanel()
         {
-            int ready = _suite.Scenarios.Count(item => item is { Enabled: true, Ready: true });
-            int pending = _suite.Scenarios.Count(item => item is { Ready: false });
-            int totalRuns = ready * _suite.RunsPerScenario;
+            int included = _suite.Scenarios.Count(item => item is { Enabled: true });
+            int totalRuns = included * _suite.RunsPerScenario;
             int savedLayouts = _suite.Scenarios.Count(item =>
-                                   item is { Enabled: true, Ready: true, SaveLayouts: true }) *
+                                   item is { Enabled: true, SaveLayouts: true }) *
                                _suite.RunsPerScenario;
 
             if (DeveloperWindowUi.SectionHeader(
@@ -265,8 +257,8 @@ namespace Genix.Editor.Evaluation
                     {
                         if (DeveloperWindowUi.CommandButton(
                                 new GUIContent(
-                                    "Run All",
-                                    $"Runs all {ready} enabled and ready scenarios with {_suite.RunsPerScenario} deterministic seeds each ({totalRuns} runs total)."),
+                                    "Run Full Suite",
+                                    $"Runs all {included} included scenarios with {_suite.RunsPerScenario} deterministic seeds each ({totalRuns} runs total)."),
                                 0,
                                 2))
                             StartEvaluation(false);
@@ -282,7 +274,7 @@ namespace Genix.Editor.Evaluation
 
                     GUILayout.FlexibleSpace();
                     GUILayout.Label(
-                        $"Ready {ready}  |  Runs {totalRuns}  |  Layouts {savedLayouts}  |  Pending {pending}",
+                        $"Scenarios {included}  |  Runs {totalRuns}  |  Layouts {savedLayouts}",
                         EditorStyles.miniLabel);
                 }
 
@@ -306,7 +298,7 @@ namespace Genix.Editor.Evaluation
                     {
                         EditorGUILayout.PropertyField(
                             _serializedSuite.FindProperty("runsPerScenario"),
-                            new GUIContent("Runs Per Scenario", "Independent fixed-seed observations per target scenario. The thesis suite uses 20."));
+                            new GUIContent("Runs Per Scenario", "Independent fixed-seed observations per target scenario."));
                         EditorGUILayout.PropertyField(
                             _serializedSuite.FindProperty("settleFrames"),
                             new GUIContent("Scene Settle Frames", "Editor frames allowed after opening a scene before generation begins."));
@@ -319,7 +311,7 @@ namespace Genix.Editor.Evaluation
             }
         }
 
-        private void DrawScenarioList()
+        private void DrawScenarioSection()
         {
             SerializedProperty scenarios = _serializedSuite.FindProperty("scenarios");
             float listWidth = DeveloperWindowUi.ResponsiveListWidth(position.width);
