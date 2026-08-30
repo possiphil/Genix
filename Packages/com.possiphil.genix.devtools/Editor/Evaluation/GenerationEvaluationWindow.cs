@@ -38,6 +38,8 @@ namespace Genix.Editor.Evaluation
         private EvaluationScenarioKind? _kindFilter;
         private string _validationMessage = string.Empty;
 
+        private GenerationEvaluationReport[] _evaluationReports = Array.Empty<GenerationEvaluationReport>();
+        private string[] _evaluationReportOptions = Array.Empty<string>();
 
         private sealed class ScenarioCoverageSnapshot
         {
@@ -780,6 +782,7 @@ namespace Genix.Editor.Evaluation
         {
             _report = report;
             _selectedRun = 0;
+            _coverageByScenario.Clear();
             Remember(SelectedReportKey, report);
         }
 
