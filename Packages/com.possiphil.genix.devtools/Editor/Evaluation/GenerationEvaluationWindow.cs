@@ -30,12 +30,31 @@ namespace Genix.Editor.Evaluation
         private Vector2 _detailsScroll;
         private Vector2 _runScroll;
         private Vector2 _reportDetailsScroll;
+        private readonly Dictionary<string, ScenarioCoverageSnapshot> _coverageByScenario =
+            new(StringComparer.Ordinal);
         private bool _showSuiteSettings;
         private bool _showPlacedAssets = true;
         private bool _showScenarioCoverage = true;
         private EvaluationScenarioKind? _kindFilter;
         private string _validationMessage = string.Empty;
 
+
+        private sealed class ScenarioCoverageSnapshot
+        {
+            public int RunCount { get; }
+            public IReadOnlyList<GenerationEvaluationCoverageRecord> Assets { get; }
+            public IReadOnlyList<GenerationEvaluationCoverageRecord> Supports { get; }
+
+            public ScenarioCoverageSnapshot(
+                int runCount,
+                IReadOnlyList<GenerationEvaluationCoverageRecord> assets,
+                IReadOnlyList<GenerationEvaluationCoverageRecord> supports)
+            {
+                RunCount = runCount;
+                Assets = assets;
+                Supports = supports;
+            }
+        }
         [MenuItem("Tools/Genix Developer/Evaluation", false, 30)]
         public static void Open()
         {
@@ -493,23 +512,32 @@ namespace Genix.Editor.Evaluation
 
         private void DrawScenarioCoverage(IReadOnlyList<GenerationEvaluationRunRecord> runs, string scenario)
         {
-            GenerationEvaluationRunRecord[] scenarioRuns = runs
-                .Where(run => string.Equals(run.scenario, scenario, StringComparison.Ordinal))
-                .ToArray();
+            if (!_coverageByScenario.TryGetValue(scenario, out ScenarioCoverageSnapshot coverage))
+            {
+                GenerationEvaluationRunRecord[] scenarioRuns = runs
+                    .Where(run => string.Equals(run.scenario, scenario, StringComparison.Ordinal))
+                    .ToArray();
+                coverage = new ScenarioCoverageSnapshot(
+                    scenarioRuns.Length,
+                    GenerationEvaluationCoverage.BuildAssetCoverage(scenarioRuns),
+                    GenerationEvaluationCoverage.BuildSupportCoverage(scenarioRuns));
+                _coverageByScenario[scenario] = coverage;
+            }
+
             _showScenarioCoverage = EditorGUILayout.Foldout(
                 _showScenarioCoverage,
-                $"Scenario Coverage ({scenarioRuns.Length:N0} runs)",
+                $"Scenario Coverage ({coverage.RunCount:N0} runs)",
                 true);
             if (!_showScenarioCoverage)
                 return;
 
             DrawCoverageGroup(
                 "Assets",
-                GenerationEvaluationCoverage.BuildAssetCoverage(scenarioRuns),
+                coverage.Assets,
                 "Occurrence across this scenario's seeds. Eligible assets with zero occurrences remain visible; this is evidence, not an automatic failure.");
             DrawCoverageGroup(
                 "Supports",
-                GenerationEvaluationCoverage.BuildSupportCoverage(scenarioRuns),
+                coverage.Supports,
                 "Semantic support kinds used across this scenario's seeds. Counts are tag occurrences and do not change the automatic verdict.");
         }
 
