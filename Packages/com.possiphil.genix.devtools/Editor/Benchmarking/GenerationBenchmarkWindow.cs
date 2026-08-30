@@ -281,24 +281,25 @@ namespace Genix.Editor.Benchmarking
             using (new EditorGUILayout.VerticalScope(GUILayout.Width(listWidth)))
             {
                 EditorGUILayout.LabelField("Scenarios", EditorStyles.boldLabel);
-                _scenarioScroll = EditorGUILayout.BeginScrollView(_scenarioScroll, EditorStyles.helpBox);
-
-                for (int i = 0; i < scenarios.arraySize; i++)
+                using (DeveloperWindowUi.VerticalScrollViewScope scrollView =
+                       DeveloperWindowUi.VerticalScrollView(_scenarioScroll, EditorStyles.helpBox))
                 {
-                    SerializedProperty scenario = scenarios.GetArrayElementAtIndex(i);
-                    string name = scenario.FindPropertyRelative("displayName").stringValue;
-                    bool enabled = scenario.FindPropertyRelative("enabled").boolValue;
-                    string label = enabled ? name : $"{name} (Excluded)";
+                    _scenarioScroll = scrollView.ScrollPosition;
+                    for (int i = 0; i < scenarios.arraySize; i++)
+                    {
+                        SerializedProperty scenario = scenarios.GetArrayElementAtIndex(i);
+                        string name = scenario.FindPropertyRelative("displayName").stringValue;
+                        bool enabled = scenario.FindPropertyRelative("enabled").boolValue;
+                        string label = enabled ? name : $"{name} (Excluded)";
 
-                    if (DeveloperWindowUi.SelectableRow(
-                            i == _selectedScenario,
-                            new GUIContent(label, enabled ? "Included in the benchmark suite." : "Excluded from the benchmark suite."),
-                            24f,
-                            listWidth - 20f))
-                        _selectedScenario = i;
+                        if (DeveloperWindowUi.SelectableRow(
+                                i == _selectedScenario,
+                                new GUIContent(label, enabled ? "Included in the benchmark suite." : "Excluded from the benchmark suite."),
+                                24f,
+                                listWidth - 26f))
+                            _selectedScenario = i;
+                    }
                 }
-
-                EditorGUILayout.EndScrollView();
 
                 using (new EditorGUILayout.HorizontalScope())
                 {
@@ -308,7 +309,7 @@ namespace Genix.Editor.Benchmarking
                         {
                             _serializedSuite.ApplyModifiedProperties();
                             Undo.RecordObject(_suite, "Added Benchmark Scenario");
-                            _suite.AddScenario("Benchmark Scenario", null);
+                            _suite.AddScenario("Benchmark Scenario", null, GetDefaultGenerationPreset());
                             EditorUtility.SetDirty(_suite);
                             _selectedScenario = _suite.Scenarios.Count - 1;
                             EnsureSerializedSuite(force: true);
@@ -488,7 +489,7 @@ namespace Genix.Editor.Benchmarking
                 !record.resultMatchesPrimary);
             int failures = records.Count(record => !record.succeeded);
             EditorGUILayout.LabelField(
-                $"Runs {records.Count:N0} | Failures {failures:N0} | Primary/Diagnostic result mismatches {mismatches:N0}",
+                $"Runs {records.Count:N0} | Failures {failures:N0} | Runtime vs phase breakdown mismatches {mismatches:N0}",
                 EditorStyles.miniLabel);
 
             _resultsScroll = EditorGUILayout.BeginScrollView(_resultsScroll, EditorStyles.helpBox, GUILayout.Height(105f));
@@ -498,7 +499,9 @@ namespace Genix.Editor.Benchmarking
                          .Reverse())
             {
                 EditorGUILayout.LabelField(
-                    $"{run.scenario} | {run.cacheCondition} | {run.measurement} | {run.objectCount:N0} | seed {run.seed} | {run.elapsedMilliseconds:0.###} ms | {run.placedCount:N0} placed");
+                    $"{run.scenario} | {run.cacheCondition} | {BenchmarkMeasurementDisplay.Name(run.measurement)} | " +
+                    $"{run.objectCount:N0} | seed {run.seed} | {run.elapsedMilliseconds:0.###} ms | " +
+                    $"{run.placedCount:N0} placed");
             }
 
             EditorGUILayout.EndScrollView();
