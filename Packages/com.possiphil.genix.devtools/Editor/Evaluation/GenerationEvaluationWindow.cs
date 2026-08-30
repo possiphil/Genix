@@ -398,6 +398,24 @@ namespace Genix.Editor.Evaluation
             }
             EditorGUILayout.EndFoldoutHeaderGroup();
         }
+
+        private void DrawVisualEvidenceSettings(SerializedProperty scenario)
+        {
+            _showVisualEvidence = EditorGUILayout.BeginFoldoutHeaderGroup(
+                _showVisualEvidence,
+                new GUIContent("Visual Evidence", "Control whether generated results are retained for systematic visual review."));
+            if (_showVisualEvidence)
+            {
+                EditorGUI.indentLevel++;
+                EditorGUILayout.PropertyField(
+                    scenario.FindPropertyRelative("saveLayouts"),
+                    new GUIContent(
+                        "Save Layouts for Review",
+                        "Save every seed result for later visual review. Disable this only for scenarios that do not require visual evidence."));
+                EditorGUI.indentLevel--;
+            }
+            EditorGUILayout.EndFoldoutHeaderGroup();
+        }
         private void DrawOutdoorSetupAction(SerializedProperty scenario)
         {
             SerializedProperty sceneProperty = scenario.FindPropertyRelative("scene");
