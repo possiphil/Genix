@@ -33,9 +33,12 @@ namespace Genix.Editor.Evaluation
         private Vector2 _detailsScroll;
         private Vector2 _runScroll;
         private Vector2 _reportDetailsScroll;
+        private float _reportPaneTop;
         private readonly Dictionary<string, ScenarioCoverageSnapshot> _coverageByScenario =
             new(StringComparer.Ordinal);
         private bool _showSuiteSettings;
+        private bool _showEvaluationCriteria;
+        private bool _showVisualEvidence;
         private bool _showPlacedAssets = true;
         private bool _showScenarioCoverage = true;
         private EvaluationScenarioKind? _kindFilter;
@@ -364,6 +367,36 @@ namespace Genix.Editor.Evaluation
                 selectedPreset);
             if (newPreset != selectedPreset)
                 presetProperty.objectReferenceValue = newPreset;
+        }
+
+        private void DrawEvaluationCriteria(SerializedProperty scenario)
+        {
+            _showEvaluationCriteria = EditorGUILayout.BeginFoldoutHeaderGroup(
+                _showEvaluationCriteria,
+                new GUIContent("Automatic Checks", "Configure the objective assertions applied to every generated result."));
+            if (_showEvaluationCriteria)
+            {
+                EditorGUI.indentLevel++;
+                SerializedProperty checks = scenario.FindPropertyRelative("checks");
+                EditorGUILayout.PropertyField(
+                    checks,
+                    new GUIContent("Checks", "Objective checks evaluated for every seed in this scenario."));
+
+                if (((EvaluationCheckSet)checks.intValue & EvaluationCheckSet.Completion) != 0)
+                {
+                    EditorGUILayout.PropertyField(
+                        scenario.FindPropertyRelative("minimumCompletionRatio"),
+                        new GUIContent("Minimum Completion", "Lowest accepted placed-to-requested object ratio."));
+                    EditorGUILayout.PropertyField(
+                        scenario.FindPropertyRelative("maximumCompletionRatio"),
+                        new GUIContent(
+                            "Maximum Completion",
+                            "Highest accepted placed-to-requested ratio. Reduce this only for intentionally capacity-limited scenarios."));
+                }
+
+                EditorGUI.indentLevel--;
+            }
+            EditorGUILayout.EndFoldoutHeaderGroup();
         }
         private void DrawOutdoorSetupAction(SerializedProperty scenario)
         {
