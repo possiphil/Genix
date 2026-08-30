@@ -314,64 +314,159 @@ namespace Genix.Editor.Evaluation
         private void DrawScenarioSection()
         {
             SerializedProperty scenarios = _serializedSuite.FindProperty("scenarios");
-            float listWidth = DeveloperWindowUi.ResponsiveListWidth(position.width);
-            using (new EditorGUILayout.VerticalScope(GUILayout.Width(listWidth)))
+            float contentWidth = Mathf.Max(1f, position.width - SectionHorizontalPadding * 2f);
+            float listWidth = DeveloperWindowUi.ResponsiveListWidth(contentWidth, 240f, 500f);
+
+            using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("Scenarios", EditorStyles.boldLabel);
-                _scenarioScroll = EditorGUILayout.BeginScrollView(_scenarioScroll, EditorStyles.helpBox);
+                GUILayout.Space(SectionHorizontalPadding);
+                EditorGUILayout.LabelField("Scenarios", EditorStyles.boldLabel, GUILayout.Width(listWidth));
+                GUILayout.Space(PaneSpacing);
+                EditorGUILayout.LabelField("Configuration", EditorStyles.boldLabel, GUILayout.ExpandWidth(true));
+                GUILayout.Space(SectionHorizontalPadding);
+            }
 
-                for (int i = 0; i < scenarios.arraySize; i++)
-                {
-                    SerializedProperty scenario = scenarios.GetArrayElementAtIndex(i);
-                    string name = scenario.FindPropertyRelative("displayName").stringValue;
-                    bool enabled = scenario.FindPropertyRelative("enabled").boolValue;
-                    bool ready = scenario.FindPropertyRelative("ready").boolValue;
-                    string marker = !ready ? "[!]" : enabled ? "[x]" : "[ ]";
-                    GUIContent label = new($"{marker} {name}", name);
-                    if (DeveloperWindowUi.SelectableRow(i == _selectedScenario, label, 24f, listWidth - 20f))
-                        _selectedScenario = i;
-                }
-
-                EditorGUILayout.EndScrollView();
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Space(SectionHorizontalPadding);
+                DrawScenarioList(scenarios, listWidth);
+                GUILayout.Space(PaneSpacing);
+                DrawScenarioDetails(scenarios, contentWidth, listWidth);
+                GUILayout.Space(SectionHorizontalPadding);
             }
         }
 
-        private void DrawScenarioDetails()
+        private void DrawScenarioList(SerializedProperty scenarios, float listWidth)
         {
-            SerializedProperty scenarios = _serializedSuite.FindProperty("scenarios");
-            using (new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
+            float bodyHeight = ScenarioConfigurationMinHeight + ScenarioControlsHeight +
+                               EditorGUIUtility.standardVerticalSpacing;
+            using (new EditorGUILayout.VerticalScope(
+                       GUILayout.Width(listWidth),
+                       GUILayout.Height(bodyHeight)))
             {
-                EditorGUILayout.LabelField("Configuration", EditorStyles.boldLabel);
-                _detailsScroll = EditorGUILayout.BeginScrollView(_detailsScroll, EditorStyles.helpBox);
-
-                if (scenarios.arraySize > 0)
+                using (DeveloperWindowUi.VerticalScrollViewScope scrollView =
+                       DeveloperWindowUi.VerticalScrollView(
+                           _scenarioScroll,
+                           DeveloperWindowUi.PaneStyle,
+                           GUILayout.Height(ScenarioConfigurationMinHeight)))
                 {
-                    _selectedScenario = Mathf.Clamp(_selectedScenario, 0, scenarios.arraySize - 1);
-                    SerializedProperty scenario = scenarios.GetArrayElementAtIndex(_selectedScenario);
-                    using (new EditorGUI.DisabledScope(GenerationEvaluationRunner.IsRunning))
+                    _scenarioScroll = scrollView.ScrollPosition;
+                    for (int i = 0; i < scenarios.arraySize; i++)
                     {
-                        EditorGUILayout.PropertyField(scenario.FindPropertyRelative("enabled"));
-                        EditorGUILayout.PropertyField(scenario.FindPropertyRelative("ready"), new GUIContent("Ready", "Only fully authored scenes should contribute final evaluation observations."));
-                        EditorGUILayout.PropertyField(scenario.FindPropertyRelative("displayName"), new GUIContent("Name"));
-                        EditorGUILayout.PropertyField(scenario.FindPropertyRelative("kind"));
-                        EditorGUILayout.PropertyField(scenario.FindPropertyRelative("scene"));
-                        EditorGUILayout.PropertyField(scenario.FindPropertyRelative("areaProviderId"), new GUIContent("Area Provider"));
-                        EditorGUILayout.PropertyField(scenario.FindPropertyRelative("targetId"), new GUIContent("Target ID"));
-                        EditorGUILayout.PropertyField(scenario.FindPropertyRelative("generationPreset"));
-                        EditorGUILayout.PropertyField(scenario.FindPropertyRelative("checks"));
-                        EditorGUILayout.PropertyField(scenario.FindPropertyRelative("minimumCompletionRatio"));
-                        EditorGUILayout.PropertyField(
-                            scenario.FindPropertyRelative("maximumCompletionRatio"),
-                            new GUIContent("Maximum Completion Ratio", "Use a value below 100% only when the scenario intentionally verifies graceful best-effort behavior under insufficient capacity."));
-                        EditorGUILayout.PropertyField(scenario.FindPropertyRelative("saveLayouts"), new GUIContent("Save Every Layout", "Persists each seed result for later visual review. Disabled for performance smoke scenes."));
-                        DrawOutdoorSetupAction(scenario);
+                        SerializedProperty scenario = scenarios.GetArrayElementAtIndex(i);
+                        string name = scenario.FindPropertyRelative("displayName").stringValue;
+                        bool enabled = scenario.FindPropertyRelative("enabled").boolValue;
+                        string status = !enabled ? "Excluded" : string.Empty;
+                        string labelText = string.IsNullOrWhiteSpace(status) ? name : $"{name} ({status})";
+                        string tooltip = enabled
+                            ? "Included in the full evaluation suite."
+                            : "Excluded from the full evaluation suite.";
+                        GUIContent label = new(labelText, tooltip);
+                        if (DeveloperWindowUi.SelectableRow(i == _selectedScenario, label, 24f, listWidth - 26f))
+                            _selectedScenario = i;
                     }
                 }
 
-                EditorGUILayout.EndScrollView();
+                using (new EditorGUILayout.HorizontalScope())
+                using (new EditorGUI.DisabledScope(GenerationEvaluationRunner.IsRunning))
+                {
+                    GUILayout.Space(1f);
+                    if (GUILayout.Button("+", GUILayout.Height(ScenarioControlsHeight)))
+                    {
+                        _serializedSuite.ApplyModifiedProperties();
+                        Undo.RecordObject(_suite, "Added Evaluation Scenario");
+                        _suite.AddScenario(
+                            "Evaluation Scenario",
+                            EvaluationScenarioKind.Isolated,
+                            null,
+                            _generationPresets.FirstOrDefault());
+                        EditorUtility.SetDirty(_suite);
+                        _selectedScenario = _suite.Scenarios.Count - 1;
+                        EnsureSerializedSuite(force: true);
+                    }
+
+                    using (new EditorGUI.DisabledScope(scenarios.arraySize == 0))
+                    {
+                        if (GUILayout.Button("-", GUILayout.Height(ScenarioControlsHeight)))
+                        {
+                            _serializedSuite.ApplyModifiedProperties();
+                            Undo.RecordObject(_suite, "Removed Evaluation Scenario");
+                            _suite.RemoveScenarioAt(_selectedScenario);
+                            EditorUtility.SetDirty(_suite);
+                            _selectedScenario = Mathf.Clamp(
+                                _selectedScenario,
+                                0,
+                                Mathf.Max(0, _suite.Scenarios.Count - 1));
+                            EnsureSerializedSuite(force: true);
+                        }
+                    }
+                }
             }
         }
 
+        private void DrawScenarioDetails(
+            SerializedProperty scenarios,
+            float contentWidth,
+            float listWidth)
+        {
+            using (new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
+            {
+                using (DeveloperWindowUi.VerticalScrollViewScope scrollView =
+                       DeveloperWindowUi.VerticalScrollView(
+                           _detailsScroll,
+                           DeveloperWindowUi.PaneStyle,
+                           GUILayout.Height(
+                               ScenarioConfigurationMinHeight +
+                               ScenarioControlsHeight +
+                               EditorGUIUtility.standardVerticalSpacing)))
+                {
+                    _detailsScroll = scrollView.ScrollPosition;
+                    if (scenarios.arraySize == 0)
+                        return;
+
+                    _selectedScenario = Mathf.Clamp(_selectedScenario, 0, scenarios.arraySize - 1);
+                    SerializedProperty scenario = scenarios.GetArrayElementAtIndex(_selectedScenario);
+
+                    float previousLabelWidth = EditorGUIUtility.labelWidth;
+                    float detailsWidth = Mathf.Max(
+                        390f,
+                        contentWidth - listWidth - 30f);
+                    EditorGUIUtility.labelWidth = Mathf.Clamp(detailsWidth * 0.38f, 170f, 220f);
+
+                    try
+                    {
+                        using (new EditorGUI.DisabledScope(GenerationEvaluationRunner.IsRunning))
+                            DrawScenarioConfiguration(scenario);
+                    }
+                    finally
+                    {
+                        EditorGUIUtility.labelWidth = previousLabelWidth;
+                    }
+                }
+            }
+        }
+
+        private void DrawScenarioConfiguration(SerializedProperty scenario)
+        {
+            EditorGUILayout.PropertyField(
+                scenario.FindPropertyRelative("enabled"),
+                new GUIContent("Include in Suite", "Run this scenario as part of the full evaluation suite."));
+            EditorGUILayout.PropertyField(scenario.FindPropertyRelative("displayName"), new GUIContent("Name"));
+            EditorGUILayout.PropertyField(
+                scenario.FindPropertyRelative("kind"),
+                new GUIContent("Scenario Type", "Classify the methodological role of this evaluation scenario."));
+            EditorGUILayout.PropertyField(scenario.FindPropertyRelative("scene"), new GUIContent("Scene"));
+            DrawTargetFields(scenario);
+
+            EditorGUILayout.Space(7f);
+            EditorGUILayout.LabelField("Generation", EditorStyles.boldLabel);
+            DrawGenerationPreset(scenario.FindPropertyRelative("generationPreset"));
+
+            EditorGUILayout.Space(10f);
+            EditorGUILayout.LabelField("Advanced Settings", EditorStyles.boldLabel);
+            DrawEvaluationCriteria(scenario);
+            DrawVisualEvidenceSettings(scenario);
+        }
 
         private void DrawGenerationPreset(SerializedProperty presetProperty)
         {
@@ -434,54 +529,76 @@ namespace Genix.Editor.Evaluation
             }
             EditorGUILayout.EndFoldoutHeaderGroup();
         }
-        private void DrawOutdoorSetupAction(SerializedProperty scenario)
+
+        private void DrawTargetFields(SerializedProperty scenario)
         {
             SerializedProperty sceneProperty = scenario.FindPropertyRelative("scene");
-            string scenePath = AssetDatabase.GetAssetPath(sceneProperty.objectReferenceValue);
-            if (!string.Equals(
-                    scenePath,
-                    OutdoorEvaluationSetupUtility.ScenePath,
-                    StringComparison.OrdinalIgnoreCase))
+            SerializedProperty providerProperty = scenario.FindPropertyRelative("areaProviderId");
+            SerializedProperty targetProperty = scenario.FindPropertyRelative("targetId");
+            IReadOnlyList<IBenchmarkAreaResolver> resolvers = BenchmarkAreaResolverRegistry.CreateResolvers();
+
+            if (resolvers.Count == 0)
             {
+                EditorGUILayout.HelpBox("No evaluation target provider is installed.", MessageType.Error);
                 return;
             }
 
-            EditorGUILayout.Space(5f);
-            if (!GUILayout.Button(new GUIContent(
-                    "Prepare / Reset Outdoor Setup",
-                    "Rebuilds the canonical Outdoor semantics, asset rules, pool, preset, and evaluation-suite entry. This is a maintenance action and is not required before normal runs."),
-                    GUILayout.Height(24f)))
+            int providerIndex = resolvers.ToList().FindIndex(resolver => resolver.ProviderId == providerProperty.stringValue);
+            if (providerIndex < 0)
+                providerIndex = 0;
+
+            if (resolvers.Count > 1)
             {
+                int newIndex = EditorGui.Popup(
+                    new GUIContent("Area Provider", "Spatial integration used to resolve the target after each scene switch."),
+                    providerIndex,
+                    resolvers.Select(resolver => resolver.DisplayName).ToArray());
+                providerIndex = Mathf.Clamp(newIndex, 0, resolvers.Count - 1);
+            }
+
+            providerProperty.stringValue = resolvers[providerIndex].ProviderId;
+
+            SceneAsset sceneAsset = sceneProperty.objectReferenceValue as SceneAsset;
+            string scenePath = sceneAsset ? AssetDatabase.GetAssetPath(sceneAsset) : string.Empty;
+            Scene activeScene = SceneManager.GetActiveScene();
+
+            if (sceneAsset && string.Equals(activeScene.path, scenePath, StringComparison.Ordinal))
+            {
+                IBenchmarkAreaResolver resolver = resolvers[providerIndex];
+                IReadOnlyList<BenchmarkAreaTarget> targets = resolver?.FindTargets(activeScene) ??
+                    Array.Empty<BenchmarkAreaTarget>();
+
+                if (targets.Count > 0)
+                {
+                    int targetIndex = targets.ToList().FindIndex(target => target.Id == targetProperty.stringValue);
+                    if (targetIndex < 0)
+                        targetIndex = 0;
+                    int newTargetIndex = EditorGui.Popup(
+                        new GUIContent("Target Area", "Area evaluated by every run of this scenario."),
+                        targetIndex,
+                        targets.Select(target => target.DisplayName).ToArray());
+                    targetProperty.stringValue = targets[Mathf.Clamp(newTargetIndex, 0, targets.Count - 1)].Id;
+                    return;
+                }
+
+                EditorGUILayout.HelpBox("No target areas were found in the selected scene.", MessageType.Warning);
                 return;
             }
 
-            bool confirmed = EditorUtility.DisplayDialog(
-                "Prepare Outdoor Evaluation",
-                "This rewrites the canonical Outdoor scene semantics, related asset definitions, " +
-                "asset pool, generation preset, and thesis-suite configuration. Continue?",
-                "Prepare / Reset",
-                "Cancel");
-            if (!confirmed || !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                return;
-
-            try
+            string status = !sceneAsset
+                ? "Select a scene first"
+                : string.IsNullOrWhiteSpace(targetProperty.stringValue)
+                    ? "Open scene to select"
+                    : "Saved in scene";
+            using (new EditorGUI.DisabledScope(true))
             {
-                int selectedScenario = _selectedScenario;
-                string summary = OutdoorEvaluationSetupUtility.Prepare();
-                GenerationEvaluationSuite suite = AssetDatabase.LoadAssetAtPath<GenerationEvaluationSuite>(
-                    ThesisEvaluationSuiteFactory.SuitePath);
-                SetSuite(suite);
-                _selectedScenario = Mathf.Clamp(selectedScenario, 0, Mathf.Max(0, suite.Scenarios.Count - 1));
-                _validationMessage = string.Empty;
-                Debug.Log(summary);
+                EditorGUILayout.TextField(
+                    new GUIContent(
+                        "Target Area",
+                        "The saved target is resolved automatically after the evaluation opens this scene. " +
+                        "Open the scene to change the target."),
+                    status);
             }
-            catch (Exception exception)
-            {
-                _validationMessage = exception.Message;
-                Debug.LogException(exception);
-            }
-
-            GUIUtility.ExitGUI();
         }
 
         private void DrawReport()
