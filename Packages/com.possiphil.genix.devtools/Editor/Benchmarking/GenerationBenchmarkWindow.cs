@@ -19,6 +19,19 @@ namespace Genix.Editor.Benchmarking
     {
         private const string SelectedSuiteKey = "Genix.Benchmarks.SelectedSuite";
 
+        private static readonly string[] CacheConditionOptions =
+        {
+            "All cache states",
+            "Cold cache",
+            "Warm cache"
+        };
+
+        private static readonly string[] MeasurementOptions =
+        {
+            "Runtime only",
+            "Phase breakdown"
+        };
+
         private GenerationBenchmarkSuite _suite;
         private SerializedObject _serializedSuite;
         private int _selectedScenario;
@@ -198,8 +211,40 @@ namespace Genix.Editor.Benchmarking
         {
             SerializedProperty cache = _serializedSuite.FindProperty("cacheConditions");
             SerializedProperty measurements = _serializedSuite.FindProperty("measurements");
-            EditorGUILayout.PropertyField(cache, GUIContent.none, GUILayout.Width(115f));
-            EditorGUILayout.PropertyField(measurements, GUIContent.none, GUILayout.Width(150f));
+            using (new EditorGUI.DisabledScope(GenerationBenchmarkRunner.IsRunning))
+            {
+                BenchmarkCacheCondition cacheValue =
+                    (BenchmarkCacheCondition)cache.intValue;
+                int cacheIndex = cacheValue switch
+                {
+                    BenchmarkCacheCondition.Cold => 1,
+                    BenchmarkCacheCondition.Warm => 2,
+                    _ => 0
+                };
+                int changedCacheIndex = EditorGui.Popup(
+                    cacheIndex,
+                    CacheConditionOptions,
+                    GUILayout.Width(135f));
+                cache.intValue = changedCacheIndex switch
+                {
+                    1 => (int)BenchmarkCacheCondition.Cold,
+                    2 => (int)BenchmarkCacheCondition.Warm,
+                    _ => (int)(BenchmarkCacheCondition.Cold | BenchmarkCacheCondition.Warm)
+                };
+
+                BenchmarkMeasurementKind measurementValue =
+                    (BenchmarkMeasurementKind)measurements.intValue;
+                int measurementIndex = measurementValue == BenchmarkMeasurementKind.Primary
+                    ? 0
+                    : 1;
+                int changedMeasurementIndex = EditorGui.Popup(
+                    measurementIndex,
+                    MeasurementOptions,
+                    GUILayout.Width(215f));
+                measurements.intValue = changedMeasurementIndex == 0
+                    ? (int)BenchmarkMeasurementKind.Primary
+                    : (int)(BenchmarkMeasurementKind.Primary | BenchmarkMeasurementKind.Diagnostic);
+            }
         }
 
         private void DrawCampaignSettings()
