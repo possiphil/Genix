@@ -42,9 +42,7 @@ namespace Genix.Editor.Windows
 
         private void OnGUI()
         {
-            DrawToolbar();
-
-            EditorGUILayout.Space(6f);
+            EditorGUILayout.Space(4f);
 
             DrawReportList();
 
@@ -53,36 +51,39 @@ namespace Genix.Editor.Windows
             DrawSelectedReport();
         }
 
-        private void DrawToolbar()
-        {
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
-            {
-                GUILayout.FlexibleSpace();
-
-                if (GUILayout.Button(
-                        new GUIContent("Actions", "Delete saved diagnostics reports."),
-                        EditorStyles.toolbarDropDown,
-                        GUILayout.Width(72f)))
-                    ShowDiagnosticsActionsMenu();
-
-                DesignerUiPreferences.DrawToolbarSelector();
-            }
-        }
-
-        private void ShowDiagnosticsActionsMenu()
+        private void ShowBulkDeleteMenu(IReadOnlyList<DiagnosticsReport> reports)
         {
             GenericMenu menu = new();
-            menu.AddItem(
-                new GUIContent("Delete All Summary Reports…"),
-                false,
+            AddBulkDeleteMenuItem(
+                menu,
+                "Delete All Summary Reports…",
+                reports.Any(report => report && report.Mode == DiagnosticsMode.Summary),
                 () => ClearReports(DiagnosticsMode.Summary));
-            menu.AddItem(
-                new GUIContent("Delete All Detailed Reports…"),
-                false,
+            AddBulkDeleteMenuItem(
+                menu,
+                "Delete All Detailed Reports…",
+                reports.Any(report => report && report.Mode == DiagnosticsMode.Detailed),
                 () => ClearReports(DiagnosticsMode.Detailed));
             menu.AddSeparator(string.Empty);
-            menu.AddItem(new GUIContent("Delete All Reports…"), false, ClearCatalog);
+            AddBulkDeleteMenuItem(
+                menu,
+                "Delete All Reports…",
+                reports.Count > 0,
+                ClearCatalog);
             menu.ShowAsContext();
+        }
+
+        private static void AddBulkDeleteMenuItem(
+            GenericMenu menu,
+            string label,
+            bool enabled,
+            GenericMenu.MenuFunction action)
+        {
+            GUIContent content = new(label);
+            if (enabled)
+                menu.AddItem(content, false, action);
+            else
+                menu.AddDisabledItem(content);
         }
 
         private void ClearCatalog()
@@ -135,8 +136,19 @@ namespace Genix.Editor.Windows
 
                 using (new EditorGUI.DisabledScope(!_selectedReport))
                 {
-                    if (GUILayout.Button("Delete…", GUILayout.Width(64f)))
+                    if (GUILayout.Button(
+                            "Delete Selected…",
+                            EditorStyles.miniButtonLeft,
+                            GUILayout.Width(112f)))
                         DeleteSelectedReport();
+                }
+
+                if (GUILayout.Button(
+                        new GUIContent("▾", "Delete groups of saved diagnostics reports."),
+                        EditorStyles.miniButtonRight,
+                        GUILayout.Width(22f)))
+                {
+                    ShowBulkDeleteMenu(reports);
                 }
             }
         }
