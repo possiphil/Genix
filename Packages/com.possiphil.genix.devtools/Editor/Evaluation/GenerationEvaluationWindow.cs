@@ -5,6 +5,7 @@ using System.Linq;
 using Genix.Areas;
 using Genix.Core;
 using Genix.Editor.Drawers;
+using Genix.Editor.Infrastructure;
 using Genix.Editor.Layouts;
 using Genix.Editor.DevTools;
 using Genix.Editor.TargetAreas;
@@ -40,6 +41,8 @@ namespace Genix.Editor.Evaluation
         private EvaluationScenarioKind? _kindFilter;
         private string _validationMessage = string.Empty;
 
+        private GenerationEvaluationSuite[] _evaluationSuites = Array.Empty<GenerationEvaluationSuite>();
+        private string[] _evaluationSuiteOptions = Array.Empty<string>();
         private GenerationEvaluationReport[] _evaluationReports = Array.Empty<GenerationEvaluationReport>();
         private string[] _evaluationReportOptions = Array.Empty<string>();
         private GenerationPreset[] _generationPresets = Array.Empty<GenerationPreset>();
@@ -61,6 +64,7 @@ namespace Genix.Editor.Evaluation
                 Supports = supports;
             }
         }
+
         [MenuItem("Tools/Genix Developer/Evaluation", false, 30)]
         public static void Open()
         {
@@ -149,25 +153,61 @@ namespace Genix.Editor.Evaluation
 
         private void ShowSuiteActionsMenu()
         {
-            GenericMenu menu = new();
-            menu.AddItem(
-                new GUIContent("Create / Refresh Thesis Suite"),
-                false,
-                RefreshThesisSuite);
-
-            if (_suite && !GenerationEvaluationRunner.IsRunning)
+            if (_evaluationSuites.Length == 0)
             {
-                menu.AddItem(
-                    new GUIContent("Clean Up Evaluation Layouts…"),
-                    false,
-                    CleanUpEvaluationLayouts);
-            }
-            else
-            {
-                menu.AddDisabledItem(new GUIContent("Clean Up Evaluation Layouts…"));
+                DrawEmptyToolbarDropdown("No Evaluation Suites", 180f, 280f);
+                return;
             }
 
-            menu.ShowAsContext();
+            int selectedIndex = Array.IndexOf(_evaluationSuites, _suite);
+            if (selectedIndex < 0)
+                selectedIndex = 0;
+
+            EditorGUI.BeginChangeCheck();
+            selectedIndex = EditorGUILayout.Popup(
+                selectedIndex,
+                _evaluationSuiteOptions,
+                EditorStyles.toolbarPopup,
+                GUILayout.MinWidth(180f),
+                GUILayout.MaxWidth(280f));
+            if (EditorGUI.EndChangeCheck())
+                SetSuite(_evaluationSuites[Mathf.Clamp(selectedIndex, 0, _evaluationSuites.Length - 1)]);
+        }
+
+        private void DrawReportDropdown()
+        {
+            if (_evaluationReports.Length == 0)
+            {
+                DrawEmptyToolbarDropdown("No Evaluation Reports", 170f, 300f);
+                return;
+            }
+
+            int selectedIndex = Array.IndexOf(_evaluationReports, _report);
+            if (selectedIndex < 0)
+                selectedIndex = 0;
+
+            EditorGUI.BeginChangeCheck();
+            selectedIndex = EditorGUILayout.Popup(
+                selectedIndex,
+                _evaluationReportOptions,
+                EditorStyles.toolbarPopup,
+                GUILayout.MinWidth(170f),
+                GUILayout.MaxWidth(300f));
+            if (EditorGUI.EndChangeCheck())
+                SetReport(_evaluationReports[Mathf.Clamp(selectedIndex, 0, _evaluationReports.Length - 1)]);
+        }
+
+        private static void DrawEmptyToolbarDropdown(string label, float minimumWidth, float maximumWidth)
+        {
+            using (new EditorGUI.DisabledScope(true))
+            {
+                EditorGUILayout.Popup(
+                    0,
+                    new[] { label },
+                    EditorStyles.toolbarPopup,
+                    GUILayout.MinWidth(minimumWidth),
+                    GUILayout.MaxWidth(maximumWidth));
+            }
         }
 
         private void DrawRunPanel()
@@ -651,20 +691,17 @@ namespace Genix.Editor.Evaluation
             _validationMessage = string.Join("\n", GenerationEvaluationRunner.Validate(_suite));
         }
 
-        private void RefreshThesisSuite()
+        private void CreateSuite()
         {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                return;
-
-            try
-            {
-                SetSuite(ThesisEvaluationSuiteFactory.CreateOrRefresh(out _));
-                _validationMessage = string.Empty;
-            }
-            catch (Exception exception)
-            {
-                _validationMessage = exception.Message;
-            }
+            AssetFileService.EnsureFolder(DevToolsContentPaths.EvaluationSuites);
+            string path = AssetDatabase.GenerateUniqueAssetPath(
+                $"{DevToolsContentPaths.EvaluationSuites}/GenerationEvaluationSuite.asset");
+            GenerationEvaluationSuite suite = CreateInstance<GenerationEvaluationSuite>();
+            AssetDatabase.CreateAsset(suite, path);
+            AssetDatabase.SaveAssets();
+            RefreshSelectableAssets();
+            SetSuite(suite);
+            Selection.activeObject = suite;
         }
 
         private void OpenRun(GenerationEvaluationRunRecord run)
@@ -804,9 +841,42 @@ namespace Genix.Editor.Evaluation
             Remember(SelectedReportKey, report);
         }
 
-        private void EnsureSerializedSuite()
+        private void RefreshSelectableAssets()
         {
-            if (_serializedSuite == null || _serializedSuite.targetObject != _suite)
+            _evaluationSuites = FindProjectAssets<GenerationEvaluationSuite>();
+            _evaluationSuiteOptions = EditorAssets.CreateAssetOptions(_evaluationSuites);
+            _evaluationReports = FindProjectAssets<GenerationEvaluationReport>();
+            _evaluationReportOptions = EditorAssets.CreateAssetOptions(_evaluationReports);
+            _generationPresets = EditorAssets.LoadAssetsFromFolder<GenerationPreset>(
+                ProjectContentPaths.GenerationPresets,
+                (a, b) => string.Compare(a.name, b.name, StringComparison.OrdinalIgnoreCase));
+            _generationPresetOptions = EditorAssets.CreateAssetOptions(_generationPresets);
+            Repaint();
+        }
+
+        private static T[] FindProjectAssets<T>() where T : UnityEngine.Object
+        {
+            return AssetDatabase.FindAssets($"t:{typeof(T).Name}")
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Select(AssetDatabase.LoadAssetAtPath<T>)
+                .Where(asset => asset)
+                .OrderBy(asset => asset.name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        private void HandleProjectChanged()
+        {
+            RefreshSelectableAssets();
+
+            if (!_suite || !_evaluationSuites.Contains(_suite))
+                SetSuite(_evaluationSuites.FirstOrDefault());
+            if (!_report || !_evaluationReports.Contains(_report))
+                SetReport(_evaluationReports.FirstOrDefault());
+        }
+
+        private void EnsureSerializedSuite(bool force = false)
+        {
+            if (force || _serializedSuite == null || _serializedSuite.targetObject != _suite)
                 _serializedSuite = new SerializedObject(_suite);
             else
                 _serializedSuite.Update();
