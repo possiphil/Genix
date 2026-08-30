@@ -193,11 +193,11 @@ namespace Genix.Editor.Evaluation
                 {
                     GenerationPresetSettings settings = scenario.GenerationPreset.Settings;
                     if (!settings.AssetPool)
-                        errors.Add($"{label}: Preset Asset Pool is missing.");
+                        errors.Add($"{label}: Generation Preset has no Asset Pool.");
                     if (!settings.StylePreset)
-                        errors.Add($"{label}: Preset Style is missing.");
+                        errors.Add($"{label}: Generation Preset has no Generation Style.");
                     if (settings.PlacementTargets == PlacementTarget.None)
-                        errors.Add($"{label}: Preset has no Placement Target.");
+                        errors.Add($"{label}: Generation Preset has no Placement Target.");
                     if (settings.RelativePlacementSource == RelativePlacementSource.SelectedObjects)
                         errors.Add($"{label}: Selected Objects cannot be restored across automatic scene switches.");
                 }
