@@ -24,6 +24,14 @@ namespace Genix.Editor.Evaluation
         private const string SelectedSuiteKey = "Genix.Evaluations.SelectedSuite";
         private const string SelectedReportKey = "Genix.Evaluations.SelectedReport";
 
+        private enum AutomaticResultFilter
+        {
+            All,
+            Passed,
+            Failed,
+            Incomplete
+        }
+
         private GenerationEvaluationSuite _suite;
         private SerializedObject _serializedSuite;
         private GenerationEvaluationReport _report;
