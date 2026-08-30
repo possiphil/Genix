@@ -2,12 +2,12 @@
 
 Open **Tools > Genix Developer > Benchmarks** to configure and run unattended, scene-based benchmark campaigns. Benchmark suites are project assets, so the exact scenes, target areas, generation settings, object counts, cache conditions, and deterministic seeds can be reviewed and versioned.
 
-## Measurement variants
+## Measurement modes
 
-- **Primary** measures the production generation core with one external high-resolution timer. Internal timing probes, preview rendering, hierarchy application, logging, result hashing, scene loading, warm-up, cache clearing, memory snapshots, and file output are outside this boundary.
-- **Diagnostic** repeats the same case with Genix phase instrumentation enabled. Use its component values to explain Primary results, not as the authoritative total runtime.
+- **Runtime** measures the production generation core with one external high-resolution timer. Internal timing probes, preview rendering, hierarchy application, logging, result hashing, scene loading, warm-up, cache clearing, memory snapshots, and file output are outside this boundary.
+- **Phase breakdown** repeats the same case with Genix phase instrumentation enabled. Use its component values to explain Runtime results, not as the authoritative total runtime.
 
-Primary and Diagnostic plans are hashed outside the timed section. The export reports mismatches, making profiler-induced semantic changes visible.
+Runtime and phase-breakdown plans are hashed outside the timed section. The export reports mismatches, making instrumentation-induced semantic changes visible. Serialized suite and export values retain the internal names `Primary` and `Diagnostic` for compatibility.
 
 ## Cache conditions
 
