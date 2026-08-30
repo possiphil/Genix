@@ -23,6 +23,11 @@ namespace Genix.Editor.Evaluation
     {
         private const string SelectedSuiteKey = "Genix.Evaluations.SelectedSuite";
         private const string SelectedReportKey = "Genix.Evaluations.SelectedReport";
+        private const float ScenarioConfigurationMinHeight = 255f;
+        private const float ScenarioControlsHeight = 20f;
+        private const float PaneSpacing = 6f;
+        private const float ReportPaneHeight = 300f;
+        private const float SectionHorizontalPadding = 5f;
 
         private enum AutomaticResultFilter
         {
@@ -30,6 +35,17 @@ namespace Genix.Editor.Evaluation
             Passed,
             Failed,
             Incomplete
+        }
+
+        private enum VisualReviewFilter
+        {
+            All,
+            NeedsReview,
+            Reviewed,
+            Pass,
+            Acceptable,
+            Fail,
+            NoLayout
         }
 
         private GenerationEvaluationSuite _suite;
@@ -50,6 +66,8 @@ namespace Genix.Editor.Evaluation
         private bool _showPlacedAssets = true;
         private bool _showScenarioCoverage = true;
         private EvaluationScenarioKind? _kindFilter;
+        private AutomaticResultFilter _resultFilter;
+        private VisualReviewFilter _reviewFilter;
         private string _validationMessage = string.Empty;
 
         private GenerationEvaluationSuite[] _evaluationSuites = Array.Empty<GenerationEvaluationSuite>();
@@ -487,7 +505,8 @@ namespace Genix.Editor.Evaluation
             {
                 EditorGUILayout.LabelField("Evaluation Report", EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
-                DrawKindFilter();
+                DrawReportFilters();
+                GUILayout.Space(SectionHorizontalPadding);
             }
 
             IReadOnlyList<(GenerationEvaluationRunRecord Run, int Index)> filtered = runs
@@ -506,57 +525,183 @@ namespace Genix.Editor.Evaluation
                 EditorGUILayout.LabelField(
                     $"Campaign scope {_report.RunScope} | Completed runs {runs.Count:N0}/{_report.ExpectedRunCount:N0} | Cancelled {_report.CampaignCancelled}",
                     EditorStyles.miniLabel);
-                if (!_report.CampaignCompleted || runs.Count != _report.ExpectedRunCount)
+                GUILayout.Space(SectionHorizontalPadding);
+            }
+            bool hasCampaignMetadata = _report && _report.ExpectedRunCount > 0;
+            if (hasCampaignMetadata &&
+                (!_report.CampaignCompleted || runs.Count != _report.ExpectedRunCount))
+            {
+                string reason = _report.CampaignCancelled
+                    ? "The campaign was stopped before completion."
+                    : "The campaign did not complete all expected runs.";
+                EditorGUILayout.HelpBox(
+                    $"Partial report: {runs.Count:N0} of {_report.ExpectedRunCount:N0} runs completed. {reason}",
+                    MessageType.Warning);
+            }
+
+            Rect paneStart = GUILayoutUtility.GetRect(0f, 0f, GUILayout.ExpandWidth(true));
+            if (Event.current.type == EventType.Repaint &&
+                Mathf.Abs(_reportPaneTop - paneStart.y) > 0.5f)
+            {
+                _reportPaneTop = paneStart.y;
+                Repaint();
+            }
+
+            float bottomChrome = EditorGUIUtility.standardVerticalSpacing * 3f;
+            float availableHeight = _reportPaneTop > 0f
+                ? position.height - _reportPaneTop - bottomChrome
+                : ReportPaneHeight;
+            float paneHeight = Mathf.Max(
+                ReportPaneHeight,
+                availableHeight);
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Height(paneHeight)))
+            {
+                GUILayout.Space(SectionHorizontalPadding);
+                float contentWidth = Mathf.Max(1f, position.width - SectionHorizontalPadding * 2f);
+                float listWidth = DeveloperWindowUi.ResponsiveListWidth(contentWidth, 240f, 500f);
+                DrawRunList(filtered, paneHeight, listWidth);
+                GUILayout.Space(PaneSpacing);
+                if (filtered.Count > 0)
+                    DrawRunDetails(runs, paneHeight);
+                else
+                    DrawEmptyRunDetails(paneHeight);
+                GUILayout.Space(SectionHorizontalPadding);
+            }
+        }
+
+        private void DrawReportFilters()
+        {
+            EditorGUI.BeginChangeCheck();
+
+            string[] scenarioLabels = { "All scenarios", "Isolated", "Real World", "Performance" };
+            int selectedScenario = _kindFilter.HasValue ? (int)_kindFilter.Value + 1 : 0;
+            int changedScenario = EditorGui.Popup(
+                selectedScenario,
+                scenarioLabels,
+                GUILayout.Width(125f));
+            _kindFilter = changedScenario == 0
+                ? null
+                : (EvaluationScenarioKind?)(changedScenario - 1);
+
+            _resultFilter = (AutomaticResultFilter)EditorGui.Popup(
+                (int)_resultFilter,
+                new[] { "All results", "Passed", "Failed", "Incomplete" },
+                GUILayout.Width(115f));
+
+            _reviewFilter = (VisualReviewFilter)EditorGui.Popup(
+                (int)_reviewFilter,
+                new[]
                 {
-                    EditorGUILayout.HelpBox(
-                        "This report does not contain a complete campaign for its recorded invocation scope. Retain it as partial evidence and rerun before using it as a final campaign.",
-                        MessageType.Warning);
+                    "All review states",
+                    "Needs review",
+                    "Reviewed",
+                    "Rating: Pass",
+                    "Rating: Acceptable",
+                    "Rating: Fail",
+                    "No layout"
+                },
+                GUILayout.Width(145f));
+
+            if (EditorGUI.EndChangeCheck())
+                _runScroll = Vector2.zero;
+        }
+
+        private bool MatchesReportFilters(GenerationEvaluationRunRecord run)
+        {
+            if (_kindFilter.HasValue && run.scenarioKind != _kindFilter.Value.ToString())
+                return false;
+
+            bool resultMatches = _resultFilter switch
+            {
+                AutomaticResultFilter.Passed => run.AutomaticVerdict == EvaluationAutomaticVerdict.Passed,
+                AutomaticResultFilter.Failed => run.AutomaticVerdict == EvaluationAutomaticVerdict.Failed,
+                AutomaticResultFilter.Incomplete => run.AutomaticVerdict == EvaluationAutomaticVerdict.Incomplete,
+                _ => true
+            };
+            if (!resultMatches)
+                return false;
+
+            return _reviewFilter switch
+            {
+                VisualReviewFilter.NeedsReview =>
+                    run.HasLayoutReference && run.visualRating == EvaluationVisualRating.NotReviewed,
+                VisualReviewFilter.Reviewed => run.VisualReviewCompleted,
+                VisualReviewFilter.Pass =>
+                    run.HasLayoutReference && run.visualRating == EvaluationVisualRating.Pass,
+                VisualReviewFilter.Acceptable =>
+                    run.HasLayoutReference && run.visualRating == EvaluationVisualRating.Acceptable,
+                VisualReviewFilter.Fail =>
+                    run.HasLayoutReference && run.visualRating == EvaluationVisualRating.Fail,
+                VisualReviewFilter.NoLayout => !run.HasLayoutReference,
+                _ => true
+            };
+        }
+
+        private void DrawRunList(
+            IReadOnlyList<(GenerationEvaluationRunRecord Run, int Index)> filtered,
+            float paneHeight,
+            float listWidth)
+        {
+            int selectedIndex = -1;
+            for (int index = 0; index < filtered.Count; index++)
+            {
+                if (filtered[index].Index == _selectedRun)
+                {
+                    selectedIndex = index;
+                    break;
                 }
             }
 
-            using (new EditorGUILayout.HorizontalScope())
+            int activated = DeveloperWindowUi.VirtualizedSelectableList(
+                ref _runScroll,
+                filtered.Count,
+                selectedIndex,
+                index => CreateRunLabel(filtered[index].Run),
+                listWidth,
+                paneHeight,
+                background: DeveloperWindowUi.PaneStyle);
+            if (activated >= 0)
+                _selectedRun = filtered[activated].Index;
+        }
+
+        private static GUIContent CreateRunLabel(GenerationEvaluationRunRecord run)
+        {
+            string automatic = run.AutomaticVerdict switch
             {
-                DrawRunList(filtered);
-                GUILayout.Space(6f);
-                DrawRunDetails(runs);
+                EvaluationAutomaticVerdict.Passed => "Pass",
+                EvaluationAutomaticVerdict.Incomplete => "Incomplete",
+                _ => "Fail"
+            };
+            string review = !run.HasLayoutReference
+                ? "No layout"
+                : run.visualRating == EvaluationVisualRating.NotReviewed
+                    ? "-"
+                    : run.visualRating.ToString();
+            string label = $"{automatic} | {review} | {run.scenario} | {run.seed}";
+            return new GUIContent(label, label);
+        }
+
+        private static void DrawEmptyRunDetails(float paneHeight)
+        {
+            using (new EditorGUILayout.VerticalScope(
+                       DeveloperWindowUi.PaneStyle,
+                       GUILayout.ExpandWidth(true),
+                       GUILayout.Height(paneHeight)))
+            {
+                GUILayout.FlexibleSpace();
+                EditorGUILayout.LabelField(
+                    "No runs match the selected filters.",
+                    EditorStyles.centeredGreyMiniLabel);
+                GUILayout.FlexibleSpace();
             }
         }
 
-        private void DrawKindFilter()
+        private void DrawRunDetails(IReadOnlyList<GenerationEvaluationRunRecord> runs, float paneHeight)
         {
-            string[] labels = { "All", "Isolated", "Integrated", "Performance" };
-            int selected = _kindFilter.HasValue ? (int)_kindFilter.Value + 1 : 0;
-            int changed = EditorGui.Popup(selected, labels, GUILayout.Width(110f));
-            _kindFilter = changed == 0 ? null : (EvaluationScenarioKind?)(changed - 1);
-        }
-
-        private void DrawRunList(IReadOnlyList<(GenerationEvaluationRunRecord Run, int Index)> filtered)
-        {
-            float listWidth = DeveloperWindowUi.ResponsiveListWidth(position.width, 300f, 500f, 0.38f, 430f);
-            _runScroll = EditorGUILayout.BeginScrollView(_runScroll, EditorStyles.helpBox, GUILayout.Width(listWidth), GUILayout.Height(220f));
-            foreach ((GenerationEvaluationRunRecord run, int index) in filtered)
-            {
-                string automatic = run.AutomaticVerdict switch
-                {
-                    EvaluationAutomaticVerdict.Passed => "PASS",
-                    EvaluationAutomaticVerdict.Incomplete => "INCOMPLETE",
-                    _ => "FAIL"
-                };
-                string review = !run.HasLayoutReference
-                    ? "NO LAYOUT"
-                    : run.visualRating == EvaluationVisualRating.NotReviewed
-                        ? "-"
-                        : run.visualRating.ToString();
-                string label = $"{automatic} | {review} | {run.scenario} | {run.seed}";
-                if (DeveloperWindowUi.SelectableRow(index == _selectedRun, new GUIContent(label, label), 23f, listWidth - 20f))
-                    _selectedRun = index;
-            }
-            EditorGUILayout.EndScrollView();
-        }
-
-        private void DrawRunDetails(IReadOnlyList<GenerationEvaluationRunRecord> runs)
-        {
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.ExpandWidth(true), GUILayout.Height(300f)))
+            using (new EditorGUILayout.VerticalScope(
+                       DeveloperWindowUi.PaneStyle,
+                       GUILayout.ExpandWidth(true),
+                       GUILayout.Height(paneHeight)))
             {
                 _selectedRun = Mathf.Clamp(_selectedRun, 0, runs.Count - 1);
                 GenerationEvaluationRunRecord run = runs[_selectedRun];
