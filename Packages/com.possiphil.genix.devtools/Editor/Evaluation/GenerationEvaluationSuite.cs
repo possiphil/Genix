@@ -68,7 +68,7 @@ namespace Genix.Editor.Evaluation
         [SerializeField, Range(0f, 1f)] private float maximumCompletionRatio = 1f;
         [SerializeField] private bool saveLayouts = true;
 
-        /// <summary>Indicates whether Run All includes this scenario.</summary>
+        /// <summary>Indicates whether the full suite includes this scenario.</summary>
         public bool Enabled => enabled;
         /// <summary>Gets the designer-facing scenario name.</summary>
         public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? "Unnamed Scenario" : displayName.Trim();
@@ -91,7 +91,7 @@ namespace Genix.Editor.Evaluation
         /// <summary>Indicates whether every run is captured as a Saved Layout.</summary>
         public bool SaveLayouts => saveLayouts;
 
-        /// <summary>Creates a scenario with thesis-oriented defaults.</summary>
+        /// <summary>Creates a scenario with evaluation-oriented defaults.</summary>
         public static GenerationEvaluationScenario Create(
             string name,
             EvaluationScenarioKind scenarioKind,
