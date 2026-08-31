@@ -2,6 +2,7 @@ using System;
 using Genix.Editor.Generation;
 using Genix.Profiling;
 using UnityEditor;
+using UnityEngine;
 
 namespace Genix.Editor.Profiling
 {
@@ -36,6 +37,27 @@ namespace Genix.Editor.Profiling
                 return null;
 
             return new GenerationProfilerRecorder();
+        }
+
+        /// <summary>Enables instrumentation only while one synchronous generation action executes.</summary>
+        public static GenerationProfile CaptureOnce(Action run)
+        {
+            if (run == null)
+                throw new ArgumentNullException(nameof(run));
+
+            bool wasEnabled = ProfilingEnabled;
+            ClearLastProfile();
+
+            try
+            {
+                SetProfilingEnabled(true);
+                run();
+                return LastProfile;
+            }
+            finally
+            {
+                SetProfilingEnabled(wasEnabled);
+            }
         }
 
         public static void Store(GenerationProfilerRecorder recorder)
