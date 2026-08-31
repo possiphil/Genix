@@ -185,29 +185,43 @@ namespace Genix.Editor.Profiling
             GenerationProfile profile = GenerationProfilerService.LastProfile;
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("Current Profile", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("Profile Result", EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
 
-                using (new EditorGUI.DisabledScope(profile == null))
+                if (GUILayout.Button("Save", GUILayout.Width(58f)))
                 {
                     _selectedReport = GenerationProfileReportSaver.Save(profile);
                 }
+
+                if (GUILayout.Button(
+                        new GUIContent("Export CSV", "Export the detailed profile measurements as a CSV file."),
+                        GUILayout.Width(82f)))
+                    ExportCsv(profile);
             }
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                if (profile == null)
-                {
-                    DesignerTerminology.DrawEmptyState("No captured profile yet.");
-                    return;
-                }
-
                 _currentScroll = EditorGUILayout.BeginScrollView(_currentScroll, GUILayout.MaxHeight(280f));
-                DrawRunSummary(profile);
-                DrawPhaseSummary(profile);
-                DrawTargetProfiles(profile);
-                EditorGUILayout.EndScrollView();
+                float previousLabelWidth = BeginProfileDetailsLabelLayout();
+                try
+                {
+                    DrawRunSummary(profile);
+                    DrawPhaseSummary(profile);
+                    DrawTargetProfiles(profile);
+                }
+                finally
+                {
+                    EditorGUIUtility.labelWidth = previousLabelWidth;
+                    EditorGUILayout.EndScrollView();
+                }
             }
+        }
+
+        private float BeginProfileDetailsLabelLayout()
+        {
+            float previousLabelWidth = EditorGUIUtility.labelWidth;
+            EditorGUIUtility.labelWidth = Mathf.Clamp(position.width * 0.28f, 175f, 210f);
+            return previousLabelWidth;
         }
 
         private void DrawSavedProfiles()
@@ -298,13 +312,32 @@ namespace Genix.Editor.Profiling
             if (!_selectedReport)
                 return;
 
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("Profile Details", EditorStyles.boldLabel);
+                GUILayout.FlexibleSpace();
+
+                if (GUILayout.Button(
+                        new GUIContent("Export CSV", "Export the selected profile's detailed measurements as a CSV file."),
+                        GUILayout.Width(82f)))
+                    ExportCsv(_selectedReport);
+            }
+
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 _savedDetailsScroll = EditorGUILayout.BeginScrollView(_savedDetailsScroll, GUILayout.MaxHeight(360f));
-                DrawRunSummary(_selectedReport);
-                DrawPhaseSummary(_selectedReport);
-                DrawTargetProfiles(_selectedReport);
-                EditorGUILayout.EndScrollView();
+                float previousLabelWidth = BeginProfileDetailsLabelLayout();
+                try
+                {
+                    DrawRunSummary(_selectedReport);
+                    DrawPhaseSummary(_selectedReport);
+                    DrawTargetProfiles(_selectedReport);
+                }
+                finally
+                {
+                    EditorGUIUtility.labelWidth = previousLabelWidth;
+                    EditorGUILayout.EndScrollView();
+                }
             }
         }
 
