@@ -6,6 +6,7 @@ using Genix.Placement;
 using Genix.Profiling;
 using Genix.Editor.UI;
 using Genix.Editor.Utilities;
+using Genix.Profiling;
 using UnityEditor;
 using UnityEngine;
 
@@ -25,7 +26,8 @@ namespace Genix.Editor.Profiling
         [MenuItem("Tools/Genix Developer/Profiler", false, 10)]
         public static void Open()
         {
-            GenixWindowDocking.Open<GenerationProfilerWindow>("Genix Profiler");
+            GenerationProfilerWindow window = GenixWindowDocking.Open<GenerationProfilerWindow>("Genix Profiler");
+            window.minSize = new Vector2(660f, 520f);
         }
 
         private void OnEnable()
@@ -163,13 +165,29 @@ namespace Genix.Editor.Profiling
 
                 using (new EditorGUI.DisabledScope(!_selectedReport))
                 {
-                    if (GUILayout.Button("Copy CSV", GUILayout.Width(80f)))
-                        CopyCsv(_selectedReport);
-
-                    if (GUILayout.Button("Delete", GUILayout.Width(60f)))
+                    if (GUILayout.Button(
+                            "Delete Selected…",
+                            EditorStyles.miniButtonLeft,
+                            GUILayout.Width(112f)))
                         DeleteSelectedReport();
                 }
+
+                if (GUILayout.Button(
+                        new GUIContent("▾", "Delete all saved profile reports."),
+                        EditorStyles.miniButtonRight,
+                        GUILayout.Width(22f)))
+                    ShowBulkDeleteMenu(reports);
             }
+        }
+
+        private void ShowBulkDeleteMenu(IReadOnlyList<GenerationProfileReport> reports)
+        {
+            GenericMenu menu = new();
+            if (reports.Count > 0)
+                menu.AddItem(new GUIContent("Delete All Saved Profiles…"), false, ClearSavedProfiles);
+            else
+                menu.AddDisabledItem(new GUIContent("Delete All Saved Profiles…"));
+            menu.ShowAsContext();
         }
 
         private void DrawSavedProfileListItem(GenerationProfileReport report)
