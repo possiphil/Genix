@@ -21,22 +21,22 @@ namespace Genix.Tests
     [Category(GenixTestCategories.WorkflowArea)]
     public sealed class GenerationEvaluationTests
     {
-        private const string OutdoorScenePath =
-            "Packages/com.possiphil.genix.devtools/Evaluation/Scenes/RealWorld/OutdoorEnvironment.unity";
-        private const string OutdoorPoolPath = "Assets/Genix/Assets/Pools/EvalOutdoorPool.asset";
-        private const string OutdoorPresetPath = "Assets/Genix/Generation Presets/OutdoorEval.asset";
+        private const string PackageFixtureScenePath =
+            "Packages/com.possiphil.genix.devtools/Tests/Fixtures/ReadOnlyEvaluationScene.unity";
 
         [Test]
         public void PackageEvaluationSceneOpensFromWritableWorkspaceCopy()
         {
-            string expectedPath = EvaluationSceneWorkspace.GetWritableScenePath(OutdoorScenePath);
+            string expectedPath = EvaluationSceneWorkspace.GetWritableScenePath(PackageFixtureScenePath);
             bool copyAlreadyExisted = AssetDatabase.LoadAssetAtPath<SceneAsset>(expectedPath);
+            bool workspaceAlreadyExisted =
+                AssetDatabase.IsValidFolder(DevToolsContentPaths.EvaluationWorkspace);
             Scene openedScene = default;
 
             try
             {
                 bool prepared = EvaluationSceneWorkspace.TryPrepare(
-                    OutdoorScenePath,
+                    PackageFixtureScenePath,
                     out string writablePath,
                     out string error);
 
@@ -44,7 +44,9 @@ namespace Genix.Tests
                 Assert.That(writablePath, Is.EqualTo(expectedPath));
                 Assert.That(writablePath, Does.StartWith(DevToolsContentPaths.EvaluationWorkspace));
                 Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(writablePath), Is.Not.Null);
-                Assert.That(EvaluationSceneWorkspace.MatchesSource(writablePath, OutdoorScenePath), Is.True);
+                Assert.That(
+                    EvaluationSceneWorkspace.MatchesSource(writablePath, PackageFixtureScenePath),
+                    Is.True);
 
                 openedScene = EditorSceneManager.OpenScene(writablePath, OpenSceneMode.Additive);
                 Assert.That(openedScene.IsValid(), Is.True);
@@ -55,13 +57,15 @@ namespace Genix.Tests
                     EditorSceneManager.CloseScene(openedScene, true);
                 if (!copyAlreadyExisted)
                     AssetDatabase.DeleteAsset(expectedPath);
+                if (!workspaceAlreadyExisted)
+                    AssetDatabase.DeleteAsset(DevToolsContentPaths.EvaluationWorkspace);
             }
         }
 
         [Test]
         public void ProjectEvaluationSceneDoesNotNeedWorkspaceCopy()
         {
-            const string projectScenePath = "Assets/Genix/Scenes/TestScene.unity";
+            const string projectScenePath = "Assets/Genix/Tests/Fixtures/ProjectEvaluationScene.unity";
 
             Assert.That(
                 EvaluationSceneWorkspace.GetWritableScenePath(projectScenePath),
