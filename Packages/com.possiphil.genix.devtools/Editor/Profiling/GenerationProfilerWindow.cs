@@ -190,17 +190,7 @@ namespace Genix.Editor.Profiling
 
                 using (new EditorGUI.DisabledScope(profile == null))
                 {
-                    if (GUILayout.Button("Save", EditorStyles.miniButtonLeft, GUILayout.Width(58f)))
-                    {
-                        _selectedReport = GenerationProfileReportSaver.Save(profile);
-                        GenerationProfileCatalogService.Refresh();
-                    }
-
-                    if (GUILayout.Button("Copy CSV", EditorStyles.miniButtonMid, GUILayout.Width(72f)))
-                        CopyCsv(profile);
-
-                    if (GUILayout.Button("Clear", EditorStyles.miniButtonRight, GUILayout.Width(58f)))
-                        GenerationProfilerService.ClearLastProfile();
+                    _selectedReport = GenerationProfileReportSaver.Save(profile);
                 }
             }
 
