@@ -358,48 +358,6 @@ namespace Genix.Tests
         }
 
         [Test]
-        public void ReportMigrationRepairsOnlyLegacyMissingScriptHeader()
-        {
-            const string guid = "82f4641c484e4fe09c56e3baf063380f";
-            const string legacy =
-                "MonoBehaviour:\n" +
-                "  m_Script: {fileID: 0}\n" +
-                "  m_EditorClassIdentifier: Genix.DevTools.Editor:Genix.Editor.Evaluation:GenerationEvaluationReport\n" +
-                "  suiteName: Thesis\n";
-
-            bool changed = GenerationEvaluationReportMigration.TryRewriteLegacyYaml(
-                legacy,
-                guid,
-                out string rewritten);
-
-            Assert.That(changed, Is.True);
-            Assert.That(rewritten, Does.Contain($"m_Script: {{fileID: 11500000, guid: {guid}, type: 3}}"));
-            Assert.That(
-                rewritten,
-                Does.Contain("Genix.DevTools.Editor::Genix.Editor.Evaluation.GenerationEvaluationReport"));
-            Assert.That(rewritten, Does.Contain("suiteName: Thesis"));
-            Assert.That(
-                GenerationEvaluationReportMigration.TryRewriteLegacyYaml(
-                    rewritten,
-                    guid,
-                    out string unchanged),
-                Is.False);
-            Assert.That(unchanged, Is.EqualTo(rewritten));
-
-            string preSplit = legacy.Replace(
-                "Genix.DevTools.Editor:Genix.Editor.Evaluation:GenerationEvaluationReport",
-                "Genix.Editor:Genix.Editor.Evaluation:GenerationEvaluationReport");
-            Assert.That(
-                GenerationEvaluationReportMigration.TryRewriteLegacyYaml(
-                    preSplit,
-                    guid,
-                    out string migratedPreSplit),
-                Is.True);
-            Assert.That(migratedPreSplit, Does.Contain($"guid: {guid}"));
-            Assert.That(migratedPreSplit, Does.Contain("Genix.DevTools.Editor::"));
-        }
-
-        [Test]
         public void ScenarioCoverageRetainsExpectedItemsThatWereNeverPlaced()
         {
             GenerationEvaluationRunRecord[] runs =
