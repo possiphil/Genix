@@ -164,7 +164,7 @@ namespace Genix.Tests
             {
                 report.Initialize(new GenerationEvaluationCampaignResult
                 {
-                    suiteName = "Thesis",
+                    suiteName = "ExampleSuite",
                     suiteDependencyHash = "dependency-hash",
                     runScope = "RunAll",
                     selectedScenarioIndex = -1,
@@ -175,7 +175,7 @@ namespace Genix.Tests
                 });
 
                 GenerationEvaluationCampaignResult restored = report.ToCampaign();
-                Assert.That(restored.suiteName, Is.EqualTo("Thesis"));
+                Assert.That(restored.suiteName, Is.EqualTo("ExampleSuite"));
                 Assert.That(restored.suiteDependencyHash, Is.EqualTo("dependency-hash"));
                 Assert.That(restored.runScope, Is.EqualTo("RunAll"));
                 Assert.That(restored.selectedScenarioIndex, Is.EqualTo(-1));
@@ -202,16 +202,16 @@ namespace Genix.Tests
         public void CleanupKeepsLatestCampaignAndNewerScenarioReruns()
         {
             GenerationEvaluationReport oldFull = CreateReport(
-                "Thesis",
-                "Assets/Thesis.asset",
+                "ExampleSuite",
+                "Assets/ExampleSuite.asset",
                 "2026-08-25T10:00:00Z",
                 "RunAll",
                 -1,
                 true,
                 "Assets/Old Full.asset");
             GenerationEvaluationReport baseline = CreateReport(
-                "Thesis",
-                "Assets/Thesis.asset",
+                "ExampleSuite",
+                "Assets/ExampleSuite.asset",
                 "2026-08-27T18:00:00Z",
                 "RunAll",
                 -1,
@@ -219,32 +219,32 @@ namespace Genix.Tests
                 "Assets/Baseline Office.asset",
                 "Assets/Baseline Outdoor.asset");
             GenerationEvaluationReport olderOfficeRerun = CreateReport(
-                "Thesis",
-                "Assets/Thesis.asset",
+                "ExampleSuite",
+                "Assets/ExampleSuite.asset",
                 "2026-08-27T18:05:00Z",
                 "SelectedScenario",
                 23,
                 true,
                 "Assets/Older Office.asset");
             GenerationEvaluationReport latestOfficeRerun = CreateReport(
-                "Thesis",
-                "Assets/Thesis.asset",
+                "ExampleSuite",
+                "Assets/ExampleSuite.asset",
                 "2026-08-27T18:08:00Z",
                 "SelectedScenario",
                 23,
                 true,
                 "Assets/Latest Office.asset");
             GenerationEvaluationReport partialOutdoorRerun = CreateReport(
-                "Thesis",
-                "Assets/Thesis.asset",
+                "ExampleSuite",
+                "Assets/ExampleSuite.asset",
                 "2026-08-27T18:09:00Z",
                 "SelectedScenario",
                 24,
                 false,
                 "Assets/Partial Outdoor.asset");
             GenerationEvaluationReport latestOutdoorRerun = CreateReport(
-                "Thesis",
-                "Assets/Thesis.asset",
+                "ExampleSuite",
+                "Assets/ExampleSuite.asset",
                 "2026-08-27T18:10:00Z",
                 "SelectedScenario",
                 24,
@@ -274,8 +274,8 @@ namespace Genix.Tests
                 GenerationEvaluationLayoutCleanupPlan plan =
                     GenerationEvaluationLayoutCleanupService.BuildPlan(
                         reports,
-                        "Thesis",
-                        "Assets/Thesis.asset",
+                        "ExampleSuite",
+                        "Assets/ExampleSuite.asset",
                         _ => true);
 
                 Assert.That(plan.IsValid, Is.True, plan.Error);
@@ -304,8 +304,8 @@ namespace Genix.Tests
         public void LayoutCleanupRequiresCompletedFullCampaign()
         {
             GenerationEvaluationReport partial = CreateReport(
-                "Thesis",
-                "Assets/Thesis.asset",
+                "ExampleSuite",
+                "Assets/ExampleSuite.asset",
                 "2026-08-27T18:00:00Z",
                 "RunAll",
                 -1,
@@ -317,8 +317,8 @@ namespace Genix.Tests
                 GenerationEvaluationLayoutCleanupPlan plan =
                     GenerationEvaluationLayoutCleanupService.BuildPlan(
                         new[] { partial },
-                        "Thesis",
-                        "Assets/Thesis.asset",
+                        "ExampleSuite",
+                        "Assets/ExampleSuite.asset",
                         _ => true);
 
                 Assert.That(plan.IsValid, Is.False);
