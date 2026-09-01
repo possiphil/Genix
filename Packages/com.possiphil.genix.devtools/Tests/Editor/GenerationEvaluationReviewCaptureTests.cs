@@ -78,6 +78,107 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void TranslucentFixedMaterialPreservesSourceColor()
+        {
+            Shader shader = Shader.Find("Standard");
+            if (!shader)
+                Assert.Ignore("The Standard shader is not available in this test project.");
+
+            Material source = new(shader);
+            Material copy = null;
+            try
+            {
+                Color sourceColor = new(0.18f, 0.46f, 0.72f, 1f);
+                source.SetColor("_Color", sourceColor);
+
+                copy = GenerationEvaluationReviewCaptureService.CreateTranslucentMaterialCopy(source);
+                Color copyColor = copy.GetColor("_Color");
+
+                Assert.That(copyColor.r, Is.EqualTo(sourceColor.r).Within(0.001f));
+                Assert.That(copyColor.g, Is.EqualTo(sourceColor.g).Within(0.001f));
+                Assert.That(copyColor.b, Is.EqualTo(sourceColor.b).Within(0.001f));
+                Assert.That(copyColor.a, Is.InRange(0.2f, 0.32f));
+                Assert.That(copy.renderQueue, Is.EqualTo((int)UnityEngine.Rendering.RenderQueue.Transparent));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(copy);
+                UnityEngine.Object.DestroyImmediate(source);
+            }
+        }
+
+        [Test]
+        public void OverviewCropCentersVisibleContentAndPreservesAspectRatio()
+        {
+            Color background = new(0.88f, 0.9f, 0.92f, 1f);
+            Texture2D texture = new(160, 90, TextureFormat.RGB24, false);
+            try
+            {
+                Color32[] pixels = new Color32[texture.width * texture.height];
+                Color32 backgroundPixel = background;
+                for (int index = 0; index < pixels.Length; index++)
+                    pixels[index] = backgroundPixel;
+                for (int y = 30; y < 60; y++)
+                {
+                    for (int x = 50; x < 110; x++)
+                        pixels[y * texture.width + x] = new Color32(20, 100, 180, 255);
+                }
+
+                texture.SetPixels32(pixels);
+                texture.Apply(false, false);
+
+                bool found = GenerationEvaluationReviewCaptureService.TryCalculateOverviewCrop(
+                    texture,
+                    background,
+                    out Rect crop);
+
+                Assert.That(found, Is.True);
+                Assert.That(crop.width, Is.EqualTo(crop.height).Within(0.001f));
+                Assert.That(crop.width, Is.InRange(0.35f, 0.55f));
+                Assert.That(crop.center.x, Is.EqualTo(0.5f).Within(0.01f));
+                Assert.That(crop.center.y, Is.EqualTo(0.5f).Within(0.01f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+        }
+
+        [Test]
+        public void ContactSheetUsesDocumentedQuadrantOrder()
+        {
+            Texture2D overview = CreateSolidTexture(Color.red);
+            Texture2D top = CreateSolidTexture(Color.green);
+            Texture2D sideX = CreateSolidTexture(Color.blue);
+            Texture2D sideZ = CreateSolidTexture(Color.yellow);
+            Texture2D sheet = null;
+
+            try
+            {
+                sheet = GenerationEvaluationReviewCaptureService.CreateContactSheet(
+                    new List<Texture2D> { overview, top, sideX, sideZ },
+                    2,
+                    2,
+                    1);
+
+                Assert.That(sheet.width, Is.EqualTo(5));
+                Assert.That(sheet.height, Is.EqualTo(5));
+                AssertColor(sheet.GetPixel(0, 3), Color.red);
+                AssertColor(sheet.GetPixel(3, 3), Color.green);
+                AssertColor(sheet.GetPixel(0, 0), Color.blue);
+                AssertColor(sheet.GetPixel(3, 0), Color.yellow);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sheet);
+                UnityEngine.Object.DestroyImmediate(overview);
+                UnityEngine.Object.DestroyImmediate(top);
+                UnityEngine.Object.DestroyImmediate(sideX);
+                UnityEngine.Object.DestroyImmediate(sideZ);
+            }
+        }
+
+        [Test]
         public void SideViewKeepsTargetWidthButCentersGeneratedHeight()
         {
             Bounds targetBounds = new(new Vector3(1f, 4f, 2f), new Vector3(12f, 8f, 10f));
@@ -101,6 +202,14 @@ namespace Genix.Tests
             Assert.That(framed.size.z, Is.EqualTo(targetBounds.size.z));
         }
 
+        private static Texture2D CreateSolidTexture(Color color)
+        {
+            Texture2D texture = new(2, 2, TextureFormat.RGB24, false);
+            texture.SetPixels(new[] { color, color, color, color });
+            texture.Apply();
+            return texture;
+        }
+
         private static IEnumerable<Vector3> GetBoundsCorners(Bounds bounds)
         {
             for (int x = -1; x <= 1; x += 2)
@@ -115,6 +224,13 @@ namespace Genix.Tests
                     }
                 }
             }
+        }
+
+        private static void AssertColor(Color actual, Color expected)
+        {
+            Assert.That(actual.r, Is.EqualTo(expected.r).Within(0.01f));
+            Assert.That(actual.g, Is.EqualTo(expected.g).Within(0.01f));
+            Assert.That(actual.b, Is.EqualTo(expected.b).Within(0.01f));
         }
 
         private static string ComputeFileSha256(string path) => ComputeSha256(File.ReadAllBytes(path));
