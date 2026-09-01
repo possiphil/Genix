@@ -266,7 +266,11 @@ namespace Genix.SpaceFoundation.Editor
                     }
 
                     _showPreview = EditorGUILayout.Toggle(
-                        new GUIContent("Scene Preview", "Shows planned interiors, delimiters, and anchors before scene objects are created."),
+                        new GUIContent(
+                            "Scene Preview",
+                            _plan != null && _plan.InteriorVolumes.Count > PreviewVolumeLimit
+                                ? $"Shows the first {PreviewVolumeLimit} of {_plan.InteriorVolumes.Count} planned interior volumes; creation is not limited."
+                                : "Shows planned interiors, delimiters, and anchors before scene objects are created."),
                         _showPreview);
                 }
             }
@@ -347,7 +351,9 @@ namespace Genix.SpaceFoundation.Editor
             else if (_sizeMode == SfsAuthoringSizeMode.VoxelCounts)
                 _voxelCounts = EditorGUILayout.Vector3IntField("Free Voxel Cells", _voxelCounts);
             else
-                DrawSelectionBoundsStatus();
+                DrawSelectionSizeStatus();
+
+            DrawActualSize();
         }
 
         private void DrawGridFields()
@@ -386,6 +392,8 @@ namespace Genix.SpaceFoundation.Editor
                 DrawAxisList("Y Level Cells", _yRoomCells, _gridCounts.y);
                 DrawAxisList("Z Row Cells", _zRoomCells, _gridCounts.z);
             }
+
+            DrawActualSize("Voxel-aligned total size used by the generated grid, including separator cells.");
         }
 
         private void DrawFootprintFields()
@@ -403,6 +411,7 @@ namespace Genix.SpaceFoundation.Editor
                 new GUIContent("Height (cells)", "Free vertical cells in the location."),
                 _footprintHeightCells);
 
+            DrawActualSize("Voxel-aligned bounding size of the generated footprint.");
             DrawFootprintMask();
         }
 
@@ -461,7 +470,7 @@ namespace Genix.SpaceFoundation.Editor
             }
         }
 
-        private void DrawSelectionBoundsStatus()
+        private void DrawSelectionSizeStatus()
         {
             if (TryGetSelectionBounds(out Bounds bounds))
             {
@@ -507,9 +516,7 @@ namespace Genix.SpaceFoundation.Editor
                 EditorGUILayout.Vector3Field(
                     new GUIContent(
                         "Actual Size",
-                        _plan.InteriorVolumes.Count > PreviewVolumeLimit
-                            ? $"Scene preview is limited to {PreviewVolumeLimit} of {_plan.InteriorVolumes.Count} interior volumes; creation is not limited."
-                            : "Voxel-aligned size used by the generated layout."),
+                        tooltip ?? "Voxel-aligned size used by the generated location."),
                     _plan.ActualSize);
             }
         }
