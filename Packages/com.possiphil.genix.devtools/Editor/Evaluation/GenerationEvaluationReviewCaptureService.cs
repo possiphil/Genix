@@ -43,6 +43,212 @@ namespace Genix.Editor.Evaluation
             new("side-z", true, Vector3.back, Vector3.up)
         };
 
+        /// <summary>Gets the absolute path of a retained run's capture manifest when it still exists.</summary>
+        public static string GetExistingManifestPath(GenerationEvaluationRunRecord run)
+        {
+            if (run == null || string.IsNullOrWhiteSpace(run.visualReviewCaptureManifestPath))
+                return string.Empty;
+
+            string path = Path.Combine(GetProjectRoot(), run.visualReviewCaptureManifestPath);
+            return File.Exists(path) ? path : string.Empty;
+        }
+
+        /// <summary>Gets the contact sheet next to a retained capture manifest when it still exists.</summary>
+        public static string GetExistingContactSheetPath(GenerationEvaluationRunRecord run)
+        {
+            string manifestPath = GetExistingManifestPath(run);
+            if (string.IsNullOrWhiteSpace(manifestPath))
+                return string.Empty;
+
+            string path = Path.Combine(Path.GetDirectoryName(manifestPath) ?? string.Empty, "contact-sheet.png");
+            return File.Exists(path) ? path : string.Empty;
+        }
+
+        /// <summary>Validates a retained capture against its report metadata, manifest, and file hashes.</summary>
+        public static ReviewCaptureStatus GetCaptureStatus(
+            GenerationEvaluationReport report,
+            int runIndex,
+            out string contactSheetPath,
+            out string error)
+        {
+            contactSheetPath = string.Empty;
+            error = string.Empty;
+
+            if (!report || runIndex < 0 || runIndex >= report.Runs.Count)
+            {
+                error = "The review capture does not refer to a valid report run.";
+                return ReviewCaptureStatus.Invalid;
+            }
+
+            GenerationEvaluationRunRecord run = report.Runs[runIndex];
+            bool hasMetadata = !string.IsNullOrWhiteSpace(run.visualReviewCaptureManifestPath) ||
+                               !string.IsNullOrWhiteSpace(run.visualReviewCaptureManifestSha256) ||
+                               !string.IsNullOrWhiteSpace(run.visualReviewCapturedAtUtc);
+            if (!hasMetadata)
+                return ReviewCaptureStatus.Missing;
+
+            string manifestPath = GetAbsoluteStoredPath(run.visualReviewCaptureManifestPath);
+            if (string.IsNullOrWhiteSpace(manifestPath) || !File.Exists(manifestPath))
+            {
+                error = "The stored review-capture manifest is missing.";
+                return ReviewCaptureStatus.Invalid;
+            }
+
+            try
+            {
+                if (string.IsNullOrWhiteSpace(run.visualReviewCaptureManifestSha256) ||
+                    !HashesMatch(ComputeFileSha256(manifestPath), run.visualReviewCaptureManifestSha256))
+                {
+                    error = "The review-capture manifest hash does not match the report.";
+                    return ReviewCaptureStatus.Invalid;
+                }
+
+                ReviewCaptureManifest manifest = JsonUtility.FromJson<ReviewCaptureManifest>(
+                    File.ReadAllText(manifestPath));
+                if (!ManifestMatchesRun(manifest, report, run, runIndex, out error))
+                    return ReviewCaptureStatus.Invalid;
+
+                string captureDirectory = Path.GetDirectoryName(manifestPath) ?? string.Empty;
+                if (!TryValidateCapturedFile(
+                        captureDirectory,
+                        manifest.contactSheetFile,
+                        manifest.contactSheetSha256,
+                        out contactSheetPath,
+                        out error))
+                    return ReviewCaptureStatus.Invalid;
+
+                if (manifest.images == null || manifest.images.Count != ViewDefinitions.Length)
+                {
+                    error = $"The review-capture manifest must contain {ViewDefinitions.Length} view images.";
+                    return ReviewCaptureStatus.Invalid;
+                }
+
+                foreach (ReviewViewDefinition definition in ViewDefinitions)
+                {
+                    ReviewImageRecord record = manifest.images.SingleOrDefault(candidate =>
+                        candidate != null && string.Equals(candidate.view, definition.Key, StringComparison.Ordinal));
+                    if (record == null ||
+                        !string.Equals(record.file, definition.Key + ".png", StringComparison.Ordinal) ||
+                        record.orthographic != definition.Orthographic ||
+                        !IsValidViewportCrop(record.viewportCrop) ||
+                        record.fixedSceneRendering is not ("translucent" or "not-present") ||
+                        !TryValidateCapturedFile(
+                            captureDirectory,
+                            record.file,
+                            record.sha256,
+                            out _,
+                            out error))
+                    {
+                        if (string.IsNullOrWhiteSpace(error))
+                            error = $"The '{definition.Key}' review view is missing or does not match the current capture format.";
+                        return ReviewCaptureStatus.Invalid;
+                    }
+                }
+
+                return ReviewCaptureStatus.Valid;
+            }
+            catch (Exception exception)
+            {
+                contactSheetPath = string.Empty;
+                error = $"The review capture could not be validated: {exception.Message}";
+                return ReviewCaptureStatus.Invalid;
+            }
+        }
+
+        private static bool ManifestMatchesRun(
+            ReviewCaptureManifest manifest,
+            GenerationEvaluationReport report,
+            GenerationEvaluationRunRecord run,
+            int runIndex,
+            out string error)
+        {
+            error = string.Empty;
+            if (manifest == null || manifest.schemaVersion != CurrentManifestSchemaVersion)
+            {
+                error = "The review capture uses an outdated or unreadable manifest format.";
+                return false;
+            }
+
+            string reportAssetPath = AssetDatabase.GetAssetPath(report);
+            string sourceScenePath = EvaluationSceneWorkspace.ResolveSourceScenePath(
+                report.SuiteAssetPath,
+                run);
+            bool layoutMatches = !string.IsNullOrWhiteSpace(run.layoutGuid)
+                ? string.Equals(manifest.layoutGuid, run.layoutGuid, StringComparison.Ordinal)
+                : PathsMatch(manifest.layoutAssetPath, run.ResolvedLayoutAssetPath);
+            bool matches = manifest.runIndex == runIndex &&
+                           string.Equals(manifest.reportName, report.name, StringComparison.Ordinal) &&
+                           PathsMatch(manifest.reportAssetPath, reportAssetPath) &&
+                           string.Equals(manifest.campaignCreatedAtUtc, report.CreatedAtUtc, StringComparison.Ordinal) &&
+                           string.Equals(manifest.capturedAtUtc, run.visualReviewCapturedAtUtc, StringComparison.Ordinal) &&
+                           string.Equals(manifest.scenario, run.scenario, StringComparison.Ordinal) &&
+                           string.Equals(manifest.scenarioKind, run.scenarioKind, StringComparison.Ordinal) &&
+                           PathsMatch(manifest.scene, sourceScenePath) &&
+                           string.Equals(manifest.targetId, run.targetId, StringComparison.Ordinal) &&
+                           manifest.seed == run.seed &&
+                           manifest.requestedCount == run.requestedCount &&
+                           manifest.placedCount == run.placedCount &&
+                           layoutMatches &&
+                           manifest.imageWidth == ImageWidth &&
+                           manifest.imageHeight == ImageHeight &&
+                           string.Equals(manifest.contactSheetFile, "contact-sheet.png", StringComparison.Ordinal);
+            if (matches)
+                return true;
+
+            error = "The review-capture manifest no longer matches this evaluation run.";
+            return false;
+        }
+
+        private static bool TryValidateCapturedFile(
+            string directory,
+            string fileName,
+            string expectedSha256,
+            out string absolutePath,
+            out string error)
+        {
+            absolutePath = string.Empty;
+            error = string.Empty;
+            if (string.IsNullOrWhiteSpace(fileName) ||
+                !string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) ||
+                fileName.IndexOfAny(new[] { '/', '\\' }) >= 0)
+            {
+                error = "The review-capture manifest contains an invalid file name.";
+                return false;
+            }
+
+            absolutePath = Path.Combine(directory, fileName);
+            if (!File.Exists(absolutePath))
+            {
+                error = $"The captured file '{fileName}' is missing.";
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(expectedSha256) ||
+                !HashesMatch(ComputeFileSha256(absolutePath), expectedSha256))
+            {
+                error = $"The captured file '{fileName}' does not match its recorded hash.";
+                return false;
+            }
+
+            return true;
+        }
+
+        private static string GetAbsoluteStoredPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return string.Empty;
+
+            return Path.IsPathRooted(path)
+                ? Path.GetFullPath(path)
+                : Path.GetFullPath(Path.Combine(GetProjectRoot(), path));
+        }
+
+        private static bool PathsMatch(string left, string right) =>
+            string.Equals(
+                (left ?? string.Empty).Replace('\\', '/'),
+                (right ?? string.Empty).Replace('\\', '/'),
+                StringComparison.OrdinalIgnoreCase);
+
         private static bool HashesMatch(string left, string right) =>
             string.Equals(left?.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
 
@@ -399,6 +605,15 @@ namespace Genix.Editor.Evaluation
 
         private static string GetProjectRoot() =>
             Directory.GetParent(Application.dataPath)?.FullName ?? Environment.CurrentDirectory;
+
+        private static string MakeProjectRelative(string path, string projectRoot)
+        {
+            string prefix = projectRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
+                            Path.DirectorySeparatorChar;
+            return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                ? path.Substring(prefix.Length).Replace('\\', '/')
+                : path.Replace('\\', '/');
+        }
 
         private static string ComputeFileSha256(string path) => ComputeSha256(File.ReadAllBytes(path));
 
