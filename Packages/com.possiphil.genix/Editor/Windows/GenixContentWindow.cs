@@ -36,7 +36,7 @@ namespace Genix.Editor.Windows
             new("Pools", "Choose assets manually or include them with reusable rules."),
             new("Tags", "Define semantic categories and tags."),
             new("Target Areas", "Inspect and tag available generation areas."),
-            new("Scene Setup", "Configure surfaces, anchors, paths, and exclusion regions in the current scene."),
+            new("Scene Setup", "Configure surfaces, fixed relation anchors, and exclusion regions in the current scene."),
             new("Layouts", "Review, preview, and apply saved results.")
         };
 
