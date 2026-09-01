@@ -148,8 +148,7 @@ namespace Genix.Editor.Windows
             if (_selectedSemanticTag && _selectedSemanticTag.Category)
                 return _selectedSemanticTag.Category;
 
-            AssetCatalog catalog = AssetCatalogService.GetOrCreate();
-            return catalog.Categories.FirstOrDefault(category => category);
+            return null;
         }
 
         private void SetCategoryFilter(
