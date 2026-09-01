@@ -81,24 +81,6 @@ namespace Genix.Editor.Windows
             DrawSectionHeader($"Layouts ({layouts.Count})", () =>
             {
                 DrawLayoutSortDropdown();
-
-                using (new EditorGUI.DisabledScope(layouts.All(layout => layout == null || layout.Locked)))
-                {
-                    if (DesignerUiPreferences.IsAdvanced && GUILayout.Button(
-                            new GUIContent(
-                                "Delete Filtered…",
-                                "Delete every unlocked layout matching the current filters. Locked layouts are kept."),
-                            GUILayout.Width(104f)))
-                    {
-                        DeleteMatchingLayouts(layouts);
-                    }
-                }
-
-                using (new EditorGUI.DisabledScope(!_selectedLayout || _selectedLayout.Locked))
-                {
-                    if (GUILayout.Button("Delete…", GUILayout.Width(64f)))
-                        DeleteSelectedLayout();
-                }
             });
 
             if (pageCount > 1)
@@ -231,6 +213,13 @@ namespace Genix.Editor.Windows
             IAreaSource areaSource = CreateLayoutAreaSource();
             bool canApply = areaSource != null && LayoutWorkflow.MatchesArea(layout, areaSource);
 
+            EditorGUILayout.Space(4f);
+
+            GUIStyle primaryButton = new(GUI.skin.button)
+            {
+                fixedHeight = 28f
+            };
+
             using (new EditorGUILayout.HorizontalScope())
             {
                 bool isPreviewing = LayoutWorkflow.IsPreviewing(layout);
@@ -239,28 +228,41 @@ namespace Genix.Editor.Windows
                     new GUIContent(
                         isPreviewing ? "Hide Preview" : "Preview Layout",
                         "Show or hide this saved layout as a non-persistent Scene view preview."),
-                    GUI.skin.button);
+                    primaryButton,
+                    GUILayout.ExpandWidth(true));
                 if (shouldPreview != isPreviewing)
                     ToggleContentLayoutPreview(layout, shouldPreview);
-            }
 
-            using (new EditorGUILayout.HorizontalScope())
-            {
+                GUILayout.Space(4f);
+
                 using (new EditorGUI.DisabledScope(!canApply))
                 {
-                    if (GUILayout.Button("Apply Layout"))
+                    if (GUILayout.Button(
+                            new GUIContent(
+                                "Apply Layout",
+                                "Replace the generated objects in the selected target area with this layout."),
+                            primaryButton,
+                            GUILayout.ExpandWidth(true)))
                         ApplyContentLayout(layout, areaSource);
-                }
-
-                using (new EditorGUI.DisabledScope(layout.Locked))
-                {
-                    if (GUILayout.Button(layout.Locked ? "Locked" : "Delete Layout…"))
-                        DeleteSelectedLayout();
                 }
             }
 
             if (areaSource != null && !canApply)
                 EditorGUILayout.HelpBox("This layout belongs to a different scene or target area than the selected apply target.", MessageType.Warning);
+        }
+
+        private void DrawDeleteLayoutButton(SavedLayout layout)
+        {
+            using (new EditorGUI.DisabledScope(layout.Locked))
+            {
+                GUIContent deleteContent = new(
+                    "Delete Layout…",
+                    layout.Locked
+                        ? "This layout is locked. Disable Protect Layout to delete it."
+                        : "Delete this saved layout and its owned prefab.");
+                if (GUILayout.Button(deleteContent, GUILayout.Width(96f)))
+                    DeleteSelectedLayout();
+            }
         }
 
         private void DrawLayoutApplyTargetSelector()
