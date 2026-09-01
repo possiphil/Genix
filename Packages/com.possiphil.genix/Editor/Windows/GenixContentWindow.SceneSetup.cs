@@ -334,14 +334,14 @@ namespace Genix.Editor.Windows
         private static string GetCompactSceneSetupSummary(SceneSetupObjectEntry entry)
         {
             if (entry.Type == SceneSetupObjectType.ExclusionRegion)
-                return $"Exclusion Region · {entry.ExclusionRegion.AffectedTargets.ToDisplayName()}";
+                return $"Exclusion Region    Blocks: {entry.ExclusionRegion.AffectedTargets.ToDisplayName()}";
 
             if (entry.Type == SceneSetupObjectType.RelationAnchor)
             {
                 string represented = entry.RelationAnchor.RepresentedAsset
                     ? entry.RelationAnchor.RepresentedAsset.AssetName
                     : "Tag identity";
-                return $"Relation Anchor · Represents {represented}";
+                return $"Relation Anchor    Represents: {represented}";
             }
 
             string layer = LayerMask.LayerToName(entry.GameObject.layer);
@@ -351,7 +351,7 @@ namespace Genix.Editor.Windows
             string capacity = entry.SurfaceDescriptor
                 ? GetCapacitySummary(entry.SurfaceDescriptor)
                 : "Unlimited";
-            return $"Surface · {layer} · {tags} · Max {capacity}";
+            return $"Surface    Layer: {layer}    Tags: {tags}    Capacity: {capacity}";
         }
 
         private void ShowSceneSetupActionsMenu(
@@ -619,7 +619,8 @@ namespace Genix.Editor.Windows
                 float y = row.y + 1f;
 
                 const float relationWidth = 120f;
-                float compactWidth = relationWidth + 38f + 26f + gap * 3f;
+                const float capacityWidth = 86f;
+                float compactWidth = relationWidth + capacityWidth + 26f + gap * 3f;
                 float flexibleWidth = Mathf.Max(300f, row.width - compactWidth - gap * 2f - 4f);
                 float objectWidth = Mathf.Clamp(flexibleWidth * 0.35f, 150f, 220f);
                 float layerWidth = Mathf.Clamp(flexibleWidth * 0.23f, 105f, 135f);
@@ -628,7 +629,7 @@ namespace Genix.Editor.Windows
                 Layer = Take(ref x, y, layerWidth, height, gap);
                 Tags = Take(ref x, y, Mathf.Max(120f, row.xMax - x - compactWidth - gap - 2f), height, gap);
                 Relation = Take(ref x, y, relationWidth, height, gap);
-                Capacity = Take(ref x, y, 38f, height, gap);
+                Capacity = Take(ref x, y, capacityWidth, height, gap);
                 Status = new Rect(x, y, 26f, height);
             }
 
