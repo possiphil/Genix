@@ -446,15 +446,36 @@ namespace Genix.Editor.Windows
 
         private void DrawGenerationButtons()
         {
-            using (new EditorGUILayout.HorizontalScope())
+            Rect headerRect = EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight);
+            const float validateWidth = 90f;
+            const float moreWidth = 54f;
+            Rect moreRect = new(
+                headerRect.xMax - moreWidth,
+                headerRect.y,
+                moreWidth,
+                headerRect.height);
+            Rect validateRect = new(
+                moreRect.x - RunButtonGap - validateWidth,
+                headerRect.y,
+                validateWidth,
+                headerRect.height);
+            Rect labelRect = new(
+                headerRect.x,
+                headerRect.y,
+                Mathf.Max(0f, validateRect.x - RunButtonGap - headerRect.x),
+                headerRect.height);
+
+            EditorGUI.LabelField(labelRect, "Run", EditorStyles.boldLabel);
+
+            if (GUI.Button(validateRect, ValidateSetupButtonContent, EditorStyles.miniButton))
+                ValidateSceneSetup();
+
+            if (GUI.Button(
+                    moreRect,
+                    new GUIContent("More", "Open less common generation actions."),
+                    EditorStyles.miniButton))
             {
-                EditorGUILayout.LabelField("Run", EditorStyles.boldLabel);
-
-                if (GUILayout.Button(ValidateSetupButtonContent, EditorStyles.miniButton, GUILayout.Width(90f)))
-                    ValidateSceneSetup();
-
-                if (GUILayout.Button(new GUIContent("More", "Open less common generation actions."), EditorStyles.miniButton, GUILayout.Width(54f)))
-                    ShowGenerationActionsMenu();
+                ShowGenerationActionsMenu();
             }
 
             GUIStyle primaryButton = new(GUI.skin.button)
