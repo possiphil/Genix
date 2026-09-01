@@ -195,8 +195,12 @@ namespace Genix.Editor.Windows
             EditorGUI.LabelField(columns.Object, "Object", EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Layer, "Layer", EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Tags, "Tags", EditorStyles.miniBoldLabel);
-            EditorGUI.LabelField(columns.Relation, "Represents", EditorStyles.miniBoldLabel);
-            EditorGUI.LabelField(columns.Capacity, new GUIContent("Max", "Maximum placements supported by this surface."), EditorStyles.miniBoldLabel);
+            EditorGUI.LabelField(columns.Relation, new GUIContent(
+                "Identity",
+                "Asset identity represented by a fixed scene object."), EditorStyles.miniBoldLabel);
+            EditorGUI.LabelField(columns.Capacity, new GUIContent(
+                "Capacity",
+                "Total placement capacity. Parentheses show the number of asset-specific rules."), EditorStyles.miniBoldLabel);
             EditorGUI.LabelField(columns.Status, new GUIContent("", "Validation status. Select the row for the complete message."), EditorStyles.miniBoldLabel);
         }
 
@@ -231,17 +235,34 @@ namespace Genix.Editor.Windows
             else if (entry.Type == SceneSetupObjectType.RelationAnchor)
                 DrawRelationAnchorEntryFields(catalog, entry.RelationAnchor, columns);
             else
-                DrawUnavailableSceneSetupFields(columns);
+                DrawExclusionRegionEntryFields(entry.ExclusionRegion, columns);
 
             string status = GetSceneSetupStatus(entry, configuredLayers, out MessageType statusType);
             GUIContent statusContent = GetSceneSetupStatusContent(status, statusType);
             GUI.Label(columns.Status, statusContent, EditorStyles.centeredGreyMiniLabel);
         }
 
-        private static void DrawUnavailableSceneSetupFields(SceneSetupColumns columns)
+        private static void DrawExclusionRegionEntryFields(
+            PlacementExclusionRegion region,
+            SceneSetupColumns columns)
         {
             EditorGUI.LabelField(columns.Layer, "-", EditorStyles.centeredGreyMiniLabel);
-            EditorGUI.LabelField(columns.Tags, "Collider-free", EditorStyles.centeredGreyMiniLabel);
+            IReadOnlyList<SemanticTag> ignoredTags = region
+                ? region.ExemptAssetTags.Where(tag => tag).ToArray()
+                : Array.Empty<SemanticTag>();
+            string tagSummary = ignoredTags.Count switch
+            {
+                0 => "No exceptions",
+                <= 2 => string.Join(", ", ignoredTags.Select(tag => tag.DisplayName)),
+                _ => $"{ignoredTags[0].DisplayName}, {ignoredTags[1].DisplayName} +{ignoredTags.Count - 2}"
+            };
+            string tagTooltip = ignoredTags.Count == 0
+                ? "No asset tags are ignored by this exclusion region."
+                : $"Assets carrying these tags may overlap this region:\n{string.Join("\n", ignoredTags.Select(tag => tag.DisplayName))}";
+            EditorGUI.LabelField(
+                columns.Tags,
+                new GUIContent(tagSummary, tagTooltip),
+                EditorStyles.centeredGreyMiniLabel);
             EditorGUI.LabelField(columns.Relation, "-", EditorStyles.centeredGreyMiniLabel);
             EditorGUI.LabelField(columns.Capacity, "-", EditorStyles.centeredGreyMiniLabel);
         }
