@@ -235,19 +235,43 @@ namespace Genix.Editor.Windows
                 }
             }
 
+            bool showActions = ShouldShowContentActions();
+            bool showAdvanced = TabUsesAdvancedMode();
+
+            if (!showActions && !showAdvanced)
+                return;
+
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
                 GUILayout.FlexibleSpace();
 
-                if (DesignerUiPreferences.IsAdvanced && GUILayout.Button(
+                if (showActions && GUILayout.Button(
                         new GUIContent("Actions", "Open content-library maintenance actions."),
                         EditorStyles.toolbarDropDown,
                         GUILayout.Width(72f)))
                     ShowContentActionsMenu();
 
-                DesignerUiPreferences.DrawToolbarSelector();
+                if (showAdvanced)
+                    DesignerUiPreferences.DrawToolbarSelector();
             }
         }
+
+        private bool ShouldShowContentActions() => _tab switch
+        {
+            ContentTab.Tags => true,
+            ContentTab.AssetPools => true,
+            ContentTab.Assets => true,
+            ContentTab.Layouts => true,
+            _ => false
+        };
+
+        private bool TabUsesAdvancedMode() => _tab switch
+        {
+            ContentTab.Assets => true,
+            ContentTab.AssetPools => true,
+            ContentTab.SceneSetup => true,
+            _ => false
+        };
 
         private void ShowContentActionsMenu()
         {
@@ -273,6 +297,22 @@ namespace Genix.Editor.Windows
 
                     menu.AddItem(new GUIContent("Delete All Tags…"), false, () => ClearTags(null));
                     menu.AddItem(new GUIContent("Delete All Categories and Tags…"), false, ClearCategories);
+                    break;
+                case ContentTab.Layouts:
+                    LayoutBrowserSnapshot snapshot = GetLayoutBrowserSnapshot();
+                    List<LayoutBrowserIndexEntry> layouts = GetFilteredLayouts(snapshot.Entries);
+                    if (!snapshot.IsLoading && layouts.Any(layout => layout != null && !layout.Locked))
+                    {
+                        menu.AddItem(
+                            new GUIContent("Delete Filtered Layouts…"),
+                            false,
+                            () => DeleteMatchingLayouts(layouts));
+                    }
+                    else
+                    {
+                        menu.AddDisabledItem(new GUIContent("Delete Filtered Layouts…"));
+                    }
+
                     break;
             }
 
