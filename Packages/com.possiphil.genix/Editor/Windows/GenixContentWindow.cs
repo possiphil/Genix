@@ -92,6 +92,7 @@ namespace Genix.Editor.Windows
         private UnityEditor.Editor _selectedObjectEditor;
         private UnityEditor.Editor _selectedCategoryEditor;
         private UnityEditor.Editor _selectedSemanticTagEditor;
+        private bool _focusCreatedObjectName;
 
         private Vector2 _listScroll;
         private Vector2 _windowScroll;
