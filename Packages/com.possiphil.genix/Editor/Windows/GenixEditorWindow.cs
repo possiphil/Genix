@@ -209,9 +209,6 @@ namespace Genix.Editor.Windows
             StarterContentInstaller.DrawSetupButton();
 
             DrawGenerationPresetSection();
-            EditorGUILayout.Space(6f);
-
-            EditorGUILayout.LabelField("Content", EditorStyles.boldLabel);
             DrawInputSection();
             DrawPlacementSettingsSection();
             DrawStylePresetSection();
@@ -371,7 +368,7 @@ namespace Genix.Editor.Windows
 
             EditorGUI.BeginChangeCheck();
             selectedIndex = EditorGui.Popup(
-                new GUIContent("Surface Search Mode", "Choose how Genix finds floor, wall, and ceiling candidates."),
+                new GUIContent("Search Mode", "Choose how Genix finds floor, wall, and ceiling candidates."),
                 selectedIndex,
                 SurfaceDiscoveryModeOptions);
 
@@ -424,12 +421,12 @@ namespace Genix.Editor.Windows
             EditorGUI.BeginChangeCheck();
 
             float floorAngle = EditorGUILayout.Slider(
-                new GUIContent("Maximum Floor Slope", "Steeper surfaces no longer count as floors."),
+                new GUIContent("Floor Slope Limit", "Maximum slope that still counts as a floor."),
                 _floorSurfaceAngleDegrees,
                 0f,
                 89.9f);
             float ceilingAngle = EditorGUILayout.Slider(
-                new GUIContent("Maximum Ceiling Slope", "Steeper downward-facing surfaces no longer count as ceilings."),
+                new GUIContent("Ceiling Slope Limit", "Maximum downward-facing slope that still counts as a ceiling."),
                 _ceilingSurfaceAngleDegrees,
                 0f,
                 89.9f);
