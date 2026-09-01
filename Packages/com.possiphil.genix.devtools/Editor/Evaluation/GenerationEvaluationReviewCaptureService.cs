@@ -6,6 +6,10 @@ using System.Linq;
 using System.Security.Cryptography;
 using Genix.Areas;
 using Genix.Core;
+using Genix.Editor.Generation;
+using Genix.Editor.Layouts;
+using Genix.Editor.TargetAreas;
+using Genix.Layouts;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -42,6 +46,228 @@ namespace Genix.Editor.Evaluation
             new("side-x", true, Vector3.left, Vector3.up),
             new("side-z", true, Vector3.back, Vector3.up)
         };
+
+        /// <summary>Captures one retained layout and records the resulting manifest on its run.</summary>
+        public static bool CaptureRun(
+            GenerationEvaluationReport report,
+            int runIndex,
+            out string contactSheetPath,
+            out string error)
+        {
+            contactSheetPath = string.Empty;
+            error = string.Empty;
+
+            if (!report)
+            {
+                error = "No evaluation report is selected.";
+                return false;
+            }
+
+            if (runIndex < 0 || runIndex >= report.Runs.Count)
+            {
+                error = $"Run index {runIndex} is outside the report.";
+                return false;
+            }
+
+            string reportAssetPath = AssetDatabase.GetAssetPath(report);
+            string reportName = report.name;
+            string campaignCreatedAtUtc = report.CreatedAtUtc;
+            string suiteAssetPath = report.SuiteAssetPath;
+            GenerationEvaluationRunRecord run = report.Runs[runIndex];
+            string sourceScenePath = EvaluationSceneWorkspace.ResolveSourceScenePath(suiteAssetPath, run);
+            SavedLayout layout = run.LoadLayout();
+            if (!layout)
+            {
+                error = $"The referenced layout asset '{run.layoutAssetPath}' is missing.";
+                return false;
+            }
+
+            if (!TryOpenSceneAndApplyLayout(
+                    suiteAssetPath,
+                    sourceScenePath,
+                    run,
+                    layout,
+                    out Bounds reviewBounds,
+                    out string framingSource,
+                    out Transform generatedParent,
+                    out error))
+                return false;
+
+            // Scene loading or asset imports can reload ScriptableObjects. Continue with the current
+            // report instance so capture metadata is written to the retained asset.
+            report = AssetDatabase.LoadAssetAtPath<GenerationEvaluationReport>(reportAssetPath);
+            if (!report || runIndex >= report.Runs.Count)
+            {
+                error = $"The evaluation report '{reportAssetPath}' could not be reloaded after scene preparation.";
+                return false;
+            }
+            run = report.Runs[runIndex];
+            Bounds generatedDetailBounds = TryGetGeneratedBounds(generatedParent, out Bounds generatedBounds)
+                ? EnsureUsableBounds(generatedBounds)
+                : reviewBounds;
+
+            string projectRoot = GetProjectRoot();
+            string reportDirectory = GetReportDirectory(reportName);
+            string runDirectory = Path.Combine(
+                reportDirectory,
+                $"{runIndex + 1:0000}_{Sanitize(run.scenario)}_seed_{run.seed.ToString(CultureInfo.InvariantCulture)}");
+            string stagingDirectory = runDirectory + ".tmp-" + Guid.NewGuid().ToString("N");
+
+            List<ReviewImageRecord> imageRecords = new(ViewDefinitions.Length);
+            List<Texture2D> images = new(ViewDefinitions.Length);
+            GameObject cameraObject = null;
+            RenderTexture renderTexture = null;
+
+            try
+            {
+                Directory.CreateDirectory(reportDirectory);
+                Directory.CreateDirectory(stagingDirectory);
+
+                cameraObject = new GameObject("Genix Evaluation Review Camera")
+                {
+                    hideFlags = HideFlags.HideAndDontSave
+                };
+                Camera camera = cameraObject.AddComponent<Camera>();
+                ConfigureCamera(camera);
+                renderTexture = new RenderTexture(ImageWidth, ImageHeight, 24, RenderTextureFormat.ARGB32)
+                {
+                    name = "Genix Evaluation Review Render",
+                    antiAliasing = 4,
+                    hideFlags = HideFlags.HideAndDontSave
+                };
+                renderTexture.Create();
+                camera.targetTexture = renderTexture;
+
+                using TargetSceneVisibilityScope visibilityScope =
+                    new(reviewBounds, generatedParent);
+                foreach (ReviewViewDefinition definition in ViewDefinitions)
+                {
+                    Bounds viewBounds = GetViewFramingBounds(
+                        reviewBounds,
+                        generatedDetailBounds,
+                        definition);
+                    ConfigureView(camera, viewBounds, definition, ImageWidth / (float)ImageHeight);
+                    Texture2D image;
+                    using (FixedSceneTransparencyScope transparencyScope =
+                           new(generatedParent))
+                    {
+                        image = Render(camera, renderTexture);
+                        Rect viewportCrop = new(0f, 0f, 1f, 1f);
+                        if (definition.IsOverview)
+                        {
+                            Texture2D framedImage = CropOverviewToVisibleContent(
+                                image,
+                                camera.backgroundColor,
+                                out viewportCrop);
+                            if (framedImage != image)
+                            {
+                                Object.DestroyImmediate(image);
+                                image = framedImage;
+                            }
+                        }
+
+                        imageRecords.Add(new ReviewImageRecord
+                        {
+                            view = definition.Key,
+                            file = definition.Key + ".png",
+                            orthographic = definition.Orthographic,
+                            cameraPosition = camera.transform.position,
+                            cameraRotation = camera.transform.rotation,
+                            orthographicSize = camera.orthographic ? camera.orthographicSize : 0f,
+                            fieldOfView = camera.orthographic ? 0f : camera.fieldOfView,
+                            viewportCrop = viewportCrop,
+                            fixedSceneRendering = transparencyScope?.RenderingMode ?? "original"
+                        });
+                    }
+                    images.Add(image);
+
+                    string fileName = definition.Key + ".png";
+                    string absolutePath = Path.Combine(stagingDirectory, fileName);
+                    byte[] png = image.EncodeToPNG();
+                    File.WriteAllBytes(absolutePath, png);
+                    imageRecords[imageRecords.Count - 1].sha256 = ComputeSha256(png);
+                }
+
+                Texture2D contactSheet = CreateContactSheet(images, ImageWidth, ImageHeight, ContactSheetGap);
+                try
+                {
+                    string stagedContactSheetPath = Path.Combine(stagingDirectory, "contact-sheet.png");
+                    byte[] contactSheetPng = contactSheet.EncodeToPNG();
+                    File.WriteAllBytes(stagedContactSheetPath, contactSheetPng);
+
+                    ReviewCaptureManifest manifest = new()
+                    {
+                        schemaVersion = CurrentManifestSchemaVersion,
+                        reportAssetPath = reportAssetPath,
+                        reportName = reportName,
+                        campaignCreatedAtUtc = campaignCreatedAtUtc,
+                        capturedAtUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                        runIndex = runIndex,
+                        scenario = run.scenario,
+                        scenarioKind = run.scenarioKind,
+                        scene = sourceScenePath,
+                        targetId = run.targetId,
+                        seed = run.seed,
+                        requestedCount = run.requestedCount,
+                        placedCount = run.placedCount,
+                        layoutAssetPath = run.ResolvedLayoutAssetPath,
+                        layoutGuid = run.layoutGuid,
+                        framingSource = framingSource,
+                        framingBoundsCenter = reviewBounds.center,
+                        framingBoundsSize = reviewBounds.size,
+                        imageWidth = ImageWidth,
+                        imageHeight = ImageHeight,
+                        sceneRenderingScope = "translucent fixed renderers intersecting the target framing bounds plus the applied layout",
+                        contactSheetFile = Path.GetFileName(stagedContactSheetPath),
+                        contactSheetSha256 = ComputeSha256(contactSheetPng),
+                        contactSheetOrder = "top-left overview; top-right top; bottom-left side-x; bottom-right side-z",
+                        images = imageRecords
+                    };
+                    string stagedManifestPath = Path.Combine(stagingDirectory, "manifest.json");
+                    File.WriteAllText(stagedManifestPath, JsonUtility.ToJson(manifest, true));
+
+                    CommitCapture(
+                        report,
+                        run,
+                        stagingDirectory,
+                        runDirectory,
+                        projectRoot,
+                        ComputeFileSha256(stagedManifestPath),
+                        manifest.capturedAtUtc);
+                    contactSheetPath = Path.Combine(runDirectory, manifest.contactSheetFile);
+                }
+                finally
+                {
+                    Object.DestroyImmediate(contactSheet);
+                }
+            }
+            catch (Exception exception)
+            {
+                error = $"Could not capture review images for '{run.scenario}', seed {run.seed}: {exception.Message}";
+                return false;
+            }
+            finally
+            {
+                foreach (Texture2D image in images)
+                {
+                    if (image)
+                        Object.DestroyImmediate(image);
+                }
+
+                if (renderTexture)
+                {
+                    renderTexture.Release();
+                    Object.DestroyImmediate(renderTexture);
+                }
+
+                if (cameraObject)
+                    Object.DestroyImmediate(cameraObject);
+
+                TryDeleteDirectory(stagingDirectory);
+            }
+
+            return true;
+        }
 
         /// <summary>Gets the absolute path of a retained run's capture manifest when it still exists.</summary>
         public static string GetExistingManifestPath(GenerationEvaluationRunRecord run)
@@ -155,6 +381,58 @@ namespace Genix.Editor.Evaluation
             }
         }
 
+        private static void CommitCapture(
+            GenerationEvaluationReport report,
+            GenerationEvaluationRunRecord run,
+            string stagingDirectory,
+            string runDirectory,
+            string projectRoot,
+            string manifestSha256,
+            string capturedAtUtc)
+        {
+            string backupDirectory = runDirectory + ".backup-" + Guid.NewGuid().ToString("N");
+            string previousManifestPath = run.visualReviewCaptureManifestPath;
+            string previousManifestSha256 = run.visualReviewCaptureManifestSha256;
+            string previousCapturedAtUtc = run.visualReviewCapturedAtUtc;
+            bool movedPreviousCapture = false;
+            bool committedStagingCapture = false;
+
+            try
+            {
+                if (Directory.Exists(runDirectory))
+                {
+                    Directory.Move(runDirectory, backupDirectory);
+                    movedPreviousCapture = true;
+                }
+
+                Directory.Move(stagingDirectory, runDirectory);
+                committedStagingCapture = true;
+
+                string manifestPath = Path.Combine(runDirectory, "manifest.json");
+                run.visualReviewCaptureManifestPath = MakeProjectRelative(manifestPath, projectRoot);
+                run.visualReviewCaptureManifestSha256 = manifestSha256;
+                run.visualReviewCapturedAtUtc = capturedAtUtc;
+                EditorUtility.SetDirty(report);
+                AssetDatabase.SaveAssetIfDirty(report);
+            }
+            catch
+            {
+                run.visualReviewCaptureManifestPath = previousManifestPath;
+                run.visualReviewCaptureManifestSha256 = previousManifestSha256;
+                run.visualReviewCapturedAtUtc = previousCapturedAtUtc;
+                EditorUtility.SetDirty(report);
+                AssetDatabase.SaveAssetIfDirty(report);
+
+                if (committedStagingCapture && Directory.Exists(runDirectory))
+                    Directory.Delete(runDirectory, true);
+                if (movedPreviousCapture && Directory.Exists(backupDirectory))
+                    Directory.Move(backupDirectory, runDirectory);
+                throw;
+            }
+
+            TryDeleteDirectory(backupDirectory);
+        }
+
         private static bool ManifestMatchesRun(
             ReviewCaptureManifest manifest,
             GenerationEvaluationReport report,
@@ -252,6 +530,25 @@ namespace Genix.Editor.Evaluation
         private static bool HashesMatch(string left, string right) =>
             string.Equals(left?.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
 
+        private static void TryDeleteDirectory(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+                return;
+
+            try
+            {
+                Directory.Delete(path, true);
+            }
+            catch (IOException)
+            {
+                // A stale staging directory is harmless and can be removed on the next cleanup.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Keep the completed capture even if an obsolete backup cannot be removed.
+            }
+        }
+
         internal static ReviewCameraPose CalculateCameraPose(
             Bounds bounds,
             ReviewViewDefinition definition,
@@ -326,6 +623,73 @@ namespace Genix.Editor.Evaluation
 
         internal static string GetReportDirectory(string reportName) =>
             Path.Combine(GetProjectRoot(), OutputRootName, Sanitize(reportName));
+
+        private static bool TryOpenSceneAndApplyLayout(
+            string suiteAssetPath,
+            string sourceScenePath,
+            GenerationEvaluationRunRecord run,
+            SavedLayout layout,
+            out Bounds reviewBounds,
+            out string framingSource,
+            out Transform generatedParent,
+            out string error)
+        {
+            reviewBounds = EnsureUsableBounds(layout.Bounds);
+            framingSource = "saved layout bounds";
+            generatedParent = null;
+            error = string.Empty;
+            string layoutAssetPath = AssetDatabase.GetAssetPath(layout);
+
+            if (!EvaluationSceneWorkspace.TryPrepare(sourceScenePath, out string writableScenePath, out error))
+                return false;
+
+            Scene scene = SceneManager.GetActiveScene();
+            if (!EvaluationSceneWorkspace.MatchesSource(scene.path, sourceScenePath))
+                scene = EditorSceneManager.OpenScene(writableScenePath, OpenSceneMode.Single);
+
+            IBenchmarkAreaResolver resolver = BenchmarkAreaResolverRegistry.CreateResolvers()
+                .FirstOrDefault(candidate => candidate.ProviderId == run.areaProviderId);
+            IAreaSource areaSource = resolver?.Resolve(scene, run.targetId);
+            if (areaSource == null)
+            {
+                error = $"Could not resolve target '{run.targetId}' in '{sourceScenePath}'.";
+                return false;
+            }
+            // Scene loading or an intervening import can invalidate retained Unity object references.
+            layout = AssetDatabase.LoadAssetAtPath<SavedLayout>(layoutAssetPath);
+            if (!layout)
+            {
+                error = $"The referenced layout asset '{layoutAssetPath}' could not be reloaded after scene preparation.";
+                return false;
+            }
+
+            if (!LayoutApplyService.Apply(layout, areaSource, out error))
+                return false;
+            if (!GeneratedHierarchy.TryGet(areaSource, out generatedParent))
+            {
+                error = "The applied layout did not create a generated hierarchy for review capture.";
+                return false;
+            }
+
+            bool hasGeneratedBounds = TryGetGeneratedBounds(generatedParent, out Bounds generatedBounds);
+            if (hasGeneratedBounds)
+            {
+                reviewBounds = generatedBounds;
+                framingSource = "applied layout renderer bounds";
+            }
+
+            if (TryResolveAreaBounds(suiteAssetPath, run, areaSource, out Bounds areaBounds))
+            {
+                reviewBounds = areaBounds;
+                reviewBounds.Encapsulate(hasGeneratedBounds ? generatedBounds : layout.Bounds);
+                reviewBounds = EnsureUsableBounds(reviewBounds);
+                framingSource = hasGeneratedBounds
+                    ? "target planning-area and applied layout renderer bounds"
+                    : "target planning-area and saved-layout bounds";
+            }
+
+            return true;
+        }
 
         private static bool TryResolveAreaBounds(
             string suiteAssetPath,
