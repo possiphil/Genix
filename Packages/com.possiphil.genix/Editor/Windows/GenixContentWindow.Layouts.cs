@@ -158,7 +158,8 @@ namespace Genix.Editor.Windows
                 Rect infoRect = new(rowRect.x, rowRect.y + 18f, rowRect.width, 18f);
 
                 EditorGUI.LabelField(titleRect, layout.DisplayName, EditorStyles.boldLabel);
-                EditorGUI.LabelField(infoRect, GetLayoutListInfo(layout));
+                string info = GetLayoutListInfo(layout);
+                EditorGUI.LabelField(infoRect, new GUIContent(info, info));
             }
 
             EditorGUILayout.Space(2f);
@@ -169,43 +170,65 @@ namespace Genix.Editor.Windows
             if (!layout)
                 return;
 
-            EditorGUILayout.LabelField("Saved Layout", EditorStyles.boldLabel);
+            DrawSectionHeader("Layout Summary", () => DrawDeleteLayoutButton(layout));
 
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                DrawLayoutThumbnail(layout);
-
-                using (new EditorGUILayout.VerticalScope())
+                using (new EditorGUILayout.HorizontalScope())
                 {
-                    DrawLayoutPreviewStat("Scene", GetLayoutSceneLabel(layout));
-                    DrawLayoutPreviewStat("Target Area", GetLayoutTargetLabel(layout));
-                    DrawLayoutPreviewStat("Objects", layout.ObjectCount.ToString());
-                    DrawLayoutPreviewStat("Targets", GetLayoutPlacementTargetLabel(layout));
-                    DrawLayoutPreviewStat("Style", string.IsNullOrWhiteSpace(layout.StyleName) ? "No Style" : layout.StyleName);
-                    DrawLayoutPreviewStat("Bounds", FormatVector(layout.Bounds.size));
+                    DrawLayoutThumbnail(layout);
+
+                    using (new EditorGUILayout.VerticalScope())
+                    {
+                        DrawLayoutPreviewStat("Target Area", GetLayoutTargetLabel(layout));
+                        DrawLayoutPreviewStat("Objects", layout.ObjectCount.ToString());
+                        DrawLayoutPreviewStat("Placement", GetLayoutPlacementTargetLabel(layout));
+                        DrawLayoutPreviewStat("Style", string.IsNullOrWhiteSpace(layout.StyleName) ? "No Style" : layout.StyleName);
+                    }
                 }
             }
 
-            string assetSummary = GetLayoutAssetSummary(layout);
+            EditorGUILayout.Space(6f);
 
-            if (!string.IsNullOrWhiteSpace(assetSummary))
-                EditorGUILayout.LabelField(assetSummary, EditorStyles.miniLabel);
+            DrawLayoutMetadata(layout);
 
-            EditorGUILayout.Space(4f);
+            EditorGUILayout.Space(6f);
 
-            if (_layoutScopeFilter == LayoutScopeFilter.CurrentTargetArea)
-            {
-                IAreaSource areaSource = CreateLayoutAreaSource();
-                DrawLayoutPreviewStat(
-                    "Apply Target",
-                    areaSource?.SourceInfo.SourceName ?? "No Target Area");
-            }
-            else
-            {
+            if (_layoutScopeFilter != LayoutScopeFilter.CurrentTargetArea)
                 DrawLayoutApplyTargetSelector();
-            }
 
             DrawLayoutActionButtons(layout);
+        }
+
+        private void DrawLayoutMetadata(SavedLayout layout)
+        {
+            EditorGUILayout.LabelField("Organization", EditorStyles.boldLabel);
+
+            string displayName = EditorGUILayout.DelayedTextField(
+                new GUIContent("Layout Name", "Name shown in the layout browser."),
+                layout.DisplayName);
+            string notes = EditorGUILayout.DelayedTextField(
+                new GUIContent("Notes", "Optional searchable notes about this layout."),
+                layout.Notes);
+            bool favorite = EditorGUILayout.Toggle(
+                new GUIContent("Favorite", "Keep this layout ahead of other layouts when sorting by newest."),
+                layout.Favorite);
+            bool locked = EditorGUILayout.Toggle(
+                new GUIContent("Protect Layout", "Prevent this layout from being removed by layout cleanup actions."),
+                layout.Locked);
+
+            if (displayName == layout.DisplayName &&
+                notes == layout.Notes &&
+                favorite == layout.Favorite &&
+                locked == layout.Locked)
+            {
+                return;
+            }
+
+            Undo.RecordObject(layout, "Edit Saved Layout");
+            layout.SetDesignerMetadata(displayName, notes, favorite, locked);
+            EditorUtility.SetDirty(layout);
+            LayoutWorkflow.RefreshLayoutMetadata(layout);
         }
 
         private void DrawLayoutActionButtons(SavedLayout layout)
@@ -502,16 +525,13 @@ namespace Genix.Editor.Windows
 
         private static string GetLayoutListInfo(LayoutBrowserIndexEntry layout)
         {
-            string scene = string.IsNullOrWhiteSpace(layout.SceneName) ? "Unknown Scene" : layout.SceneName;
             string target = string.IsNullOrWhiteSpace(layout.TargetAreaName)
                 ? "Unknown Target Area"
                 : layout.TargetAreaName;
-            return $"{scene}    {target}    {layout.ObjectCount} objects    {layout.CreatedAt}";
-        }
-
-        private static string GetLayoutSceneLabel(SavedLayout layout)
-        {
-            return string.IsNullOrWhiteSpace(layout.SceneName) ? "Unknown Scene" : layout.SceneName;
+            string createdAt = string.IsNullOrWhiteSpace(layout.CreatedAt)
+                ? "Unknown Time"
+                : layout.CreatedAt;
+            return $"Target Area: {target}    Objects: {layout.ObjectCount}    Saved: {createdAt}";
         }
 
         private static string GetLayoutTargetLabel(SavedLayout layout)
