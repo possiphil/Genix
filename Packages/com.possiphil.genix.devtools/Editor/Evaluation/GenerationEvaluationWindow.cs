@@ -28,6 +28,7 @@ namespace Genix.Editor.Evaluation
         private const float PaneSpacing = 6f;
         private const float ReportPaneHeight = 300f;
         private const float SectionHorizontalPadding = 5f;
+        private const double InfoMessageDurationSeconds = 5d;
 
         private enum AutomaticResultFilter
         {
@@ -69,6 +70,8 @@ namespace Genix.Editor.Evaluation
         private AutomaticResultFilter _resultFilter;
         private VisualReviewFilter _reviewFilter;
         private string _validationMessage = string.Empty;
+        private MessageType _validationMessageType = MessageType.Info;
+        private double _validationMessageExpiresAt;
 
         private GenerationEvaluationSuite[] _evaluationSuites = Array.Empty<GenerationEvaluationSuite>();
         private string[] _evaluationSuiteOptions = Array.Empty<string>();
@@ -117,6 +120,7 @@ namespace Genix.Editor.Evaluation
         {
             GenerationEvaluationRunner.Changed -= HandleRunnerChanged;
             EditorApplication.projectChanged -= HandleProjectChanged;
+            EditorApplication.update -= UpdateValidationMessageTimeout;
         }
 
         private void OnGUI()
@@ -287,7 +291,7 @@ namespace Genix.Editor.Evaluation
                 EditorGUI.ProgressBar(EditorGUILayout.GetControlRect(false, 19f), progress, progressLabel);
 
                 if (!string.IsNullOrWhiteSpace(_validationMessage))
-                    EditorGUILayout.HelpBox(_validationMessage, MessageType.Error);
+                    EditorGUILayout.HelpBox(_validationMessage, _validationMessageType);
                 if (!string.IsNullOrWhiteSpace(GenerationEvaluationRunner.LastError))
                     EditorGUILayout.HelpBox(GenerationEvaluationRunner.LastError, MessageType.Error);
 
@@ -1010,14 +1014,38 @@ namespace Genix.Editor.Evaluation
         private void StartEvaluation(bool selectedOnly)
         {
             _serializedSuite.ApplyModifiedProperties();
-            _validationMessage = string.Empty;
+            SetValidationMessage(string.Empty, MessageType.Info);
             GenerationEvaluationRunner.Start(_suite, selectedOnly ? _selectedScenario : -1);
         }
 
         private void ValidateSuite()
         {
             _serializedSuite.ApplyModifiedProperties();
-            _validationMessage = string.Join("\n", GenerationEvaluationRunner.Validate(_suite));
+            string validationMessage = string.Join("\n", GenerationEvaluationRunner.Validate(_suite));
+            SetValidationMessage(validationMessage, MessageType.Error);
+        }
+
+        private void SetValidationMessage(string message, MessageType messageType)
+        {
+            _validationMessage = message ?? string.Empty;
+            _validationMessageType = messageType;
+            _validationMessageExpiresAt = messageType == MessageType.Info &&
+                                          !string.IsNullOrWhiteSpace(_validationMessage)
+                ? EditorApplication.timeSinceStartup + InfoMessageDurationSeconds
+                : 0d;
+        }
+
+        private void UpdateValidationMessageTimeout()
+        {
+            if (_validationMessageExpiresAt <= 0d ||
+                EditorApplication.timeSinceStartup < _validationMessageExpiresAt)
+            {
+                return;
+            }
+
+            _validationMessage = string.Empty;
+            _validationMessageExpiresAt = 0d;
+            Repaint();
         }
 
         private void CreateSuite()
