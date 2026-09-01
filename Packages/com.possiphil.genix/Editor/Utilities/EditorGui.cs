@@ -6,6 +6,9 @@ namespace Genix.Editor.Utilities
     /// <summary>Provides shared IMGUI controls and layout helpers for Genix editor interfaces.</summary>
     public static class EditorGui
     {
+        /// <summary>Identifies the shared display-name text control used by Genix inspectors.</summary>
+        public const string DisplayNameControlName = "GenixDisplayName";
+
         private const float FoldoutTextOffset = -4f;
         private const int PopupTrailingPadding = 4;
 
