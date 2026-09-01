@@ -15,6 +15,7 @@ namespace Genix.SpaceFoundation.Editor
     {
         private const int PreviewVolumeLimit = 500;
         private const float LabelWidth = 155f;
+        private static readonly string[] PositionSourceNames = { "Manual", "Scene View Pivot", "Selection Center" };
 
         [SerializeField] private SpaceFoundationSystem.SpaceFoundation _foundation;
         [SerializeField] private float _newFoundationVoxelSize = 1f;
@@ -74,7 +75,7 @@ namespace Genix.SpaceFoundation.Editor
 
         private void OnSelectionChanged()
         {
-            if (_centerMode == SfsAuthoringCenterMode.SelectionBounds || _sizeMode == SfsAuthoringSizeMode.FitSelection)
+            if (_centerMode == SfsAuthoringCenterMode.SelectionCenter || _sizeMode == SfsAuthoringSizeMode.FitSelection)
                 RebuildPlan();
             Repaint();
         }
@@ -268,9 +269,32 @@ namespace Genix.SpaceFoundation.Editor
 
         private void DrawCenterFields()
         {
-            _centerMode = (SfsAuthoringCenterMode)EditorGUILayout.EnumPopup(
-                new GUIContent("Position Source", "Place the setup manually, at the Scene view pivot, or around the selected objects."),
-                _centerMode);
+            if (_layoutType == SfsAuthoringLayoutType.BoundedLocation &&
+                _sizeMode == SfsAuthoringSizeMode.FitSelection)
+            {
+                if (TryGetSelectionBounds(out Bounds selectionBounds))
+                {
+                    using (new EditorGUI.DisabledScope(true))
+                        EditorGUILayout.Vector3Field("Selection Center", selectionBounds.center);
+                }
+
+                DrawActualPosition();
+                return;
+            }
+
+            _centerMode = (SfsAuthoringCenterMode)EditorGUILayout.Popup(
+                new GUIContent("Position Source", "Place the setup manually, at the Scene view pivot, or at the center of selected geometry."),
+                (int)_centerMode,
+                PositionSourceNames);
+
+            if (_centerMode == SfsAuthoringCenterMode.SelectionCenter &&
+                !TryGetSelectionBounds(out _))
+            {
+                EditorGUILayout.HelpBox(
+                    "Select an object with a Renderer or Collider to use its center.",
+                    MessageType.Warning);
+                return;
+            }
 
             if (_centerMode == SfsAuthoringCenterMode.Manual)
             {
@@ -280,6 +304,26 @@ namespace Genix.SpaceFoundation.Editor
             {
                 using (new EditorGUI.DisabledScope(true))
                     EditorGUILayout.Vector3Field("Resolved Position", ResolveCenter());
+            }
+
+            DrawActualPosition();
+        }
+
+        private void DrawActualPosition()
+        {
+            if (DesignerUiPreferences.IsAdvanced && _plan != null)
+            {
+                float centerDelta = Vector3.Distance(_plan.RequestedCenter, _plan.ActualCenter);
+                using (new EditorGUI.DisabledScope(true))
+                {
+                    EditorGUILayout.Vector3Field(
+                        new GUIContent(
+                            "Actual Position",
+                            centerDelta > 0.0001f
+                                ? $"Position snapped by {centerDelta:0.###} world units to align with the SFS voxel grid."
+                                : "Voxel-aligned position used by the generated location."),
+                        _plan.ActualCenter);
+                }
             }
         }
 
@@ -635,7 +679,7 @@ namespace Genix.SpaceFoundation.Editor
         {
             if (_centerMode == SfsAuthoringCenterMode.SceneViewPivot && SceneView.lastActiveSceneView)
                 return SceneView.lastActiveSceneView.pivot;
-            if (_centerMode == SfsAuthoringCenterMode.SelectionBounds && TryGetSelectionBounds(out Bounds bounds))
+            if (_centerMode == SfsAuthoringCenterMode.SelectionCenter && TryGetSelectionBounds(out Bounds bounds))
                 return bounds.center;
             return _manualCenter;
         }
