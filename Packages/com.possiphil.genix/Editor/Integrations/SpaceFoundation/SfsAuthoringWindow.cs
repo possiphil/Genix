@@ -92,12 +92,7 @@ namespace Genix.SpaceFoundation.Editor
             DrawElementActions();
             EditorGUILayout.Space(8f);
             DrawLayoutSection();
-            if (DesignerUiPreferences.IsAdvanced)
-            {
-                EditorGUILayout.Space(8f);
-                DrawPlanSummary();
-            }
-            else if (_plan == null)
+            if (_plan == null && !TryGetMissingSelectionMessage(out _))
             {
                 EditorGUILayout.Space(8f);
                 EditorGUILayout.HelpBox(_planError, MessageType.Error);
@@ -449,10 +444,7 @@ namespace Genix.SpaceFoundation.Editor
             if (TryGetSelectionBounds(out Bounds bounds))
             {
                 using (new EditorGUI.DisabledScope(true))
-                {
-                    EditorGUILayout.Vector3Field("Selection Center", bounds.center);
                     EditorGUILayout.Vector3Field("Selection Size", bounds.size);
-                }
             }
             else
             {
@@ -628,6 +620,13 @@ namespace Genix.SpaceFoundation.Editor
 
         private void RebuildPlan()
         {
+            if (TryGetMissingSelectionMessage(out string selectionError))
+            {
+                _plan = null;
+                _planError = selectionError;
+                return;
+            }
+
             float voxelSize = _foundation ? _foundation.voxelSize : Mathf.Max(0.001f, _newFoundationVoxelSize);
             SfsAuthoringRequest request = BuildRequest(voxelSize);
             SfsAuthoringPlanner.TryCreate(request, voxelSize, out _plan, out _planError);
@@ -682,6 +681,27 @@ namespace Genix.SpaceFoundation.Editor
             if (_centerMode == SfsAuthoringCenterMode.SelectionCenter && TryGetSelectionBounds(out Bounds bounds))
                 return bounds.center;
             return _manualCenter;
+        }
+
+        private bool TryGetMissingSelectionMessage(out string message)
+        {
+            if (_layoutType == SfsAuthoringLayoutType.BoundedLocation &&
+                _sizeMode == SfsAuthoringSizeMode.FitSelection &&
+                !TryGetSelectionBounds(out _))
+            {
+                message = "Select an object with a Renderer or Collider to fit a location.";
+                return true;
+            }
+
+            if (_centerMode == SfsAuthoringCenterMode.SelectionCenter &&
+                !TryGetSelectionBounds(out _))
+            {
+                message = "Select an object with a Renderer or Collider to use its center.";
+                return true;
+            }
+
+            message = string.Empty;
+            return false;
         }
 
         private HashSet<Vector2Int> ResolveFootprintMask()
