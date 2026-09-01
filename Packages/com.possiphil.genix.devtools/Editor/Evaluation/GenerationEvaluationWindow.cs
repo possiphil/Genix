@@ -1126,13 +1126,19 @@ namespace Genix.Editor.Evaluation
 
         private void OpenRun(GenerationEvaluationRunRecord run)
         {
+            string layoutAssetPath = run.ResolvedLayoutAssetPath;
             SavedLayout layout = run.LoadLayout();
             if (!layout)
             {
-                _validationMessage = $"The referenced layout asset '{run.layoutAssetPath}' is missing.";
+                SetValidationMessage(
+                    $"The referenced layout asset '{run.layoutAssetPath}' is missing.",
+                    MessageType.Error);
                 return;
             }
 
+            string sourceScenePath = EvaluationSceneWorkspace.ResolveSourceScenePath(
+                _report?.SuiteAssetPath,
+                run);
             Scene scene = SceneManager.GetActiveScene();
             if (!IsRunSceneActive(run))
             {
@@ -1140,15 +1146,24 @@ namespace Genix.Editor.Evaluation
                     return;
 
                 if (!EvaluationSceneWorkspace.TryPrepare(
-                        run.scene,
+                        sourceScenePath,
                         out string writableScenePath,
                         out string workspaceError))
                 {
-                    _validationMessage = workspaceError;
+                    SetValidationMessage(workspaceError, MessageType.Error);
                     return;
                 }
 
                 scene = EditorSceneManager.OpenScene(writableScenePath, OpenSceneMode.Single);
+            }
+
+            layout = AssetDatabase.LoadAssetAtPath<SavedLayout>(layoutAssetPath);
+            if (!layout)
+            {
+                SetValidationMessage(
+                    $"The referenced layout asset '{layoutAssetPath}' could not be reloaded after opening the scene.",
+                    MessageType.Error);
+                return;
             }
 
             IBenchmarkAreaResolver resolver = BenchmarkAreaResolverRegistry.CreateResolvers()
@@ -1157,9 +1172,11 @@ namespace Genix.Editor.Evaluation
             string error = string.Empty;
             if (areaSource == null || !LayoutApplyService.Apply(layout, areaSource, out error))
             {
-                _validationMessage = string.IsNullOrWhiteSpace(error)
-                    ? $"Could not resolve target '{run.targetId}' in '{run.scene}'."
-                    : error;
+                SetValidationMessage(
+                    string.IsNullOrWhiteSpace(error)
+                        ? $"Could not resolve target '{run.targetId}' in '{sourceScenePath}'."
+                        : error,
+                    MessageType.Error);
                 return;
             }
 
@@ -1167,14 +1184,17 @@ namespace Genix.Editor.Evaluation
             SceneView.lastActiveSceneView?.FrameSelected();
         }
 
-        private static bool IsRunSceneActive(GenerationEvaluationRunRecord run)
+        private bool IsRunSceneActive(GenerationEvaluationRunRecord run)
         {
             if (run == null || string.IsNullOrWhiteSpace(run.scene))
                 return false;
 
+            string sourceScenePath = EvaluationSceneWorkspace.ResolveSourceScenePath(
+                _report?.SuiteAssetPath,
+                run);
             Scene activeScene = SceneManager.GetActiveScene();
             return activeScene.IsValid() &&
-                   EvaluationSceneWorkspace.MatchesSource(activeScene.path, run.scene);
+                   EvaluationSceneWorkspace.MatchesSource(activeScene.path, sourceScenePath);
         }
 
         private void ExportReport()
