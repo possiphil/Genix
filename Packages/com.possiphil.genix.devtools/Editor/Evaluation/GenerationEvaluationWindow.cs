@@ -1129,6 +1129,49 @@ namespace Genix.Editor.Evaluation
             EditorUtility.RevealInFinder(directory);
         }
 
+
+        private bool CreateReviewPdf(bool revealInFinder, string successPrefix = "")
+        {
+            if (!_report)
+                return false;
+
+            try
+            {
+                EditorUtility.DisplayProgressBar(
+                    "Creating Review PDF",
+                    "Validating contact sheets and assembling PDF pages...",
+                    0.5f);
+                if (!GenerationEvaluationReviewPdfService.Build(
+                        _report,
+                        out string pdfPath,
+                        out int pageCount,
+                        out string error))
+                {
+                    SetValidationMessage(error, MessageType.Error);
+                    return false;
+                }
+
+                string message = $"Created a {pageCount:N0}-page visual-review PDF.";
+                if (!string.IsNullOrWhiteSpace(successPrefix))
+                    message = successPrefix + " " + message;
+                SetValidationMessage(message, MessageType.Info);
+
+                if (revealInFinder)
+                    EditorUtility.RevealInFinder(pdfPath);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                SetValidationMessage(
+                    $"Could not create the review PDF: {exception.Message}",
+                    MessageType.Error);
+                return false;
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+        }
         private void CleanUpEvaluationLayouts()
         {
             GenerationEvaluationLayoutCleanupPlan plan =
