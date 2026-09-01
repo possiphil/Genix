@@ -179,6 +179,49 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void ReviewPdfContainsOneLabeledPagePerContactSheet()
+        {
+            string directory = Path.Combine(
+                Directory.GetParent(Application.dataPath)?.FullName ?? Environment.CurrentDirectory,
+                "Library",
+                "GenixTests",
+                Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            string imagePath = Path.Combine(directory, "contact-sheet.png");
+            string pdfPath = Path.Combine(directory, "review.pdf");
+            Texture2D texture = CreateSolidTexture(Color.cyan);
+
+            try
+            {
+                File.WriteAllBytes(imagePath, texture.EncodeToPNG());
+                List<GenerationEvaluationReviewPdfService.ReviewPdfPage> pages = new()
+                {
+                    new(imagePath, 0, "Spatial - Control", 42, 20, 20, "SpatialTargetTests"),
+                    new(imagePath, 1, "Spatial - Obstacles", 84, 20, 18, "SpatialTargetTests")
+                };
+
+                GenerationEvaluationReviewPdfService.WritePdf(pdfPath, "Review Test", pages);
+
+                byte[] bytes = File.ReadAllBytes(pdfPath);
+                string pdf = System.Text.Encoding.ASCII.GetString(bytes);
+                Assert.That(pdf, Does.StartWith("%PDF-1.4"));
+                Assert.That(pdf, Does.Contain("/Type /Pages /Count 2"));
+                Assert.That(
+                    CountOccurrences(pdf, "/Subtype /Image"),
+                    Is.EqualTo(2));
+                Assert.That(pdf, Does.Contain("Spatial - Control"));
+                Assert.That(pdf, Does.Contain("Spatial - Obstacles"));
+                Assert.That(pdf, Does.EndWith("%%EOF\n"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(texture);
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
         public void SideViewKeepsTargetWidthButCentersGeneratedHeight()
         {
             Bounds targetBounds = new(new Vector3(1f, 4f, 2f), new Vector3(12f, 8f, 10f));
@@ -231,6 +274,19 @@ namespace Genix.Tests
             Assert.That(actual.r, Is.EqualTo(expected.r).Within(0.01f));
             Assert.That(actual.g, Is.EqualTo(expected.g).Within(0.01f));
             Assert.That(actual.b, Is.EqualTo(expected.b).Within(0.01f));
+        }
+
+        private static int CountOccurrences(string value, string search)
+        {
+            int count = 0;
+            int index = 0;
+            while ((index = value.IndexOf(search, index, StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                index += search.Length;
+            }
+
+            return count;
         }
 
         private static string ComputeFileSha256(string path) => ComputeSha256(File.ReadAllBytes(path));
