@@ -106,6 +106,10 @@ namespace Genix.Editor.Inspectors
         private SerializedProperty _wallProximityMode;
         private SerializedProperty _wallDistance;
 
+        private static bool _showSurfaceBehavior;
+        private static bool _showSpacingAndRelationships;
+        private static bool _showBoundsAndClearance;
+
         private void OnEnable()
         {
             _prefab = serializedObject.FindProperty("prefab");
@@ -227,50 +231,61 @@ namespace Genix.Editor.Inspectors
                         _maxPlacements.intValue = Mathf.Max(1, maximum);
                 }
             }
+        }
 
-            if (DesignerUiPreferences.IsAdvanced)
+        private void DrawAdvancedAssetSettings()
+        {
+            EditorGUILayout.Space(12f);
+            EditorGUILayout.LabelField("Advanced Settings", EditorStyles.boldLabel);
+
+            if (!IsInsideSpacePlacementType())
             {
-                DrawAssetSpacingRules();
-                DrawAssetRelativePlacement();
-                DrawPathPlacement();
+                _showSurfaceBehavior = EditorGUILayout.BeginFoldoutHeaderGroup(
+                    _showSurfaceBehavior,
+                    new GUIContent(
+                        "Surface Behavior",
+                        "Control compatible support surfaces, geometric fitting, and optional wall distance."));
+                if (_showSurfaceBehavior)
+                {
+                    using (new EditorGUI.IndentLevelScope())
+                    {
+                        DrawSupportSurfaceSection();
+                        DrawSurfaceFitSection();
+
+                        if (IsFloorOrCeilingPlacementType())
+                            DrawWallProximitySection();
+                    }
+                }
+                EditorGUILayout.EndFoldoutHeaderGroup();
             }
 
-            if (IsWallPlacementType())
+            _showSpacingAndRelationships = EditorGUILayout.BeginFoldoutHeaderGroup(
+                _showSpacingAndRelationships,
+                new GUIContent(
+                    "Spacing and Relationships",
+                    "Control distances from other assets and placement relative to objects or paths."));
+            if (_showSpacingAndRelationships)
             {
-                DrawWallHeightSection();
-
-                EditorGUILayout.PropertyField(_randomRollRotation, new GUIContent(
-                    "Random Roll",
-                    "Try deterministic rotations around the wall normal while keeping the asset flush with the wall."));
-                if (DesignerUiPreferences.IsAdvanced)
-                    DrawSurfaceFitSection();
+                using (new EditorGUI.IndentLevelScope())
+                {
+                    DrawAssetSpacingRules();
+                    DrawAssetRelativePlacement();
+                    DrawPathPlacement();
+                }
             }
-            else if (IsInsideSpacePlacementType())
+            EditorGUILayout.EndFoldoutHeaderGroup();
+
+            _showBoundsAndClearance = EditorGUILayout.BeginFoldoutHeaderGroup(
+                _showBoundsAndClearance,
+                new GUIContent(
+                    "Bounds and Clearance",
+                    "Inspect placement bounds and optionally reserve additional empty space."));
+            if (_showBoundsAndClearance)
             {
-                EditorGUILayout.PropertyField(_randomYawRotation, RotationLabel("Yaw", "vertical axis"));
-                EditorGUILayout.PropertyField(_randomPitchRotation, RotationLabel("Pitch", "side axis"));
-                EditorGUILayout.PropertyField(_randomRollRotation, RotationLabel("Roll", "forward axis"));
+                using (new EditorGUI.IndentLevelScope())
+                    DrawBoundsSection();
             }
-            else
-            {
-                EditorGUILayout.PropertyField(_randomYawRotation, RotationLabel("Yaw", "surface normal"));
-                if (DesignerUiPreferences.IsAdvanced)
-                    DrawSurfaceFitSection();
-            }
-
-            EditorGUILayout.PropertyField(_orientationMode, OrientationModeLabel);
-
-            if (DesignerUiPreferences.IsAdvanced && IsFloorOrCeilingPlacementType())
-                DrawWallProximitySection();
-
-            if (UsesSupportForward() && (IsWallPlacementType() || IsInsideSpacePlacementType()))
-            {
-                EditorGUILayout.HelpBox(
-                    IsWallPlacementType()
-                        ? "Wall assets already face the sampled wall normal. Use Random Roll to vary their rotation instead of Match Support Forward."
-                        : "Inside Space has no supporting surface. Match Support Forward therefore cannot resolve a direction.",
-                    MessageType.Warning);
-            }
+            EditorGUILayout.EndFoldoutHeaderGroup();
         }
 
         private static void DrawSectionHeader(string title, Action drawButtons)
