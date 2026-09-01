@@ -88,6 +88,28 @@ namespace Genix.Editor.Evaluation
                 fieldOfView);
         }
 
+        internal static Texture2D CreateContactSheet(
+            IReadOnlyList<Texture2D> images,
+            int imageWidth,
+            int imageHeight,
+            int gap)
+        {
+            if (images == null || images.Count != 4)
+                throw new ArgumentException("A contact sheet requires exactly four images.", nameof(images));
+
+            int width = imageWidth * 2 + gap;
+            int height = imageHeight * 2 + gap;
+            Texture2D sheet = new(width, height, TextureFormat.RGB24, false);
+            Color32[] background = Enumerable.Repeat(new Color32(32, 37, 43, 255), width * height).ToArray();
+            sheet.SetPixels32(background);
+            sheet.SetPixels(0, imageHeight + gap, imageWidth, imageHeight, images[0].GetPixels());
+            sheet.SetPixels(imageWidth + gap, imageHeight + gap, imageWidth, imageHeight, images[1].GetPixels());
+            sheet.SetPixels(0, 0, imageWidth, imageHeight, images[2].GetPixels());
+            sheet.SetPixels(imageWidth + gap, 0, imageWidth, imageHeight, images[3].GetPixels());
+            sheet.Apply(false, false);
+            return sheet;
+        }
+
         internal static string Sanitize(string value)
         {
             string result = string.IsNullOrWhiteSpace(value) ? "Genix" : value.Trim();
