@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Genix.Assets;
 using Genix.Editor.Assets;
-using Genix.Editor.Utilities;
 using Genix.Extensions;
 using Genix.Layouts;
 using Genix.Orientation;
@@ -23,14 +22,13 @@ namespace Genix.Editor.Windows
                 if (!this)
                     return;
 
-                CreateCategoryDialog.Open((displayName, allowMultipleTags, usage) =>
-                {
-                    TagCategory category = AssetCatalogService.CreateCategory(displayName, allowMultipleTags, usage);
-                    AssetCatalogService.Refresh();
+                TagCategory category = AssetCatalogService.CreateCategory(
+                    "New Category",
+                    allowMultipleTags: true,
+                    TagCategoryUsage.Asset);
+                AssetCatalogService.Refresh();
 
-                    SelectObject(category);
-                    Repaint();
-                });
+                SelectCreatedObject(category);
             };
         }
 
@@ -40,17 +38,13 @@ namespace Genix.Editor.Windows
 
             EditorApplication.delayCall += () =>
             {
-                if (!this)
+                if (!this || !defaultCategory)
                     return;
 
-                CreateTagDialog.Open(defaultCategory, (displayName, category) =>
-                {
-                    SemanticTag tag = AssetCatalogService.CreateTag(displayName, category);
-                    AssetCatalogService.Refresh();
+                SemanticTag tag = AssetCatalogService.CreateTag("New Tag", defaultCategory);
+                AssetCatalogService.Refresh();
 
-                    SelectObject(tag);
-                    Repaint();
-                });
+                SelectCreatedObject(tag);
             };
         }
 
@@ -61,19 +55,21 @@ namespace Genix.Editor.Windows
                 if (!this)
                     return;
 
-                CreateAssetPoolDialog.Open(mode, (displayName, poolMode) =>
-                {
-                    AssetPool pool = AssetCatalogService.CreateAssetPool(displayName, poolMode);
-                    AssetCatalogService.Refresh();
+                AssetPool pool = AssetCatalogService.CreateAssetPool("New Asset Pool", mode);
+                AssetCatalogService.Refresh();
 
-                    SelectObject(pool);
-
-                    if (pool.IsStatic)
-                        _targetStaticPool = pool;
-
-                    Repaint();
-                });
+                SelectCreatedObject(pool);
             };
+        }
+
+        private void SelectCreatedObject(Object createdObject)
+        {
+            if (!createdObject)
+                return;
+
+            SelectObject(createdObject);
+            _focusCreatedObjectName = true;
+            Repaint();
         }
 
         private void DeleteSelectedAsset()
