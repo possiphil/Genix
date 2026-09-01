@@ -16,32 +16,9 @@ namespace Genix.Editor.Inspectors
     [CustomEditor(typeof(AssetDefinition))]
     public sealed partial class AssetDefinitionEditor : UnityEditor.Editor
     {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+        private const float MinimumLabelWidth = 155f;
+        private const float MaximumLabelWidth = 200f;
+        private const float LabelWidthRatio = 0.32f;
         private static readonly GUIContent AssetNameLabel = new(
             "Asset Name",
             "Designer-facing name used in pools, diagnostics, and generated object names.");
@@ -153,31 +130,36 @@ namespace Genix.Editor.Inspectors
 
         public override void OnInspectorGUI()
         {
-            serializedObject.Update();
+            float previousLabelWidth = EditorGUIUtility.labelWidth;
+            EditorGUIUtility.labelWidth = Mathf.Clamp(
+                EditorGUIUtility.currentViewWidth * LabelWidthRatio,
+                MinimumLabelWidth,
+                MaximumLabelWidth);
 
-            DrawAssetNameField();
-            DrawPrefabSection();
-
-            EditorGUILayout.Space(4f);
-
-            DrawPlacementSection();
-
-            EditorGUILayout.Space(4f);
-
-            if (DesignerUiPreferences.IsAdvanced)
+            try
             {
-                DrawSupportSurfaceSection();
+                serializedObject.Update();
+
+                DrawAssetNameField();
+                DrawPrefabSection();
 
                 EditorGUILayout.Space(4f);
 
-                DrawBoundsSection();
+                DrawPlacementSection();
 
-                EditorGUILayout.Space(6f);
+                EditorGUILayout.Space(4f);
+
+                DrawSemanticTagsSection();
+
+                if (DesignerUiPreferences.IsAdvanced)
+                    DrawAdvancedAssetSettings();
+
+                serializedObject.ApplyModifiedProperties();
             }
-
-            DrawSemanticTagsSection();
-
-            serializedObject.ApplyModifiedProperties();
+            finally
+            {
+                EditorGUIUtility.labelWidth = previousLabelWidth;
+            }
         }
 
         private void DrawAssetNameField()
@@ -214,6 +196,37 @@ namespace Genix.Editor.Inspectors
             EditorGUILayout.LabelField("Placement", EditorStyles.boldLabel);
 
             EditorGUILayout.PropertyField(_placementType, PlacementTypeLabel);
+
+            if (IsWallPlacementType())
+            {
+                DrawWallHeightSection();
+
+                EditorGUILayout.PropertyField(_randomRollRotation, new GUIContent(
+                    "Random Roll",
+                    "Try deterministic rotations around the wall normal while keeping the asset flush with the wall."));
+            }
+            else if (IsInsideSpacePlacementType())
+            {
+                EditorGUILayout.PropertyField(_randomYawRotation, RotationLabel("Yaw", "vertical axis"));
+                EditorGUILayout.PropertyField(_randomPitchRotation, RotationLabel("Pitch", "side axis"));
+                EditorGUILayout.PropertyField(_randomRollRotation, RotationLabel("Roll", "forward axis"));
+            }
+            else
+            {
+                EditorGUILayout.PropertyField(_randomYawRotation, RotationLabel("Yaw", "surface normal"));
+            }
+
+            EditorGUILayout.PropertyField(_orientationMode, OrientationModeLabel);
+
+            if (UsesSupportForward() && (IsWallPlacementType() || IsInsideSpacePlacementType()))
+            {
+                EditorGUILayout.HelpBox(
+                    IsWallPlacementType()
+                        ? "Wall assets already face the sampled wall normal. Use Random Roll to vary their rotation instead of Match Support Forward."
+                        : "Inside Space has no supporting surface. Match Support Forward therefore cannot resolve a direction.",
+                    MessageType.Warning);
+            }
+
             EditorGUILayout.PropertyField(_limitPlacements, new GUIContent(
                 "Limit Placements",
                 "Limit this asset across existing and newly planned Genix output in the target area."));
