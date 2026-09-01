@@ -159,6 +159,16 @@ namespace Genix.Editor.Utilities
             return new GUIContent(hasChanged ? $"{label} *" : label);
         }
 
+        /// <summary>Converts a percentage to a whole-item count, rounding halfway values up.</summary>
+        public static int RoundPercentageToCount(int totalCount, float percentage)
+        {
+            if (totalCount <= 0)
+                return 0;
+
+            float exactCount = totalCount * Mathf.Clamp(percentage, 0f, 100f) / 100f;
+            return Mathf.FloorToInt(exactCount + 0.5f);
+        }
+
         /// <summary>Clears text field focus.</summary>
         public static void ClearTextFieldFocus()
         {
