@@ -245,6 +245,123 @@ namespace Genix.Tests
             Assert.That(framed.size.z, Is.EqualTo(targetBounds.size.z));
         }
 
+        [Test]
+        public void CaptureDirectoryNamesAreFileSystemSafe()
+        {
+            string sanitized = GenerationEvaluationReviewCaptureService.Sanitize("Office / target: seed");
+
+            Assert.That(sanitized, Does.Not.Contain("/"));
+            foreach (char invalid in System.IO.Path.GetInvalidFileNameChars())
+                Assert.That(sanitized, Does.Not.Contain(invalid.ToString()));
+        }
+
+        [Test]
+        public void CaptureStatusValidatesManifestAndEveryImageHash()
+        {
+            string directory = Path.Combine(
+                Directory.GetParent(Application.dataPath)?.FullName ?? Environment.CurrentDirectory,
+                "Library",
+                "GenixTests",
+                Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            GenerationEvaluationReport report = ScriptableObject.CreateInstance<GenerationEvaluationReport>();
+            report.name = "Review Capture Test";
+
+            try
+            {
+                GenerationEvaluationRunRecord run = new()
+                {
+                    scenario = "Test Scenario",
+                    scenarioKind = "Spatial",
+                    scene = "Assets/Test.unity",
+                    targetId = "Target",
+                    seed = 42,
+                    requestedCount = 10,
+                    placedCount = 9,
+                    layoutGuid = "layout-guid",
+                    visualReviewCapturedAtUtc = "2026-09-01T12:00:00.0000000Z"
+                };
+                report.Initialize(new GenerationEvaluationCampaignResult
+                {
+                    createdAtUtc = "2026-09-01T10:00:00.0000000Z",
+                    runs = new List<GenerationEvaluationRunRecord> { run }
+                });
+
+                byte[] contactBytes = { 1, 2, 3 };
+                File.WriteAllBytes(Path.Combine(directory, "contact-sheet.png"), contactBytes);
+                string[] views = { "overview", "top", "side-x", "side-z" };
+                List<CaptureImageStub> images = new();
+                for (int index = 0; index < views.Length; index++)
+                {
+                    byte[] bytes = { (byte)(10 + index), (byte)(20 + index) };
+                    string file = views[index] + ".png";
+                    File.WriteAllBytes(Path.Combine(directory, file), bytes);
+                    images.Add(new CaptureImageStub
+                    {
+                        view = views[index],
+                        file = file,
+                        sha256 = ComputeSha256(bytes),
+                        orthographic = index > 0,
+                        viewportCrop = new Rect(0f, 0f, 1f, 1f),
+                        fixedSceneRendering = "translucent"
+                    });
+                }
+
+                CaptureManifestStub manifest = new()
+                {
+                    schemaVersion = GenerationEvaluationReviewCaptureService.CurrentManifestSchemaVersion,
+                    runIndex = 0,
+                    reportName = report.name,
+                    campaignCreatedAtUtc = report.CreatedAtUtc,
+                    capturedAtUtc = run.visualReviewCapturedAtUtc,
+                    scenario = run.scenario,
+                    scenarioKind = run.scenarioKind,
+                    scene = run.scene,
+                    targetId = run.targetId,
+                    seed = run.seed,
+                    requestedCount = run.requestedCount,
+                    placedCount = run.placedCount,
+                    layoutGuid = run.layoutGuid,
+                    imageWidth = GenerationEvaluationReviewCaptureService.ImageWidth,
+                    imageHeight = GenerationEvaluationReviewCaptureService.ImageHeight,
+                    contactSheetFile = "contact-sheet.png",
+                    contactSheetSha256 = ComputeSha256(contactBytes),
+                    images = images
+                };
+                string manifestPath = Path.Combine(directory, "manifest.json");
+                File.WriteAllText(manifestPath, JsonUtility.ToJson(manifest, true));
+                run.visualReviewCaptureManifestPath = manifestPath;
+                run.visualReviewCaptureManifestSha256 = ComputeFileSha256(manifestPath);
+
+                Assert.That(
+                    GenerationEvaluationReviewCaptureService.GetCaptureStatus(
+                        report,
+                        0,
+                        out string contactSheet,
+                        out string validError),
+                    Is.EqualTo(GenerationEvaluationReviewCaptureService.ReviewCaptureStatus.Valid),
+                    validError);
+                Assert.That(contactSheet, Is.EqualTo(Path.Combine(directory, "contact-sheet.png")));
+
+                File.WriteAllBytes(Path.Combine(directory, "side-z.png"), new byte[] { 99 });
+
+                Assert.That(
+                    GenerationEvaluationReviewCaptureService.GetCaptureStatus(
+                        report,
+                        0,
+                        out _,
+                        out string invalidError),
+                    Is.EqualTo(GenerationEvaluationReviewCaptureService.ReviewCaptureStatus.Invalid));
+                Assert.That(invalidError, Does.Contain("side-z.png").And.Contain("hash"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(report);
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+            }
+        }
+
         private static Texture2D CreateSolidTexture(Color color)
         {
             Texture2D texture = new(2, 2, TextureFormat.RGB24, false);
@@ -297,6 +414,42 @@ namespace Genix.Tests
             return BitConverter.ToString(sha256.ComputeHash(bytes))
                 .Replace("-", string.Empty)
                 .ToLower(CultureInfo.InvariantCulture);
+        }
+
+        [Serializable]
+        private sealed class CaptureManifestStub
+        {
+            public int schemaVersion;
+            public string reportAssetPath = string.Empty;
+            public string reportName = string.Empty;
+            public string campaignCreatedAtUtc = string.Empty;
+            public string capturedAtUtc = string.Empty;
+            public int runIndex;
+            public string scenario = string.Empty;
+            public string scenarioKind = string.Empty;
+            public string scene = string.Empty;
+            public string targetId = string.Empty;
+            public int seed;
+            public int requestedCount;
+            public int placedCount;
+            public string layoutAssetPath = string.Empty;
+            public string layoutGuid = string.Empty;
+            public int imageWidth;
+            public int imageHeight;
+            public string contactSheetFile = string.Empty;
+            public string contactSheetSha256 = string.Empty;
+            public List<CaptureImageStub> images = new();
+        }
+
+        [Serializable]
+        private sealed class CaptureImageStub
+        {
+            public string view = string.Empty;
+            public string file = string.Empty;
+            public string sha256 = string.Empty;
+            public bool orthographic;
+            public Rect viewportCrop;
+            public string fixedSceneRendering = string.Empty;
         }
     }
 }
