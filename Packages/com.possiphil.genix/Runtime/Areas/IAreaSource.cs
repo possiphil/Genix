@@ -41,8 +41,8 @@ namespace Genix.Areas
 
     /// <summary>
     /// Exposes whether an area build used its authoritative spatial representation or a degraded fallback.
-    /// Evaluation tooling uses this capability to reject methodologically invalid runs without coupling to
-    /// a specific spatial-system integration.
+    /// Diagnostics and validation tools can use this capability without coupling to a specific spatial-system
+    /// integration.
     /// </summary>
     public interface IAreaSourceIntegrityStatus
     {
