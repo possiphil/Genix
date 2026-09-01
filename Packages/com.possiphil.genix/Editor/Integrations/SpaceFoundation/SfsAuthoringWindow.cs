@@ -16,6 +16,16 @@ namespace Genix.SpaceFoundation.Editor
         private const int PreviewVolumeLimit = 500;
         private const float LabelWidth = 155f;
         private static readonly string[] PositionSourceNames = { "Manual", "Scene View Pivot", "Selection Center" };
+        private static readonly SfsAuthoringSizeMode[] BasicBoundedSizeModes =
+            { SfsAuthoringSizeMode.WorldUnits, SfsAuthoringSizeMode.FitSelection };
+        private static readonly string[] BasicBoundedSizeModeNames = { "World Units", "Fit Selection" };
+        private static readonly SfsAuthoringSizeMode[] AdvancedBoundedSizeModes =
+            { SfsAuthoringSizeMode.WorldUnits, SfsAuthoringSizeMode.VoxelCounts, SfsAuthoringSizeMode.FitSelection };
+        private static readonly string[] AdvancedBoundedSizeModeNames =
+            { "World Units", "Voxel Counts", "Fit Selection" };
+        private static readonly SfsAuthoringSizeMode[] RoomSizeModes =
+            { SfsAuthoringSizeMode.WorldUnits, SfsAuthoringSizeMode.VoxelCounts };
+        private static readonly string[] RoomSizeModeNames = { "World Units", "Voxel Counts" };
 
         [SerializeField] private SpaceFoundationSystem.SpaceFoundation _foundation;
         [SerializeField] private float _newFoundationVoxelSize = 1f;
@@ -324,9 +334,13 @@ namespace Genix.SpaceFoundation.Editor
 
         private void DrawBoundedFields()
         {
-            _sizeMode = (SfsAuthoringSizeMode)EditorGUILayout.EnumPopup(
-                new GUIContent("Size Input", "World size rounds up to complete cells. Cell count is exact. Fit Selection uses selected geometry."),
-                _sizeMode);
+            _sizeMode = DrawSizeModePopup(
+                new GUIContent("Size Input", "World size rounds up to complete cells. Fit Selection uses selected geometry. Exact voxel counts are available in Advanced mode."),
+                _sizeMode,
+                BasicBoundedSizeModes,
+                BasicBoundedSizeModeNames,
+                AdvancedBoundedSizeModes,
+                AdvancedBoundedSizeModeNames);
 
             if (_sizeMode == SfsAuthoringSizeMode.WorldUnits)
                 _worldSize = EditorGUILayout.Vector3Field("Requested Size (units)", _worldSize);
@@ -350,9 +364,17 @@ namespace Genix.SpaceFoundation.Editor
 
             if (!_usePerAxisRoomSizes)
             {
-                _sizeMode = (SfsAuthoringSizeMode)EditorGUILayout.EnumPopup(
-                    new GUIContent("Room Size Input", "Uniform room size in world units or exact voxel counts."),
-                    _sizeMode == SfsAuthoringSizeMode.FitSelection ? SfsAuthoringSizeMode.WorldUnits : _sizeMode);
+                if (DesignerUiPreferences.IsAdvanced || _sizeMode == SfsAuthoringSizeMode.VoxelCounts)
+                {
+                    _sizeMode = DrawSizeModePopup(
+                        new GUIContent("Room Size Input", "Use world units or an exact free-cell count for every room."),
+                        _sizeMode == SfsAuthoringSizeMode.FitSelection ? SfsAuthoringSizeMode.WorldUnits : _sizeMode,
+                        RoomSizeModes,
+                        RoomSizeModeNames,
+                        RoomSizeModes,
+                        RoomSizeModeNames);
+                }
+
                 if (_sizeMode == SfsAuthoringSizeMode.WorldUnits)
                     _worldSize = EditorGUILayout.Vector3Field("Room Size (units)", _worldSize);
                 else
@@ -452,30 +474,38 @@ namespace Genix.SpaceFoundation.Editor
             }
         }
 
-        private void DrawPlanSummary()
+        private static SfsAuthoringSizeMode DrawSizeModePopup(
+            GUIContent label,
+            SfsAuthoringSizeMode current,
+            IReadOnlyList<SfsAuthoringSizeMode> basicModes,
+            string[] basicNames,
+            IReadOnlyList<SfsAuthoringSizeMode> advancedModes,
+            string[] advancedNames)
         {
-            EditorGUILayout.LabelField("Preview", EditorStyles.boldLabel);
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            bool showAdvancedModes = DesignerUiPreferences.IsAdvanced ||
+                                     current == SfsAuthoringSizeMode.VoxelCounts;
+            IReadOnlyList<SfsAuthoringSizeMode> modes = showAdvancedModes ? advancedModes : basicModes;
+            string[] names = showAdvancedModes ? advancedNames : basicNames;
+            int currentIndex = 0;
+            for (int i = 0; i < modes.Count; i++)
             {
-                if (_plan == null)
-                {
-                    EditorGUILayout.HelpBox(_planError, MessageType.Error);
-                    return;
-                }
+                if (modes[i] == current)
+                    currentIndex = i;
+            }
 
-                EditorGUILayout.LabelField("Locations", _plan.LocationCount.ToString());
-                EditorGUILayout.LabelField("Delimiters", _plan.Delimiters.Count.ToString());
-                EditorGUILayout.LabelField("Anchors", _plan.Anchors.Count.ToString());
-                EditorGUILayout.Vector3Field("Requested Center", _plan.RequestedCenter);
-                float centerDelta = Vector3.Distance(_plan.RequestedCenter, _plan.ActualCenter);
-                EditorGUILayout.Vector3Field(new GUIContent(
-                        "Actual Center",
-                        centerDelta > 0.0001f
-                            ? $"Center snapped by {centerDelta:0.###} world units to align with the SFS voxel grid."
-                            : "Voxel-aligned center used by the generated layout."),
-                    _plan.ActualCenter);
-                EditorGUILayout.Vector3Field("Requested Size", _plan.RequestedSize);
-                EditorGUILayout.Vector3Field(new GUIContent(
+            int selectedIndex = EditorGUILayout.Popup(label, currentIndex, names);
+            return modes[Mathf.Clamp(selectedIndex, 0, modes.Count - 1)];
+        }
+
+        private void DrawActualSize(string tooltip = null)
+        {
+            if (!DesignerUiPreferences.IsAdvanced || _plan == null)
+                return;
+
+            using (new EditorGUI.DisabledScope(true))
+            {
+                EditorGUILayout.Vector3Field(
+                    new GUIContent(
                         "Actual Size",
                         _plan.InteriorVolumes.Count > PreviewVolumeLimit
                             ? $"Scene preview is limited to {PreviewVolumeLimit} of {_plan.InteriorVolumes.Count} interior volumes; creation is not limited."
