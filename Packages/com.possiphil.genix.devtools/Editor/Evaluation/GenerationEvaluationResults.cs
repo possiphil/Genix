@@ -163,6 +163,17 @@ namespace Genix.Editor.Evaluation
 
         /// <summary>Reviewer notes supporting the assigned visual rating.</summary>
         public string visualNotes = string.Empty;
+
+        /// <summary>Project-relative path of the standardized review-capture manifest.</summary>
+        public string visualReviewCaptureManifestPath = string.Empty;
+
+        /// <summary>SHA-256 digest of the review-capture manifest.</summary>
+        public string visualReviewCaptureManifestSha256 = string.Empty;
+
+        /// <summary>UTC timestamp at which the review views were captured.</summary>
+        public string visualReviewCapturedAtUtc = string.Empty;
+
+        /// <summary>Automatic assertion results recorded for the run.</summary>
         public List<GenerationEvaluationCheckRecord> checks = new();
 
         /// <summary>Gets the aggregate automatic-evidence verdict without folding unavailable evidence into a pass.</summary>
