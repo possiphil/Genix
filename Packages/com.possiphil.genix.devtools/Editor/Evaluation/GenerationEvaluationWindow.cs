@@ -99,6 +99,7 @@ namespace Genix.Editor.Evaluation
             }
         }
 
+        /// <summary>Opens the Genix Evaluation window.</summary>
         [MenuItem("Tools/Genix Developer/Evaluation", false, 30)]
         public static void Open()
         {
@@ -156,37 +157,70 @@ namespace Genix.Editor.Evaluation
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
                 DrawSuiteDropdown();
-
-                using (new EditorGUI.DisabledScope(GenerationEvaluationRunner.IsRunning))
-                {
-                    if (GUILayout.Button(
-                            new GUIContent("Create", "Create and select a new evaluation suite."),
-                            EditorStyles.toolbarButton,
-                            GUILayout.Width(56f)))
-                        CreateSuite();
-
-                    using (new EditorGUI.DisabledScope(!_suite))
-                    {
-                        if (GUILayout.Button(
-                                new GUIContent("Clean Up", "Delete superseded evaluation layouts while retaining layouts referenced by current reports."),
-                                EditorStyles.toolbarButton,
-                                GUILayout.Width(66f)))
-                            CleanUpEvaluationLayouts();
-                    }
-                }
+                DrawSuiteActions();
 
                 GUILayout.FlexibleSpace();
 
                 DrawReportDropdown();
-
-                using (new EditorGUI.DisabledScope(!_report))
-                {
-                    if (GUILayout.Button(new GUIContent("Export", "Export the selected report as JSON plus run, check, and aggregate CSV files including current visual ratings."), EditorStyles.toolbarButton, GUILayout.Width(54f)))
-                        ExportReport();
-                }
+                DrawReportActions();
             }
         }
 
+        private void DrawSuiteActions()
+        {
+            using (new EditorGUI.DisabledScope(GenerationEvaluationRunner.IsRunning))
+            {
+                if (GUILayout.Button(
+                        new GUIContent("Suite Actions", "Create an evaluation suite or clean up superseded layouts."),
+                        EditorStyles.toolbarDropDown,
+                        GUILayout.Width(102f)))
+                    ShowSuiteActionsMenu();
+            }
+        }
+
+        private void ShowSuiteActionsMenu()
+        {
+            GenericMenu menu = new();
+            menu.AddItem(new GUIContent("Create Suite…"), false, CreateSuite);
+            menu.AddSeparator(string.Empty);
+
+            if (_suite)
+            {
+                menu.AddItem(
+                    new GUIContent("Clean Up Layouts…"),
+                    false,
+                    CleanUpEvaluationLayouts);
+            }
+            else
+            {
+                menu.AddDisabledItem(new GUIContent("Clean Up Layouts…"));
+            }
+
+            menu.ShowAsContext();
+        }
+
+        private void DrawReportActions()
+        {
+            using (new EditorGUI.DisabledScope(!_report))
+            {
+                if (GUILayout.Button(new GUIContent("Export", "Export the selected report as JSON plus run, check, and aggregate CSV files including current visual ratings."), EditorStyles.toolbarButton, GUILayout.Width(48f)))
+                    ExportReport();
+
+                if (GUILayout.Button(
+                        new GUIContent(
+                            "Capture Missing",
+                            "Capture only layouts without a complete, valid set of review images. Existing valid captures are retained."),
+                        EditorStyles.toolbarButton,
+                        GUILayout.Width(98f)))
+                    CaptureReportReviewViews(false);
+
+                if (GUILayout.Button(
+                        new GUIContent(string.Empty, "Open additional review-capture actions."),
+                        EditorStyles.toolbarDropDown,
+                        GUILayout.Width(18f)))
+                    ShowReviewCaptureMenu();
+            }
+        }
 
         private void ShowReviewCaptureMenu()
         {
@@ -216,11 +250,12 @@ namespace Genix.Editor.Evaluation
                 () => CaptureReportReviewViews(true));
             menu.ShowAsContext();
         }
-        private void DrawSuiteDropdown()
+
+        private void DrawSuiteDropdown(float minimumWidth = 80f)
         {
             if (_evaluationSuites.Length == 0)
             {
-                DrawEmptyToolbarDropdown("No Evaluation Suites", 180f, 280f);
+                DrawEmptyToolbarDropdown("No Evaluation Suites", minimumWidth, 190f);
                 return;
             }
 
@@ -233,17 +268,17 @@ namespace Genix.Editor.Evaluation
                 selectedIndex,
                 _evaluationSuiteOptions,
                 EditorStyles.toolbarPopup,
-                GUILayout.MinWidth(180f),
-                GUILayout.MaxWidth(280f));
+                GUILayout.MinWidth(minimumWidth),
+                GUILayout.MaxWidth(190f));
             if (EditorGUI.EndChangeCheck())
                 SetSuite(_evaluationSuites[Mathf.Clamp(selectedIndex, 0, _evaluationSuites.Length - 1)]);
         }
 
-        private void DrawReportDropdown()
+        private void DrawReportDropdown(float minimumWidth = 260f)
         {
             if (_evaluationReports.Length == 0)
             {
-                DrawEmptyToolbarDropdown("No Evaluation Reports", 170f, 300f);
+                DrawEmptyToolbarDropdown("No Evaluation Reports", minimumWidth, 230f);
                 return;
             }
 
@@ -256,7 +291,7 @@ namespace Genix.Editor.Evaluation
                 selectedIndex,
                 _evaluationReportOptions,
                 EditorStyles.toolbarPopup,
-                GUILayout.MinWidth(170f),
+                GUILayout.MinWidth(minimumWidth),
                 GUILayout.MaxWidth(300f));
             if (EditorGUI.EndChangeCheck())
                 SetReport(_evaluationReports[Mathf.Clamp(selectedIndex, 0, _evaluationReports.Length - 1)]);
@@ -1204,11 +1239,12 @@ namespace Genix.Editor.Evaluation
             int invalid = _report.Runs.Count(run => run.HasInvalidVisualReviewEvidence);
             int reviewable = _report.Runs.Count(run => run.HasLayoutReference);
             int valid = _report.Runs.Count(run => run.VisualReviewEvidenceValid);
-            _validationMessage = invalid > 0
+            string exportWarning = invalid > 0
                 ? $"Export retained {invalid:N0} run(s) with invalid visual-review evidence. Review runs.csv and summary.csv before using the export."
                 : valid < reviewable
                     ? $"Export retained {reviewable - valid:N0} saved layout(s) without complete valid visual-review evidence."
                     : string.Empty;
+            SetValidationMessage(exportWarning, MessageType.Warning);
             EditorUtility.RevealInFinder(directory);
         }
 
