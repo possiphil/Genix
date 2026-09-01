@@ -46,10 +46,10 @@ namespace Genix.SpaceFoundation.Editor
         private List<SfsAuthoringValidationMessage> _sceneMessages = new();
         private bool _sceneValidationHasRun;
 
-        [MenuItem("Tools/Genix/SFS Authoring", false, 20)]
+        [MenuItem("Tools/Genix/Space Setup", false, 20)]
         public static void Open()
         {
-            SfsAuthoringWindow window = GenixWindowDocking.Open<SfsAuthoringWindow>("Genix SFS Authoring");
+            SfsAuthoringWindow window = GenixWindowDocking.Open<SfsAuthoringWindow>("Genix Space Setup");
             window.minSize = new Vector2(520f, 600f);
         }
 
@@ -503,7 +503,7 @@ namespace Genix.SpaceFoundation.Editor
             GameObject created = SfsAuthoringSceneBuilder.CreateLayout(_plan, foundation, out string error);
             if (!created)
             {
-                EditorUtility.DisplayDialog("SFS Authoring", error, "OK");
+                EditorUtility.DisplayDialog("Genix Space Setup", error, "OK");
                 return;
             }
 
