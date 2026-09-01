@@ -35,10 +35,6 @@ namespace Genix.Areas
     /// <summary>Optional capability exposed by area sources with manually invalidatable caches.</summary>
     public interface IAreaCacheControl
     {
-        /// <summary>Gets the designer-facing label for the cache-clear command.</summary>
-        string ClearCacheLabel { get; }
-        /// <summary>Gets an explanation of which cached data the command invalidates.</summary>
-        string ClearCacheTooltip { get; }
         /// <summary>Invalidates all spatial data owned by this area source.</summary>
         void ClearCache();
     }

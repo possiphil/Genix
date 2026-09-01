@@ -34,13 +34,6 @@ namespace Genix.SpaceFoundation.Editor
         /// <inheritdoc />
         public string SpatialDataStatusMessage => _spatialDataStatusMessage;
 
-        /// <summary>Gets clear cache label.</summary>
-        public string ClearCacheLabel => "Clear SFS Cache";
-
-        /// <summary>Gets clear cache tooltip.</summary>
-        public string ClearCacheTooltip =>
-            "Clear Genix's cached Space Foundation subspaces and derived placement areas.";
-
         /// <summary>Gets source info.</summary>
         public SpatialSourceInfo SourceInfo => new(
             "Space Foundation location",

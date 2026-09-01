@@ -538,14 +538,6 @@ namespace Genix.Editor.Windows
             GenericMenu menu = new();
             menu.AddItem(SaveLayoutButtonContent, false, SaveCurrentLayout);
 
-            if (CreateAreaSource() is IAreaCacheControl cacheControl)
-            {
-                menu.AddItem(
-                    new GUIContent(cacheControl.ClearCacheLabel, cacheControl.ClearCacheTooltip),
-                    false,
-                    () => ClearAreaCache(cacheControl));
-            }
-
             if (DiagnosticsStore.LastDiagnostics != null)
             {
                 menu.AddItem(
@@ -557,14 +549,6 @@ namespace Genix.Editor.Windows
             menu.AddSeparator(string.Empty);
             menu.AddItem(ClearGeneratedButtonContent, false, ClearGeneratedObjects);
             menu.ShowAsContext();
-        }
-
-        private static void ClearAreaCache(IAreaCacheControl cacheControl)
-        {
-            cacheControl.ClearCache();
-            PlacementSolver.ClearCandidateCache();
-            PlacementSolver.ClearSceneObjectCache();
-            Debug.Log($"Genix cache cleared via {cacheControl.ClearCacheLabel}.");
         }
 
         private static void ClearLastRun()
