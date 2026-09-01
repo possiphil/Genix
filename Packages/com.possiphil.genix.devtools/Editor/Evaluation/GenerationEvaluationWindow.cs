@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Genix.Areas;
 using Genix.Core;
+using Genix.Editor.Common;
 using Genix.Editor.Drawers;
 using Genix.Editor.Infrastructure;
 using Genix.Editor.Layouts;
@@ -23,6 +24,7 @@ namespace Genix.Editor.Evaluation
     {
         private const string SelectedSuiteKey = "Genix.Evaluations.SelectedSuite";
         private const string SelectedReportKey = "Genix.Evaluations.SelectedReport";
+        private const string ReviewCaptureSessionKey = "Genix.Evaluations.ReviewCaptureRunning";
         private const float ScenarioConfigurationMinHeight = 255f;
         private const float ScenarioControlsHeight = 20f;
         private const float PaneSpacing = 6f;
@@ -108,12 +110,20 @@ namespace Genix.Editor.Evaluation
         {
             GenerationEvaluationRunner.Changed += HandleRunnerChanged;
             EditorApplication.projectChanged += HandleProjectChanged;
+            EditorApplication.update += UpdateValidationMessageTimeout;
             RefreshSelectableAssets();
 
             GenerationEvaluationSuite rememberedSuite = LoadRemembered<GenerationEvaluationSuite>(SelectedSuiteKey);
             GenerationEvaluationReport rememberedReport = LoadRemembered<GenerationEvaluationReport>(SelectedReportKey);
             SetSuite(rememberedSuite ? rememberedSuite : _evaluationSuites.FirstOrDefault());
             SetReport(rememberedReport ? rememberedReport : _evaluationReports.FirstOrDefault());
+
+            if (EditorCampaignSession.ConsumeInterruptedMarker(ReviewCaptureSessionKey))
+            {
+                SetValidationMessage(
+                    "The previous review capture was interrupted. Capture Missing resumes with the remaining layouts.",
+                    MessageType.Warning);
+            }
         }
 
         private void OnDisable()
@@ -177,6 +187,35 @@ namespace Genix.Editor.Evaluation
             }
         }
 
+
+        private void ShowReviewCaptureMenu()
+        {
+            GenericMenu menu = new();
+            menu.AddItem(
+                new GUIContent("Create Review PDF"),
+                false,
+                () => CreateReviewPdf(true));
+
+            string existingPdf = GenerationEvaluationReviewPdfService.GetExistingPdfPath(_report);
+            if (string.IsNullOrWhiteSpace(existingPdf))
+            {
+                menu.AddDisabledItem(new GUIContent("Open Review PDF"));
+            }
+            else
+            {
+                menu.AddItem(
+                    new GUIContent("Open Review PDF"),
+                    false,
+                    () => Application.OpenURL(new Uri(existingPdf).AbsoluteUri));
+            }
+
+            menu.AddSeparator(string.Empty);
+            menu.AddItem(
+                new GUIContent("Recapture All…"),
+                false,
+                () => CaptureReportReviewViews(true));
+            menu.ShowAsContext();
+        }
         private void DrawSuiteDropdown()
         {
             if (_evaluationSuites.Length == 0)
@@ -899,6 +938,30 @@ namespace Genix.Editor.Evaluation
                         : "Loads the run's source scene and applies this saved observation without saving the scene.";
                     if (GUILayout.Button(new GUIContent(label, tooltip), GUILayout.Height(25f)))
                         OpenRun(run);
+
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        string contactSheet = GenerationEvaluationReviewCaptureService
+                            .GetExistingContactSheetPath(run);
+                        bool hasExistingCapture = !string.IsNullOrWhiteSpace(
+                            GenerationEvaluationReviewCaptureService.GetExistingManifestPath(run));
+                        string captureLabel = hasExistingCapture ? "Recapture Views" : "Capture Views";
+                        if (GUILayout.Button(
+                                new GUIContent(
+                                    captureLabel,
+                                    "Apply this layout and render the overview, orthographic top view, and two perpendicular side views. A 2x2 contact sheet and a hashed manifest are retained outside Assets."),
+                                GUILayout.Height(25f)))
+                            CaptureSelectedReviewViews();
+
+                        using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(contactSheet)))
+                        {
+                            if (GUILayout.Button(
+                                    new GUIContent("Reveal Captures", "Reveal this run's retained review images and 2x2 contact sheet."),
+                                    GUILayout.Width(120f),
+                                    GUILayout.Height(25f)))
+                                EditorUtility.RevealInFinder(contactSheet);
+                        }
+                    }
                 }
             }
         }
@@ -1129,6 +1192,185 @@ namespace Genix.Editor.Evaluation
             EditorUtility.RevealInFinder(directory);
         }
 
+        private void CaptureSelectedReviewViews()
+        {
+            if (!_report || _selectedRun < 0 || _selectedRun >= _report.Runs.Count)
+                return;
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+
+            if (!GenerationEvaluationReviewCaptureService.CaptureRun(
+                    _report,
+                    _selectedRun,
+                    out string contactSheet,
+                    out string error))
+            {
+                SetValidationMessage(error, MessageType.Error);
+                return;
+            }
+
+            SetValidationMessage(
+                "Captured four standardized review views and one contact sheet for the selected run.",
+                MessageType.Info);
+            EditorUtility.RevealInFinder(contactSheet);
+        }
+
+        private void CaptureReportReviewViews(bool recaptureAll)
+        {
+            if (!_report)
+                return;
+
+            int[] availableRunIndices = _report.Runs
+                .Select((run, index) => new { Run = run, Index = index })
+                .Where(item => item.Run.HasLayoutReference && !item.Run.HasMissingLayoutAsset)
+                .Select(item => item.Index)
+                .ToArray();
+            if (availableRunIndices.Length == 0)
+            {
+                SetValidationMessage(
+                    "The selected report contains no available saved layouts.",
+                    MessageType.Warning);
+                return;
+            }
+
+            List<int> runIndices = new(availableRunIndices.Length);
+            int retained = 0;
+            if (recaptureAll)
+            {
+                runIndices.AddRange(availableRunIndices);
+            }
+            else
+            {
+                try
+                {
+                    for (int index = 0; index < availableRunIndices.Length; index++)
+                    {
+                        int runIndex = availableRunIndices[index];
+                        GenerationEvaluationRunRecord run = _report.Runs[runIndex];
+                        if (EditorUtility.DisplayCancelableProgressBar(
+                                "Checking Review Captures",
+                                $"{index + 1:N0}/{availableRunIndices.Length:N0}: {run.scenario}, seed {run.seed}",
+                                index / (float)availableRunIndices.Length))
+                        {
+                            SetValidationMessage("Review-capture validation cancelled.", MessageType.Info);
+                            return;
+                        }
+
+                        GenerationEvaluationReviewCaptureService.ReviewCaptureStatus status =
+                            GenerationEvaluationReviewCaptureService.GetCaptureStatus(
+                                _report,
+                                runIndex,
+                                out _,
+                                out _);
+                        if (status == GenerationEvaluationReviewCaptureService.ReviewCaptureStatus.Valid)
+                            retained++;
+                        else
+                            runIndices.Add(runIndex);
+                    }
+                }
+                finally
+                {
+                    EditorUtility.ClearProgressBar();
+                }
+
+                if (runIndices.Count == 0)
+                {
+                    CreateReviewPdf(
+                        true,
+                        $"All {retained:N0} available layouts already have valid review captures.");
+                    return;
+                }
+            }
+
+            string title = recaptureAll ? "Recapture All Review Views" : "Capture Missing Review Views";
+            string message = recaptureAll
+                ? $"This will recapture all {runIndices.Count:N0} available layouts. Each existing capture is replaced only after its new image set is complete. Continue?"
+                : $"This will capture {runIndices.Count:N0} missing or invalid layout(s) and retain {retained:N0} valid capture(s). Continue?";
+            string confirmLabel = recaptureAll ? "Recapture All" : "Capture Missing";
+            if (!EditorUtility.DisplayDialog(
+                    title,
+                    message,
+                    confirmLabel,
+                    "Cancel") ||
+                !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            {
+                return;
+            }
+
+            int captured = 0;
+            bool completed = false;
+            string firstManifest = string.Empty;
+            string reportPath = AssetDatabase.GetAssetPath(_report);
+            try
+            {
+                using (EditorCampaignSession.Begin(ReviewCaptureSessionKey))
+                {
+                    foreach (int runIndex in runIndices)
+                    {
+                        _report = AssetDatabase.LoadAssetAtPath<GenerationEvaluationReport>(reportPath);
+                        GenerationEvaluationRunRecord run = _report.Runs[runIndex];
+                        if (EditorUtility.DisplayCancelableProgressBar(
+                                "Genix Visual Review Capture",
+                                $"{captured + 1:N0}/{runIndices.Count:N0}: {run.scenario}, seed {run.seed}",
+                                captured / (float)runIndices.Count))
+                        {
+                            SetValidationMessage(
+                                $"Review capture cancelled after {captured:N0} layout(s). Capture Missing can resume the batch.",
+                                MessageType.Warning);
+                            break;
+                        }
+
+                        if (!GenerationEvaluationReviewCaptureService.CaptureRun(
+                                _report,
+                                runIndex,
+                                out _,
+                                out string error))
+                        {
+                            SetValidationMessage(
+                                $"Review capture stopped after {captured:N0} layout(s). {error}",
+                                MessageType.Error);
+                            break;
+                        }
+
+                        captured++;
+                        firstManifest = firstManifest.Length > 0
+                            ? firstManifest
+                            : GenerationEvaluationReviewCaptureService.GetExistingManifestPath(
+                                _report.Runs[runIndex]);
+                    }
+                }
+
+                if (captured == runIndices.Count)
+                    completed = true;
+            }
+            catch (Exception exception)
+            {
+                SetValidationMessage(
+                    $"Review capture stopped after {captured:N0} layout(s). {exception.Message}",
+                    MessageType.Error);
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+                _report = AssetDatabase.LoadAssetAtPath<GenerationEvaluationReport>(reportPath);
+                if (_report)
+                {
+                    _selectedRun = Mathf.Clamp(_selectedRun, 0, Mathf.Max(0, _report.Runs.Count - 1));
+                    AssetDatabase.SaveAssetIfDirty(_report);
+                }
+            }
+
+            if (completed)
+            {
+                CreateReviewPdf(
+                    true,
+                    $"Captured four standardized views and one contact sheet for {captured:N0} layout(s).");
+            }
+            else if (!string.IsNullOrWhiteSpace(firstManifest))
+            {
+                EditorUtility.RevealInFinder(Path.GetDirectoryName(firstManifest));
+            }
+        }
 
         private bool CreateReviewPdf(bool revealInFinder, string successPrefix = "")
         {
@@ -1172,6 +1414,7 @@ namespace Genix.Editor.Evaluation
                 EditorUtility.ClearProgressBar();
             }
         }
+
         private void CleanUpEvaluationLayouts()
         {
             GenerationEvaluationLayoutCleanupPlan plan =
