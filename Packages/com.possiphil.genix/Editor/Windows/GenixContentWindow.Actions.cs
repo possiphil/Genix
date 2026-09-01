@@ -136,95 +136,8 @@ namespace Genix.Editor.Windows
             if (!confirmed)
                 return;
 
-            if (_targetStaticPool == pool)
-                _targetStaticPool = null;
-
             ClearSelection();
             AssetCatalogService.DeleteAssetPool(pool);
-        }
-
-        private void AddSelectedAssetToTargetPool()
-        {
-            if (!_targetStaticPool)
-            {
-                ShowStaticPoolMessage("No target static pool selected.", MessageType.Warning);
-                return;
-            }
-
-            if (!_selectedAsset)
-            {
-                ShowStaticPoolMessage("No asset selected.", MessageType.Warning);
-                return;
-            }
-
-            if (_targetStaticPool.StaticAssets.Contains(_selectedAsset))
-            {
-                ShowStaticPoolMessage(
-                    $"'{_selectedAsset.AssetName}' is already in '{_targetStaticPool.name}'.",
-                    MessageType.Warning);
-
-                return;
-            }
-
-            _targetStaticPool.AddStaticAsset(_selectedAsset);
-            EditorUtility.SetDirty(_targetStaticPool);
-            AssetDatabase.SaveAssets();
-
-            ShowStaticPoolMessage(
-                $"Added '{_selectedAsset.AssetName}' to '{_targetStaticPool.name}'.",
-                MessageType.Info);
-        }
-
-        private void AddFilteredAssetsToTargetPool(IReadOnlyList<AssetDefinition> filteredAssets)
-        {
-            if (!_targetStaticPool)
-            {
-                ShowStaticPoolMessage("No target static pool selected.", MessageType.Warning);
-                return;
-            }
-
-            List<AssetDefinition> candidates = filteredAssets
-                .Where(asset => asset)
-                .Distinct()
-                .ToList();
-
-            if (candidates.Count == 0)
-            {
-                ShowStaticPoolMessage("No filtered assets to add.", MessageType.Warning);
-                return;
-            }
-
-            List<AssetDefinition> newAssets = candidates
-                .Where(asset => !_targetStaticPool.StaticAssets.Contains(asset))
-                .ToList();
-
-            int duplicateCount = candidates.Count - newAssets.Count;
-
-            if (newAssets.Count == 0)
-            {
-                ShowStaticPoolMessage(
-                    $"All {candidates.Count} filtered assets are already in '{_targetStaticPool.name}'.",
-                    MessageType.Warning);
-
-                return;
-            }
-
-            _targetStaticPool.AddStaticAssets(newAssets);
-            EditorUtility.SetDirty(_targetStaticPool);
-            AssetDatabase.SaveAssets();
-
-            if (duplicateCount > 0)
-            {
-                ShowStaticPoolMessage(
-                    $"Added {newAssets.Count} assets to '{_targetStaticPool.name}'. {duplicateCount} were already included.",
-                    MessageType.Warning);
-
-                return;
-            }
-
-            ShowStaticPoolMessage(
-                $"Added {newAssets.Count} assets to '{_targetStaticPool.name}'.",
-                MessageType.Info);
         }
 
         private TagCategory GetTargetCategoryForNewTag()
@@ -515,7 +428,6 @@ namespace Genix.Editor.Windows
                 return;
 
             _selectedPool = null;
-            _targetStaticPool = null;
             DestroySelectedObjectEditor();
 
             AssetCatalogService.ClearAssetPools();
@@ -538,7 +450,6 @@ namespace Genix.Editor.Windows
             _selectedSemanticTag = null;
             _selectedPool = null;
             _selectedLayout = null;
-            _targetStaticPool = null;
 
             DestroySelectedObjectEditor();
 

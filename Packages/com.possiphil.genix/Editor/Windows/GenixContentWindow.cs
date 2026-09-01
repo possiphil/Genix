@@ -66,10 +66,6 @@ namespace Genix.Editor.Windows
 
         private int _prefabCreationSlotPickerControlId = -1;
 
-        private string _staticPoolMessage;
-        private MessageType _staticPoolMessageType = MessageType.Info;
-        private double _staticPoolMessageUntil;
-
         private readonly List<GameObject> _prefabsToCreate = new();
 
         private string _assetCreationMessage;
