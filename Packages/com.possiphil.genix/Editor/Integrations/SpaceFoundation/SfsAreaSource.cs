@@ -11,7 +11,7 @@ using SfsSpace = SpaceFoundationSystem.Space;
 namespace Genix.SpaceFoundation.Editor
 {
     /// <summary>Adapts a Space Foundation System space to the Genix spatial-area contract.</summary>
-    public sealed class SfsAreaSource : IAreaSource, IAreaCacheControl, IAreaSourceEvaluationStatus
+    public sealed class SfsAreaSource : IAreaSource, IAreaCacheControl, IAreaSourceIntegrityStatus
     {
         private readonly SfsSpace _space;
         private bool _usedAuthoritativeSpatialData;

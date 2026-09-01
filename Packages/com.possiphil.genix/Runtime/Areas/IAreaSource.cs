@@ -48,7 +48,7 @@ namespace Genix.Areas
     /// Evaluation tooling uses this capability to reject methodologically invalid runs without coupling to
     /// a specific spatial-system integration.
     /// </summary>
-    public interface IAreaSourceEvaluationStatus
+    public interface IAreaSourceIntegrityStatus
     {
         /// <summary>Gets whether the most recent successful area build used authoritative spatial data.</summary>
         bool UsedAuthoritativeSpatialData { get; }
