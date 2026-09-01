@@ -237,6 +237,108 @@ namespace Genix.Editor.Evaluation
             return image;
         }
 
+        private static Texture2D CropOverviewToVisibleContent(
+            Texture2D source,
+            Color backgroundColor,
+            out Rect viewportCrop)
+        {
+            if (!TryCalculateOverviewCrop(source, backgroundColor, out viewportCrop) ||
+                viewportCrop.width >= 0.995f && viewportCrop.height >= 0.995f)
+            {
+                viewportCrop = new Rect(0f, 0f, 1f, 1f);
+                return source;
+            }
+
+            RenderTexture croppedRender = RenderTexture.GetTemporary(
+                ImageWidth,
+                ImageHeight,
+                0,
+                RenderTextureFormat.ARGB32);
+            RenderTexture previous = RenderTexture.active;
+            try
+            {
+                Graphics.Blit(
+                    source,
+                    croppedRender,
+                    new Vector2(viewportCrop.width, viewportCrop.height),
+                    new Vector2(viewportCrop.x, viewportCrop.y));
+                RenderTexture.active = croppedRender;
+                Texture2D cropped = new(ImageWidth, ImageHeight, TextureFormat.RGB24, false);
+                cropped.ReadPixels(new Rect(0f, 0f, ImageWidth, ImageHeight), 0, 0, false);
+                cropped.Apply(false, false);
+                return cropped;
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(croppedRender);
+            }
+        }
+
+        internal static bool TryCalculateOverviewCrop(
+            Texture2D image,
+            Color backgroundColor,
+            out Rect viewportCrop)
+        {
+            viewportCrop = new Rect(0f, 0f, 1f, 1f);
+            if (!image || image.width <= 0 || image.height <= 0)
+                return false;
+
+            Color32 background = backgroundColor;
+            Color32[] pixels = image.GetPixels32();
+            int minX = image.width;
+            int minY = image.height;
+            int maxX = -1;
+            int maxY = -1;
+            for (int y = 0; y < image.height; y++)
+            {
+                int row = y * image.width;
+                for (int x = 0; x < image.width; x++)
+                {
+                    Color32 pixel = pixels[row + x];
+                    int difference = Mathf.Max(
+                        Mathf.Abs(pixel.r - background.r),
+                        Mathf.Abs(pixel.g - background.g),
+                        Mathf.Abs(pixel.b - background.b));
+                    if (difference <= BackgroundColorThreshold)
+                        continue;
+
+                    minX = Mathf.Min(minX, x);
+                    minY = Mathf.Min(minY, y);
+                    maxX = Mathf.Max(maxX, x);
+                    maxY = Mathf.Max(maxY, y);
+                }
+            }
+
+            if (maxX < minX || maxY < minY)
+                return false;
+
+            float contentWidth = maxX - minX + 1f;
+            float contentHeight = maxY - minY + 1f;
+            float cropWidth = Mathf.Min(
+                image.width,
+                contentWidth * (1f + OverviewContentPadding * 2f));
+            float cropHeight = Mathf.Min(
+                image.height,
+                contentHeight * (1f + OverviewContentPadding * 2f));
+            float targetAspect = image.width / (float)image.height;
+            if (cropWidth / cropHeight < targetAspect)
+                cropWidth = Mathf.Min(image.width, cropHeight * targetAspect);
+            else
+                cropHeight = Mathf.Min(image.height, cropWidth / targetAspect);
+
+            float centerX = (minX + maxX + 1f) * 0.5f;
+            float centerY = (minY + maxY + 1f) * 0.5f;
+            float cropX = Mathf.Clamp(centerX - cropWidth * 0.5f, 0f, image.width - cropWidth);
+            float cropY = Mathf.Clamp(centerY - cropHeight * 0.5f, 0f, image.height - cropHeight);
+            viewportCrop = new Rect(
+                cropX / image.width,
+                cropY / image.height,
+                cropWidth / image.width,
+                cropHeight / image.height);
+            return true;
+        }
+
         private static float ProjectedExtent(Vector3 extents, Vector3 axis) =>
             Mathf.Abs(axis.x) * extents.x +
             Mathf.Abs(axis.y) * extents.y +
@@ -263,6 +365,15 @@ namespace Genix.Editor.Evaluation
             !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
             !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
             !float.IsNaN(value.z) && !float.IsInfinity(value.z);
+
+        private static bool IsValidViewportCrop(Rect crop) =>
+            !float.IsNaN(crop.x) && !float.IsInfinity(crop.x) &&
+            !float.IsNaN(crop.y) && !float.IsInfinity(crop.y) &&
+            !float.IsNaN(crop.width) && !float.IsInfinity(crop.width) &&
+            !float.IsNaN(crop.height) && !float.IsInfinity(crop.height) &&
+            crop.x >= 0f && crop.y >= 0f &&
+            crop.width > 0f && crop.height > 0f &&
+            crop.xMax <= 1.0001f && crop.yMax <= 1.0001f;
 
         private static string GetProjectRoot() =>
             Directory.GetParent(Application.dataPath)?.FullName ?? Environment.CurrentDirectory;
