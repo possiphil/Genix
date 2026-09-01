@@ -360,5 +360,152 @@ namespace Genix.Editor.Evaluation
             public Rect viewportCrop;
             public string fixedSceneRendering = string.Empty;
         }
+
+        private sealed class FixedSceneTransparencyScope : IDisposable
+        {
+            private readonly List<(Renderer Renderer, Material[] Materials)> _renderers = new();
+            private readonly Dictionary<Material, Material> _materialCopies = new();
+
+            public string RenderingMode => _renderers.Count > 0 ? "translucent" : "not-present";
+
+            public FixedSceneTransparencyScope(Transform generatedParent)
+            {
+                Scene scene = SceneManager.GetActiveScene();
+                foreach (Renderer renderer in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
+                {
+                    if (!renderer || renderer.gameObject.scene != scene ||
+                        generatedParent && renderer.transform.IsChildOf(generatedParent))
+                    {
+                        continue;
+                    }
+
+                    Material[] materials = renderer.sharedMaterials;
+                    if (materials.Length == 0)
+                        continue;
+
+                    _renderers.Add((renderer, materials));
+                    renderer.sharedMaterials = materials
+                        .Select(GetOrCreateTranslucentMaterial)
+                        .ToArray();
+                }
+            }
+
+            public void Dispose()
+            {
+                foreach ((Renderer renderer, Material[] materials) in _renderers)
+                {
+                    if (renderer)
+                        renderer.sharedMaterials = materials;
+                }
+
+                foreach (Material material in _materialCopies.Values)
+                {
+                    if (material)
+                        Object.DestroyImmediate(material);
+                }
+            }
+
+            private Material GetOrCreateTranslucentMaterial(Material source)
+            {
+                if (!source)
+                    return CreateFallbackTranslucentMaterial();
+                if (_materialCopies.TryGetValue(source, out Material existing))
+                    return existing;
+
+                Material material = CreateTranslucentMaterialCopy(source);
+                _materialCopies.Add(source, material);
+                return material;
+            }
+
+            private Material CreateFallbackTranslucentMaterial()
+            {
+                Material material = CreateTranslucentMaterialCopy(null);
+                _materialCopies.Add(material, material);
+                return material;
+            }
+        }
+
+        internal static Material CreateTranslucentMaterialCopy(Material source)
+        {
+            Shader shader = source
+                ? source.shader
+                : Shader.Find("Standard") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (!shader)
+                throw new InvalidOperationException(
+                    "No supported transparent shader is available for review capture.");
+
+            Material material = source ? new Material(source) : new Material(shader);
+            material.name = source
+                ? $"Genix Review {source.name}"
+                : "Genix Review Fixed Geometry";
+            material.hideFlags = HideFlags.HideAndDontSave;
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+
+            Color color = GetMaterialColor(material);
+            color.a = Mathf.Clamp(color.a * 0.32f, 0.2f, 0.32f);
+            if (material.HasProperty("_Color"))
+                material.SetColor("_Color", color);
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", color);
+            if (material.HasProperty("_Mode"))
+                material.SetFloat("_Mode", 3f);
+            if (material.HasProperty("_Surface"))
+                material.SetFloat("_Surface", 1f);
+            if (material.HasProperty("_SrcBlend"))
+                material.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (material.HasProperty("_DstBlend"))
+                material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (material.HasProperty("_ZWrite"))
+                material.SetInt("_ZWrite", 0);
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.DisableKeyword("_ALPHATEST_ON");
+            material.EnableKeyword("_ALPHABLEND_ON");
+            material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            material.DisableKeyword("_SURFACE_TYPE_OPAQUE");
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            return material;
+        }
+
+        private static Color GetMaterialColor(Material material)
+        {
+            if (material.HasProperty("_BaseColor"))
+                return material.GetColor("_BaseColor");
+            if (material.HasProperty("_Color"))
+                return material.GetColor("_Color");
+            return new Color(0.45f, 0.55f, 0.65f, 1f);
+        }
+
+        private sealed class TargetSceneVisibilityScope : IDisposable
+        {
+            private readonly List<Renderer> _hiddenRenderers = new();
+
+            public TargetSceneVisibilityScope(Bounds focusBounds, Transform generatedParent)
+            {
+                focusBounds.Expand(0.02f);
+
+                Scene scene = SceneManager.GetActiveScene();
+                foreach (Renderer renderer in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
+                {
+                    if (!renderer || !renderer.enabled || renderer.gameObject.scene != scene ||
+                        renderer.bounds.Intersects(focusBounds) ||
+                        generatedParent && renderer.transform.IsChildOf(generatedParent))
+                    {
+                        continue;
+                    }
+
+                    _hiddenRenderers.Add(renderer);
+                    renderer.enabled = false;
+                }
+            }
+
+            public void Dispose()
+            {
+                foreach (Renderer renderer in _hiddenRenderers)
+                {
+                    if (renderer)
+                        renderer.enabled = true;
+                }
+            }
+        }
     }
 }
