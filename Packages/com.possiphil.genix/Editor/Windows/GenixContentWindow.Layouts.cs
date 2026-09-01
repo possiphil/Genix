@@ -186,6 +186,9 @@ namespace Genix.Editor.Windows
                         DrawLayoutPreviewStat("Style", string.IsNullOrWhiteSpace(layout.StyleName) ? "No Style" : layout.StyleName);
                     }
                 }
+
+                EditorGUILayout.Space(3f);
+                DrawLayoutAssets(layout);
             }
 
             EditorGUILayout.Space(6f);
@@ -571,23 +574,35 @@ namespace Genix.Editor.Windows
             return string.Join(", ", labels);
         }
 
-        private static string GetLayoutAssetSummary(SavedLayout layout)
+        private void DrawLayoutAssets(SavedLayout layout)
         {
             if (layout.AssetSummaries == null || layout.AssetSummaries.Count == 0)
-                return string.Empty;
+            {
+                EditorGUILayout.LabelField("Assets", "None");
+                return;
+            }
 
-            const int maxShown = 6;
+            _showLayoutAssets = EditorGUILayout.Foldout(
+                _showLayoutAssets,
+                new GUIContent(
+                    $"Assets ({layout.AssetSummaries.Count})",
+                    "Show the asset types and counts captured in this layout."),
+                true);
+            if (!_showLayoutAssets)
+                return;
 
-            string[] labels = layout.AssetSummaries
-                .Take(maxShown)
-                .Select(summary => $"{summary.AssetName} x{summary.Count}")
-                .ToArray();
-
-            int remaining = layout.AssetSummaries.Count - labels.Length;
-
-            return remaining > 0
-                ? $"{string.Join(", ", labels)} +{remaining} more"
-                : string.Join(", ", labels);
+            using (new EditorGUI.IndentLevelScope())
+            {
+                foreach (LayoutAssetSummary summary in layout.AssetSummaries)
+                {
+                    string assetName = string.IsNullOrWhiteSpace(summary.AssetName)
+                        ? "Unknown Asset"
+                        : summary.AssetName;
+                    EditorGUILayout.LabelField(
+                        new GUIContent(assetName, assetName),
+                        new GUIContent(summary.Count.ToString()));
+                }
+            }
         }
     }
 }
