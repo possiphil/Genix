@@ -227,6 +227,48 @@ namespace Genix.Tests
         }
 
         [Test]
+        public void SharedTagMinimumUsesLocalCandidatesForRelativeVariant()
+        {
+            _scene.Dispose();
+            _scene = new GenerationTestScene(
+                worldBounds: new Bounds(new Vector3(0f, 5f, 0f), new Vector3(200f, 10f, 200f)));
+            SemanticTag coatRackTag = CreateAssetTag("Required Coat Rack");
+            AssetDefinition door = _scene.CreateAsset("Office Door", size: Vector3.one);
+            AssetDefinition coatRack = _scene.CreateAsset(
+                "Relative Coat Rack",
+                PlacementType.Floor,
+                Vector3.one * 0.25f);
+            AssetDefinition filler = _scene.CreateAsset(
+                "Office Filler",
+                PlacementType.Floor,
+                Vector3.one * 0.25f);
+            coatRack.AddTag(coatRackTag);
+            coatRack.AssetRelativePlacement.ConfigureAsset(
+                door,
+                AssetRelativeAnchorSource.SceneAnchors,
+                AssetRelativeSide.Any,
+                0f,
+                0.2f,
+                AssetRelativeFacing.Any);
+            AssetPoolTagLimit requiredCoatRack = new();
+            requiredCoatRack.Configure(coatRackTag, 1, 1);
+            _scene.Pool.SetTagPlacementLimits(new[] { requiredCoatRack });
+            CreateRelationAnchor("Office Door Anchor", door, Vector3.zero);
+            GenerationContext context = _scene.CreateContext(_scene.CreateRequest(count: 4, seed: 1950899649));
+
+            GenerationOutcome outcome = GenerationEngine.BuildPlan(
+                context,
+                new[] { coatRack, filler },
+                NullDiagnosticsSink.Instance);
+
+            Assert.That(outcome.IsComplete, Is.True, outcome.Message);
+            Assert.That(context.Plan.GetAssetTagCount(coatRackTag), Is.EqualTo(1));
+            Assert.That(
+                context.Plan.Objects.Single(item => item.Asset == coatRack).RelationAnchorIdentity,
+                Is.Not.Null);
+        }
+
+        [Test]
         public void SharedTagCountReportsMissingRequiredVariant()
         {
             SemanticTag coatRack = CreateAssetTag("Impossible Coat Rack Choice");
