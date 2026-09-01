@@ -49,19 +49,6 @@ namespace Genix.Editor.Inspectors
                     MessageType.Warning);
             }
 
-            using (new EditorGUI.DisabledScope(
-                       !SupportSurfaceRegionAuthoring.CanCreate(descriptor.gameObject)))
-            {
-                if (GUILayout.Button(new GUIContent(
-                        "Add Support Surface",
-                        "Create an editable support-surface child for an internal shelf board or raised level.")))
-                {
-                    SupportSurfaceRegionAuthoring.Create(
-                        descriptor.gameObject,
-                        GenixEditorWindow.GetConfiguredSurfaceLayerMask());
-                }
-            }
-
             DrawSurfaceTags();
 
             if (DesignerUiPreferences.IsAdvanced)
