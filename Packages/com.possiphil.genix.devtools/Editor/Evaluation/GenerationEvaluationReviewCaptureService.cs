@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using Genix.Areas;
+using Genix.Core;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -44,6 +46,48 @@ namespace Genix.Editor.Evaluation
         private static bool HashesMatch(string left, string right) =>
             string.Equals(left?.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
 
+        internal static ReviewCameraPose CalculateCameraPose(
+            Bounds bounds,
+            ReviewViewDefinition definition,
+            float aspect)
+        {
+            bounds = EnsureUsableBounds(bounds);
+            aspect = Mathf.Max(0.01f, aspect);
+            Quaternion rotation = Quaternion.LookRotation(definition.LookDirection.normalized, definition.Up.normalized);
+            Vector3 right = rotation * Vector3.right;
+            Vector3 up = rotation * Vector3.up;
+            Vector3 forward = rotation * Vector3.forward;
+            Vector3 extents = bounds.extents;
+            float horizontalExtent = ProjectedExtent(extents, right);
+            float verticalExtent = ProjectedExtent(extents, up);
+            float depthExtent = ProjectedExtent(extents, forward);
+
+            if (definition.Orthographic)
+            {
+                float orthographicSize = Mathf.Max(verticalExtent, horizontalExtent / aspect) * FramingMargin;
+                float distance = depthExtent + Mathf.Max(bounds.size.magnitude, 2f);
+                return new ReviewCameraPose(
+                    bounds.center - forward * distance,
+                    rotation,
+                    Mathf.Max(0.25f, orthographicSize),
+                    distance + depthExtent + Mathf.Max(bounds.size.magnitude, 10f));
+            }
+
+            const float fieldOfView = 35f;
+            float verticalHalfAngle = fieldOfView * 0.5f * Mathf.Deg2Rad;
+            float horizontalHalfAngle = Mathf.Atan(Mathf.Tan(verticalHalfAngle) * aspect);
+            float limitingHalfAngle = Mathf.Min(verticalHalfAngle, horizontalHalfAngle);
+            float perspectiveDistance = bounds.extents.magnitude /
+                                        Mathf.Max(0.001f, Mathf.Sin(limitingHalfAngle)) * FramingMargin;
+            perspectiveDistance = Mathf.Max(perspectiveDistance, bounds.size.magnitude);
+            return new ReviewCameraPose(
+                bounds.center - forward * perspectiveDistance,
+                rotation,
+                0f,
+                perspectiveDistance + depthExtent + Mathf.Max(bounds.size.magnitude, 10f),
+                fieldOfView);
+        }
+
         internal static string Sanitize(string value)
         {
             string result = string.IsNullOrWhiteSpace(value) ? "Genix" : value.Trim();
@@ -54,6 +98,171 @@ namespace Genix.Editor.Evaluation
 
         internal static string GetReportDirectory(string reportName) =>
             Path.Combine(GetProjectRoot(), OutputRootName, Sanitize(reportName));
+
+        private static bool TryResolveAreaBounds(
+            string suiteAssetPath,
+            GenerationEvaluationRunRecord run,
+            IAreaSource areaSource,
+            out Bounds bounds)
+        {
+            bounds = default;
+            GenerationEvaluationSuite suite = AssetDatabase.LoadAssetAtPath<GenerationEvaluationSuite>(
+                suiteAssetPath);
+            GenerationEvaluationScenario scenario = suite?.Scenarios.FirstOrDefault(candidate =>
+                candidate != null &&
+                string.Equals(candidate.TargetId, run.targetId, StringComparison.Ordinal) &&
+                string.Equals(candidate.AreaProviderId, run.areaProviderId, StringComparison.Ordinal));
+            if (scenario == null || !scenario.GenerationPreset)
+                return false;
+
+            GenerationPresetSettings settings = scenario.GenerationPreset.Settings;
+
+            LayerMask combinedLayers = settings.FloorSurfaceLayers |
+                                       settings.WallSurfaceLayers |
+                                       settings.CeilingSurfaceLayers;
+            AreaBuildSettings areaSettings = new(
+                settings.AreaDecompositionMode,
+                combinedLayers,
+                settings.FloorSurfaceLayers,
+                settings.WallSurfaceLayers,
+                settings.CeilingSurfaceLayers,
+                floorNormalYThreshold: Mathf.Cos(settings.FloorSurfaceAngleDegrees * Mathf.Deg2Rad),
+                ceilingNormalYThreshold: -Mathf.Cos(settings.CeilingSurfaceAngleDegrees * Mathf.Deg2Rad),
+                surfaceDiscoveryMode: settings.SurfaceDiscoveryMode);
+
+            if (!areaSource.TryBuildArea(areaSettings, out PlacementArea area, out _))
+                return false;
+
+            bounds = area.WorldBounds;
+            return HasUsableBounds(bounds);
+        }
+
+        private static bool TryGetGeneratedBounds(Transform generatedParent, out Bounds bounds)
+        {
+            bounds = default;
+            bool found = false;
+
+            foreach (Renderer renderer in generatedParent.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!renderer || !HasUsableBounds(renderer.bounds))
+                    continue;
+
+                if (!found)
+                {
+                    bounds = renderer.bounds;
+                    found = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+
+            if (found)
+                return true;
+
+            foreach (Collider collider in generatedParent.GetComponentsInChildren<Collider>(true))
+            {
+                if (!collider || !HasUsableBounds(collider.bounds))
+                    continue;
+
+                if (!found)
+                {
+                    bounds = collider.bounds;
+                    found = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(collider.bounds);
+                }
+            }
+
+            return found;
+        }
+
+        private static void ConfigureCamera(Camera camera)
+        {
+            camera.enabled = false;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.88f, 0.9f, 0.92f, 1f);
+            camera.cullingMask = ~0;
+            camera.allowHDR = false;
+            camera.allowMSAA = true;
+            camera.useOcclusionCulling = false;
+            camera.nearClipPlane = 0.01f;
+        }
+
+        internal static Bounds GetViewFramingBounds(
+            Bounds reviewBounds,
+            Bounds generatedBounds,
+            ReviewViewDefinition definition)
+        {
+            if (!definition.IsSideView)
+                return reviewBounds;
+
+            reviewBounds.center = new Vector3(
+                reviewBounds.center.x,
+                generatedBounds.center.y,
+                reviewBounds.center.z);
+            reviewBounds.size = new Vector3(
+                reviewBounds.size.x,
+                generatedBounds.size.y,
+                reviewBounds.size.z);
+            return EnsureUsableBounds(reviewBounds);
+        }
+
+        private static void ConfigureView(
+            Camera camera,
+            Bounds bounds,
+            ReviewViewDefinition definition,
+            float aspect)
+        {
+            ReviewCameraPose pose = CalculateCameraPose(bounds, definition, aspect);
+            camera.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
+            camera.orthographic = definition.Orthographic;
+            camera.orthographicSize = pose.OrthographicSize;
+            camera.fieldOfView = pose.FieldOfView;
+            camera.farClipPlane = Mathf.Max(100f, pose.FarClipPlane);
+        }
+
+        private static Texture2D Render(Camera camera, RenderTexture renderTexture)
+        {
+            RenderTexture previous = RenderTexture.active;
+            camera.Render();
+            RenderTexture.active = renderTexture;
+            Texture2D image = new(ImageWidth, ImageHeight, TextureFormat.RGB24, false);
+            image.ReadPixels(new Rect(0f, 0f, ImageWidth, ImageHeight), 0, 0, false);
+            image.Apply(false, false);
+            RenderTexture.active = previous;
+            return image;
+        }
+
+        private static float ProjectedExtent(Vector3 extents, Vector3 axis) =>
+            Mathf.Abs(axis.x) * extents.x +
+            Mathf.Abs(axis.y) * extents.y +
+            Mathf.Abs(axis.z) * extents.z;
+
+        private static Bounds EnsureUsableBounds(Bounds bounds)
+        {
+            Vector3 size = bounds.size;
+            size.x = Mathf.Max(MinimumBoundsSize, size.x);
+            size.y = Mathf.Max(MinimumBoundsSize, size.y);
+            size.z = Mathf.Max(MinimumBoundsSize, size.z);
+            bounds.size = size;
+            return bounds;
+        }
+
+        private static bool HasUsableBounds(Bounds bounds) =>
+            IsFinite(bounds.center) &&
+            IsFinite(bounds.size) &&
+            bounds.size.x > 0f &&
+            bounds.size.y > 0f &&
+            bounds.size.z > 0f;
+
+        private static bool IsFinite(Vector3 value) =>
+            !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
+            !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
+            !float.IsNaN(value.z) && !float.IsInfinity(value.z);
 
         private static string GetProjectRoot() =>
             Directory.GetParent(Application.dataPath)?.FullName ?? Environment.CurrentDirectory;
