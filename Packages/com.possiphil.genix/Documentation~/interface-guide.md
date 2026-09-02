@@ -67,3 +67,14 @@ Scene Setup inventories placement surfaces, fixed relation anchors, paths, and e
 
 Use the row-level add actions for the normal workflow. **Actions** contains batch configuration, authoring-guide visibility, and multi-selection commands. Validation status appears in its own compact column; hover it or select the row for the complete message.
 
+## Space Setup
+
+Open **Tools > Genix > Space Setup** to create voxel-aligned SFS inputs.
+
+- **Space Foundation** selects or creates the owning grid and keeps **Check Scene** close to that context.
+- **Quick Add** creates an individual anchor or box delimiter.
+- **Location Setup** creates a bounded location, aligned location grid, or extruded footprint.
+- **Create Location** leaves editable scene objects. **Create and Compute** also validates and invokes SFS graph computation.
+
+Basic mode uses world units or fitted selection bounds. Advanced mode adds exact voxel counts, aligned actual position and size, per-axis grid sizing, anchor-range overrides, and the Scene preview. Requested values remain visible directly beside their voxel-aligned result so rounding is easy to understand.
+
