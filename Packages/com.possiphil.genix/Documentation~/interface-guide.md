@@ -78,3 +78,20 @@ Open **Tools > Genix > Space Setup** to create voxel-aligned SFS inputs.
 
 Basic mode uses world units or fitted selection bounds. Advanced mode adds exact voxel counts, aligned actual position and size, per-axis grid sizing, anchor-range overrides, and the Scene preview. Requested values remain visible directly beside their voxel-aligned result so rounding is easy to understand.
 
+## Diagnostics
+
+Open **Tools > Genix > Diagnostics** to inspect saved generation reports. Select anywhere on a report row to open it. The default report view prioritizes completion, placed objects, and the main placement issue in designer-facing language.
+
+Enable **Technical Details** in the Report Details header for recorded configuration, candidate and asset-attempt counts, exact rejection reasons, bounds, and Scene view overlays. The amount of available information depends on whether **Detailed Diagnostics** was enabled for the generation run.
+
+**Delete Selected** removes the current report. Its adjacent menu contains deletion by report type and deletion of all reports. Summary and detailed reports use the same list because a detailed report already includes its summary.
+
+## Context commands
+
+Genix adds focused commands where Unity users expect them:
+
+- **Assets > Genix > Create Asset Definition From Prefab** creates definitions from selected prefab assets.
+- **GameObject > Genix** creates relation anchors, placement surfaces, support surfaces, exclusion regions, and SFS authoring elements from the current scene selection.
+- Custom Inspectors expose the same terminology and validation rules as the Content and Generator windows.
+
+The [settings reference](reference/settings.md) defines individual fields and algorithms. The [troubleshooting guide](troubleshooting.md) starts from observable symptoms when a configured run does not behave as expected.
