@@ -50,16 +50,15 @@ control. Every surface that matches no listed rule belongs to **Default / Other 
 office setup can list only Desktop and Shelf without maintaining zero-weight entries for unrelated
 environment tags. Unlisted surfaces appear as **All Unlisted Surfaces** in the Generator.
 
-- **Exact Count** reserves a concrete number of accepted placements for the selected support tag.
-- **Weight** assigns a relative share of the object count remaining after exact rules.
-- **All Unlisted Surfaces** assigns the corresponding weighted share to unlisted surfaces.
+- **Count** assigns a concrete number of requested placements to the selected support tag.
+- **Share (%)** shows the same budget as a percentage of Object Count. Editing either field updates
+  the other; percentage input is rounded to the nearest whole placement, with halfway values rounded up.
+- **All Unlisted Surfaces** automatically receives the placements not assigned to listed tags and
+  displays their resulting percentage. It has no independent input.
 
-Exact rules are allocated first. Weighted rules and the default group then divide the remainder by
-their relative weights; the displayed percentages update from the current weight sum. A weight of
-zero excludes that group from the weighted remainder, while other groups can still receive their
-exact counts. If one surface descriptor carries several explicitly configured tags, the first
-matching rule in the list is used. Diagnostics report requested and achieved counts for every rule
-and the default group.
+If one surface descriptor carries several explicitly configured tags, the first matching rule in
+the list is used. Diagnostics report requested and achieved counts for every rule and the automatic
+unlisted-surface group.
 
 ## Sampling styles
 
