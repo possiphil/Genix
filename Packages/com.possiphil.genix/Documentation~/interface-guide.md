@@ -33,3 +33,37 @@ In Advanced mode, preset editing actions appear in a reserved second row so the 
 
 Support-distribution rules express either a whole-object count or its equivalent share. Editing one updates the other using nearest-integer rounding with halves rounded up. **All Unlisted Surfaces** is the remaining budget and therefore has no independent input.
 
+## Content
+
+Open **Tools > Genix > Content** to author and browse reusable data. Wide windows show tabs; narrow windows replace only the tabs with one compact dropdown.
+
+### Tags
+
+Categories define semantic dimensions and whether one or several values may be selected. Selecting a category filters the tag list. **Show All** clears that filter; it remains visible but disabled while every category is already shown. **New** creates an editable item with a unique default name and selects it immediately, avoiding a detached setup dialog.
+
+### Pools
+
+Manual pools contain an explicit asset list. Rule-based pools resolve catalog assets from placement, orientation, and semantic filters. Pool-level count rules and per-anchor groups appear in Advanced mode. Membership is edited here; the Assets tab focuses on the selected asset itself.
+
+### Target Areas
+
+This tab delegates to the installed spatial integration. With SFS, it exposes location names and semantic tags for the selected area while retaining the provider's own validation and selection behavior.
+
+### Assets
+
+The list supports search, placement-type and orientation filters, and sorting. The selected Asset Definition is edited in grouped sections ordered from identity and placement behavior to fit, bounds, support semantics, and optional relationships. Controls that apply only to Wall, Floor, Ceiling, or Inside Space appear only for the relevant placement type.
+
+Advanced groups collect geometry overrides, support restrictions, spacing and capacity, object relationships, and path relationships. **Update from Prefab** recomputes placement bounds; **Start from Placement Bounds** initializes reserved clearance from those bounds before further editing.
+
+### Layouts
+
+Layouts are indexed by lightweight metadata and loaded only when selected, which keeps the first visit and subsequent filtering responsive even with many saved layouts. Search can match name, notes, scene, or target area. Scope narrows results to the current scene, current target area, or the complete project.
+
+The selected layout shows its summary and an asset-composition table below the preview image. **Preview Layout** creates a temporary scene visualization; **Apply Layout** instantiates the saved arrangement. **Delete** remains visible but disabled for protected layouts, with the reason in its tooltip. Names, notes, favorite state, and deletion protection are edited in the details panel.
+
+### Scene Setup
+
+Scene Setup inventories placement surfaces, fixed relation anchors, paths, and exclusion regions in loaded scenes. Search, type, and **Needs Attention** filters support focused cleanup. Selecting a complete row selects its scene object and opens the appropriate editor below the list.
+
+Use the row-level add actions for the normal workflow. **Actions** contains batch configuration, authoring-guide visibility, and multi-selection commands. Validation status appears in its own compact column; hover it or select the row for the complete message.
+
