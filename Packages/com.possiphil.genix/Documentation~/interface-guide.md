@@ -24,7 +24,7 @@ Open **Tools > Genix > Generator** for the main placement workflow.
 
 The four primary actions use a stable two-column layout: Preview and Apply Preview form one workflow; Generate and Regenerate form the other. **More** contains infrequent commands such as saving a layout, clearing the last run, and deleting generated objects from the selected area.
 
-In Advanced mode, preset editing actions appear in a reserved second row so the content below does not move when the mode changes. Advanced Settings are grouped as follows:
+With **Advanced** enabled, preset editing actions appear in a reserved second row so the content below does not move when the preference changes. Advanced Settings are grouped as follows:
 
 - **Surface Search** controls the spatial source, physical layers, voxel-boundary detail, and slope classification.
 - **Distribution** controls allocation across placement targets and semantic support surfaces.
