@@ -91,6 +91,23 @@ https://github.com/possiphil/Genix.git?path=/Packages/com.possiphil.genix.devtoo
 For a reproducible project, append a release tag or commit hash to each Git URL. Both Genix packages
 should resolve to the same revision.
 
+## Quick start
+
+The Starter Content is the shortest path to a complete, editable example:
+
+1. Open **Tools > Genix > Generator** or **Tools > Genix > Content**.
+2. Choose **Set Up Starter Content** when the project does not yet contain Genix content.
+3. Genix creates an editable SFS room, semantic tags, five general-purpose styles, example prefabs,
+   helper pools, and a Starter Room generation preset under `Assets/Genix`.
+4. In the Generator, select the target area, asset pool, generation style, placement targets, and
+   object count.
+5. Choose **Preview** to inspect a plan without instantiating prefabs.
+6. Inspect accepted placements and any rejection summary, then choose **Apply Preview** to
+   instantiate that exact plan. **Generate** applies a new batch immediately.
+
+Starter Content is regular project content, not a read-only package sample. Its assets can be
+inspected, renamed, replaced, or deleted.
+
 ## Development and stability
 
 Both packages live on the same source branch. Their UPM manifests and one-way assembly dependency
