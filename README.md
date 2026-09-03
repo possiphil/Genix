@@ -50,6 +50,19 @@ part of either package. They live in the separate
 [Genix Evaluation Project](https://github.com/possiphil/Genix-Evaluation-Project), which provides a
 frozen host project for reproducing the thesis experiments.
 
+## Requirements
+
+- Unity `6000.0` or newer. The frozen evaluation project uses Unity `6000.5.4f1`.
+- Access to the currently private
+  [Space Foundation System](https://github.com/dyrdadev/space-foundation-system) repository, package
+  ID `dev.dyrda.space-foundation-system`.
+- An initialized Unity Addressables configuration, as required by SFS.
+- Project prefabs and physical scene surfaces for custom content. The optional Starter Content can
+  be used to explore Genix before creating these assets.
+
+The DevTools package additionally declares Unity Test Framework `1.7.0` and the designer package as
+package dependencies.
+
 The corresponding Git URLs are:
 
 ```text
