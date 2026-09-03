@@ -43,7 +43,7 @@ Categories define semantic dimensions and whether one or several values may be s
 
 ### Pools
 
-Manual pools contain an explicit asset list. Rule-based pools resolve catalog assets from placement, orientation, and semantic filters. Pool-level count rules and per-anchor groups appear in Advanced mode. Membership is edited here; the Assets tab focuses on the selected asset itself.
+Manual pools contain an explicit asset list. Rule-based pools resolve catalog assets from placement, orientation, and semantic filters. Pool-level count rules and per-anchor groups appear when **Advanced** is enabled. Membership is edited here; the Assets tab focuses on the selected asset itself.
 
 ### Target Areas
 
