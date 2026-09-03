@@ -1,20 +1,19 @@
-# Genix packages
+# Genix
 
-This repository contains two Unity Package Manager packages:
+Genix is a Unity Editor tool for procedural object placement in spatially described scenes. It
+combines reusable asset definitions, designer-authored generation styles, and Space Foundation
+System (SFS) area data to plan and apply placements on floors, walls, ceilings, support surfaces,
+and inside open space.
 
-- `Packages/com.possiphil.genix` is the designer-facing Genix package. It includes
-  generation, asset authoring, scene setup, Space Setup, diagnostics,
-  layouts, and presets.
-- `Packages/com.possiphil.genix.devtools` is optional. It adds tests, profiling,
-  benchmarks, evaluation tooling, and small generic test fixtures. Project-specific
-  benchmark and evaluation content belongs to the consuming host project.
+The tool is intended for level designers and game developers who want to populate an environment
+with controlled variation. Instead of placing every object by hand, a designer describes which
+assets are eligible, where they may appear, and which spatial or semantic relationships must hold.
+Genix samples possible positions, validates each attempt, and produces an inspectable placement
+plan that can be previewed before it changes the scene.
 
-Install the designer package by selecting its `package.json` in Unity Package Manager.
-The project must already contain the Space Foundation System package
-(`dev.dyrda.space-foundation-system`), which is Genix's spatial backend. Contributors can
-install the DevTools package in the same way after installing Genix. SFS also requires an
-initialized Addressables configuration; open **Window > Asset Management > Addressables > Groups**
-once in a new host project before creating or testing SFS objects.
+Genix places prefabs supplied by the project. It does not generate meshes, materials, terrain, or
+SFS data, and it does not replace the spatial backend. SFS describes the available space; Genix
+decides which configured objects can be placed within it.
 
 The corresponding Git URLs are:
 
