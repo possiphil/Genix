@@ -91,7 +91,7 @@ Enable **Technical Details** in the Report Details header for recorded configura
 Genix adds focused commands where Unity users expect them:
 
 - **Assets > Genix > Create Asset Definition From Prefab** creates definitions from selected prefab assets.
-- **GameObject > Genix** creates relation anchors, placement surfaces, support surfaces, exclusion regions, and SFS authoring elements from the current scene selection.
+- **GameObject > Genix** creates relation anchors, placement surfaces, support surfaces, exclusion regions, and Space Foundation elements from the current scene selection.
 - Custom Inspectors expose the same terminology and validation rules as the Content and Generator windows.
 
 The [settings reference](reference/settings.md) defines individual fields and algorithms. The [troubleshooting guide](troubleshooting.md) starts from observable symptoms when a configured run does not behave as expected.
