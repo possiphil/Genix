@@ -63,12 +63,35 @@ frozen host project for reproducing the thesis experiments.
 The DevTools package additionally declares Unity Test Framework `1.7.0` and the designer package as
 package dependencies.
 
-The corresponding Git URLs are:
+## Installation
+
+Install SFS before Genix. The following URL works only for a GitHub account that has access to the
+private SFS repository. In Unity Package Manager, choose **Install package from git URL** and use:
+
+```text
+https://github.com/dyrdadev/space-foundation-system.git?path=/Packages/dev.dyrda.space-foundation-system
+```
+
+In a new host project, open **Window > Asset Management > Addressables > Groups** once so SFS can
+resolve its Addressables settings.
+
+Install the designer package with:
 
 ```text
 https://github.com/possiphil/Genix.git?path=/Packages/com.possiphil.genix
+```
+
+Install the optional developer package only when tests, profiling, benchmarks, or evaluation
+campaigns are needed:
+
+```text
 https://github.com/possiphil/Genix.git?path=/Packages/com.possiphil.genix.devtools
 ```
+
+For a reproducible project, append a release tag or commit hash to each Git URL. Both Genix packages
+should resolve to the same revision.
+
+## Development and stability
 
 Both packages live on the same source branch. Their UPM manifests and one-way assembly dependency
 provide the product boundary, so fixes do not need to be duplicated or merged between a designer
