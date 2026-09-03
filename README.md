@@ -15,6 +15,23 @@ Genix places prefabs supplied by the project. It does not generate meshes, mater
 SFS data, and it does not replace the spatial backend. SFS describes the available space; Genix
 decides which configured objects can be placed within it.
 
+## What Genix provides
+
+- Placement on floors, walls, ceilings, semantic support surfaces, and within valid volumes
+- Reusable asset definitions, semantic tags, asset pools, generation styles, and generation presets
+- Spacing, overlap, clearance, containment, support, orientation, and placement-limit validation
+- Optional object, anchor, path, proximity, and exclusion relationships
+- Distribution controls across placement targets and semantic support surfaces
+- Deterministic generation with fixed seeds when reproducible variants are required
+- Preview and apply workflows that preserve the reviewed plan and integrate with Unity Undo
+- Saved layouts for reviewing and reusing generated arrangements
+- Designer-facing diagnostics for understanding incomplete runs and rejected placements
+- Space Setup and scene-authoring tools for preparing SFS locations and Genix scene metadata
+
+Typical uses include dressing rooms or outdoor spaces, creating repeatable environment variants,
+placing related object groups such as a monitor and keyboard on a desk, and testing whether an asset
+set and its constraints work across differently shaped spaces.
+
 The corresponding Git URLs are:
 
 ```text
