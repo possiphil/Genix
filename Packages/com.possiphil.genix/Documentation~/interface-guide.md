@@ -76,7 +76,7 @@ Open **Tools > Genix > Space Setup** to create voxel-aligned SFS inputs.
 - **Location Setup** creates a bounded location, aligned location grid, or extruded footprint.
 - **Create Location** leaves editable scene objects. **Create and Compute** also validates and invokes SFS graph computation.
 
-Basic mode uses world units or fitted selection bounds. Advanced mode adds exact voxel counts, aligned actual position and size, per-axis grid sizing, anchor-range overrides, and the Scene preview. Requested values remain visible directly beside their voxel-aligned result so rounding is easy to understand.
+With **Advanced** disabled, Space Setup uses world units or fitted selection bounds. Enabling it adds exact voxel counts, aligned actual position and size, per-axis grid sizing, anchor-range overrides, and the Scene preview. Requested values remain visible directly beside their voxel-aligned result so rounding is easy to understand.
 
 ## Diagnostics
 
