@@ -108,6 +108,26 @@ The Starter Content is the shortest path to a complete, editable example:
 Starter Content is regular project content, not a read-only package sample. Its assets can be
 inspected, renamed, replaced, or deleted.
 
+## Using Genix with your own scene
+
+A custom generation workflow consists of four parts:
+
+1. **Prepare the space.** Compute an SFS space and expose the intended location through a Genix
+   target area. **Tools > Genix > Space Setup** can create common SFS anchors, box delimiters, and
+   voxel-aligned locations.
+2. **Describe the content.** Create Genix asset definitions for project prefabs, assign placement
+   types and constraints, and collect eligible assets in a manual or rule-based pool. These assets
+   are managed in **Tools > Genix > Content**.
+3. **Configure the run.** In **Tools > Genix > Generator**, select the target area, pool, generation
+   style, placement targets, and object count. Enable **Advanced** only for specialist controls such
+   as semantic distributions, relative placement, fixed seeds, or search-budget tuning.
+4. **Review the result.** Preview before applying when the exact arrangement matters. Use
+   **Tools > Genix > Diagnostics** when a run is incomplete or an expected asset is not placed.
+
+Floor, wall, and ceiling placement normally requires colliders on the configured placement layers.
+Inside Space placement uses valid SFS volume cells and does not require a support collider, but it
+still observes bounds, spacing, overlap, clearance, and relationship constraints.
+
 ## Development and stability
 
 Both packages live on the same source branch. Their UPM manifests and one-way assembly dependency
