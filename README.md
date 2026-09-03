@@ -156,10 +156,14 @@ depth of the selected report.
 ## Development and stability
 
 Both packages live on the same source branch. Their UPM manifests and one-way assembly dependency
-provide the product boundary, so fixes do not need to be duplicated or merged between a designer
-branch and a development branch.
+form the product boundary, so designer and developer code do not require separate branches or
+duplicated fixes.
 
-Start with the designer [manual](Packages/com.possiphil.genix/Documentation~/index.md) or the optional
-[DevTools manual](Packages/com.possiphil.genix.devtools/Documentation~/index.md).
+Genix `0.1.0` is a pre-1.0 research prototype developed in the context of a bachelor's thesis. The
+documented workflows and current public API are supported by the repository, but source
+compatibility is not guaranteed until a stable release.
 
-Genix and Genix DevTools are available under the [MIT License](LICENSE.md).
+Genix and Genix DevTools are available under the [MIT License](LICENSE.md). Separately installed
+dependencies retain their own terms; see the notices included with the
+[designer package](Packages/com.possiphil.genix/Third%20Party%20Notices.md) and
+[DevTools package](Packages/com.possiphil.genix.devtools/Third%20Party%20Notices.md).
