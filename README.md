@@ -128,6 +128,19 @@ Floor, wall, and ceiling placement normally requires colliders on the configured
 Inside Space placement uses valid SFS volume cells and does not require a support collider, but it
 still observes bounds, spacing, overlap, clearance, and relationship constraints.
 
+## Main designer windows
+
+| Window | Purpose |
+| --- | --- |
+| **Generator** | Configure, preview, generate, regenerate, save layouts, and clear generated objects |
+| **Content** | Author tags, pools, target areas, asset definitions, layouts, and scene metadata |
+| **Space Setup** | Create and validate common SFS inputs and voxel-aligned locations |
+| **Diagnostics** | Inspect generation reports and understand incomplete or rejected placements |
+
+The shared **Advanced** toggle reveals less common authoring controls without resetting hidden
+values. Diagnostics instead uses a local **Technical Details** toggle because it changes only the
+depth of the selected report.
+
 ## Development and stability
 
 Both packages live on the same source branch. Their UPM manifests and one-way assembly dependency
