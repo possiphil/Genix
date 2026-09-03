@@ -32,6 +32,24 @@ Typical uses include dressing rooms or outdoor spaces, creating repeatable envir
 placing related object groups such as a monitor and keyboard on a desk, and testing whether an asset
 set and its constraints work across differently shaped spaces.
 
+## Repository packages
+
+This repository contains two Unity Package Manager packages with separate responsibilities:
+
+| Package | Intended audience | Contents |
+| --- | --- | --- |
+| `com.possiphil.genix` | Designers and game developers | Generation, content authoring, Space Setup, scene setup, layouts, diagnostics, presets, and the SFS integration |
+| `com.possiphil.genix.devtools` | Genix developers and researchers | Automated tests, coverage integration, profiling, performance benchmarks, evaluation campaigns, and small generic test fixtures |
+
+The designer package is sufficient for normal authoring and generation. DevTools is optional and
+does not add controls to the designer Generator. Removing it leaves the Genix content and normal
+generation workflow intact.
+
+Project-specific benchmark scenes, evaluation assets, and research results are deliberately not
+part of either package. They live in the separate
+[Genix Evaluation Project](https://github.com/possiphil/Genix-Evaluation-Project), which provides a
+frozen host project for reproducing the thesis experiments.
+
 The corresponding Git URLs are:
 
 ```text
