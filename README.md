@@ -141,6 +141,18 @@ The shared **Advanced** toggle reveals less common authoring controls without re
 values. Diagnostics instead uses a local **Technical Details** toggle because it changes only the
 depth of the selected report.
 
+## Documentation
+
+- [Designer manual](Packages/com.possiphil.genix/Documentation~/index.md)
+- [Getting started](Packages/com.possiphil.genix/Documentation~/getting-started.md)
+- [Designer interface guide](Packages/com.possiphil.genix/Documentation~/interface-guide.md)
+- [Generation pipeline](Packages/com.possiphil.genix/Documentation~/concepts/generation-pipeline.md)
+- [Settings reference](Packages/com.possiphil.genix/Documentation~/reference/settings.md)
+- [Public API overview](Packages/com.possiphil.genix/Documentation~/reference/public-api.md)
+- [Diagnostics reference](Packages/com.possiphil.genix/Documentation~/reference/diagnostics.md)
+- [Troubleshooting](Packages/com.possiphil.genix/Documentation~/troubleshooting.md)
+- [DevTools manual](Packages/com.possiphil.genix.devtools/Documentation~/index.md)
+
 ## Development and stability
 
 Both packages live on the same source branch. Their UPM manifests and one-way assembly dependency
