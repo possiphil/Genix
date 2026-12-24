@@ -167,3 +167,8 @@ Genix and Genix DevTools are available under the [MIT License](LICENSE.md). Sepa
 dependencies retain their own terms; see the notices included with the
 [designer package](Packages/com.possiphil.genix/Third%20Party%20Notices.md) and
 [DevTools package](Packages/com.possiphil.genix.devtools/Third%20Party%20Notices.md).
+
+## Commit history
+
+The commit history was split into smaller commits after the thesis was finished, so individual
+commit dates are approximate.
